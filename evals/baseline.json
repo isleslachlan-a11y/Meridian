@@ -1,5 +1,5 @@
 {
-  "created": "2026-06-16T08:19:55.071626",
+  "created": "2026-06-19T10:36:41.851184",
   "cases": {
     "B1": {
       "status": "baseline_pass",
@@ -60,7 +60,7 @@
     "S5": {
       "status": "known_gap",
       "passed": false,
-      "retrieval_hit": true,
+      "retrieval_hit": false,
       "answer_hit": false,
       "route_match": true
     },

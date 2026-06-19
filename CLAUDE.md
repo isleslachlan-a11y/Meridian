@@ -442,9 +442,9 @@ Calls `claude-sonnet-4-6` to extract structured knowledge cards from a text chun
 | Calculator | Standard | Key clauses |
 |---|---|---|
 | `ventilation_natural.py` | AS 1668.4—2012 | Cl. 3.4 (Simple), Cl. 3.2.1/2/3 (arrangements) — **STUB ONLY** |
-| `ventilation_mechanical.py` | AS 1668.2 | Table 2 (rates), Cl. 4.3 (OA qty), Section 6 (carpark) |
+| `ventilation_mechanical.py` | AS 1668.2 | Table 2 (rates), Cl. 4.3 (OA qty), Cl. 4.4.3 / 4.4.4 (carpark) — **clause refs need rethinking, see Critical constants note** |
 | `as3500_pipe_sizing_ht.py` | AS 3500.1—2021 | Pressure drop tables, loading units Table 3.2.1, Cl. 3.4 (velocity), Cl. 3.3.2 (pressure) |
-| `hot_water.py` | AS 3500.4 | Cl. 1.11.2 (storage), Cl. 3.3 / Cl. 10.2 (TMV), SA HB 39 |
+| `hot_water.py` | AS 3500.4 | Cl. 1.11.2 (storage), Cl. 1.11.1 (PCA deferral for outlet temp), Cl. 3.3 (TMV installation), SA HB 39 — **calculator currently cites Cl. 6.5 (wrong; needs rethinking)** |
 | `drainage.py` | AS 3500.2 | DDU method, Table 3.1, Cl. 3.4.1 (grades) |
 | `stormwater.py` | AS 3500.3 | Rational method Q=CIA/360 |
 | `heat_load.py` | AIRAH DA09 Section 9 | RSH/RLH/RSHF, supply air L/s, component breakdown (solar/people/lights/equip/infiltration) |
@@ -453,14 +453,14 @@ Calls `claude-sonnet-4-6` to extract structured knowledge cards from a text chun
 
 `drainage.py` is fully implemented (DDU tables + worked `__main__` example) but, unlike the other calculators above, is **not yet wired into `ALL_CALC_TOOLS` or `pages/02_Calculators.py`** — the agent and Calculator Library page cannot reach it yet. Follow "Adding a New Calculator" steps 5–7 to expose it.
 
-AS 3500 clause numbers above are verified against AS/NZS 3500:2021 (4th ed.) Parts 1, 2 and 4 via the `rag/parsers/as3500.py` parser output (`_SAMPLE_CLAUSES`/`_SAMPLE_TABLES`). Part 3 (stormwater) clause numbers in `stormwater.py` are not yet verified against this edition.
+AS 3500 clause numbers above are verified against AS/NZS 3500:2021 (4th ed.) Parts 1, 2 and 4 via the `rag/parsers/as3500.py` parser output (`_SAMPLE_CLAUSES`/`_SAMPLE_TABLES`). Part 3 (stormwater) clause numbers in `stormwater.py` are not yet verified against this edition. Carpark (AS 1668.2-2012 Cl. 4.4.3 / 4.4.4) and TMV/temperature (AS/NZS 3500.4 Cl. 1.11.1 / 3.3 / 10.2 and PCA B2D5) citations domain-verified against PDFs 2026-06-19.
 
 **Critical constants — do not change without checking the standard:**
 - Pipe velocity limit: **3.0 m/s** (AS 3500.1 Cl. 3.4)
 - Minimum residual pressure: **50 kPa (5 m head)** at furthest/most disadvantaged outlet (AS 3500.1 Cl. 3.3.2)
-- Hot water storage: **≥60°C** (legionella risk) (AS 3500.4 Cl. 1.11.2)
-- TMV outlet temp: **≤50°C** (AS 3500.4 Cl. 10.2)
-- Carpark ventilation: **6 ACH minimum** or CO-controlled (AS 1668.2 Cl. 6.3)
+- Hot water storage: **≥60°C delivery, ≥55°C return** (legionella control) (AS 3500.4 Cl. 10.2 — water-heater/storage delivery temperature)
+- Heated-water outlet temperature limit (fixtures): **≤50°C** general; **≤45°C** in aged-care residential, health-care patient-care, early-childhood/school, and designated accessible facilities (normative source: **PCA B2D5**, referenced from AS 3500.4 Cl. 1.11.1 which defers to the Plumbing Code of Australia). AS 3500.4 Cl. 3.3 covers TMV *installation* requirements (isolating valves, strainers, cross-flow prevention) — it does NOT set the temperature limit. Note 2 to Cl. 10.2 explains the TMV differential (60°C in / 50°C out, 55°C in / 45°C out) but Cl. 10.2 itself governs water-heater delivery, not outlet limits. PCA B2D5 is in NCC Volume 3 (not yet indexed in this corpus); until ingested, the system can cite the Cl. 1.11.1 deferral and state the B2D5 values but cannot cite PCA clause text directly.
+- Carpark ventilation: **L/s-based airflow rate** (not ACH), either simple-procedure rate (AS 1668.2 Cl. 4.4.3) or detailed contaminant-generation calculation (AS 1668.2 Cl. 4.4.4). AS 1668.2-2012 has **no Section 6 / Cl. 6.3** — that reference is wrong and must not be used. The calculator (`calculators/ventilation_mechanical.py`) currently computes in ACH with Cl. 6.3 citations; that calculator **needs rethinking** before its output can be cited. (Verified against AS 1668.2-2012 PDF, 2026-06-19.)
 - Office OA rate: **10 L/s/person + 0.5 L/s/m²** (AS 1668.2 Table 2)
 - Psychrometric air density: **1.20** (OASH = 1.20 × L/s × ΔT)
 - Psychrometric latent: **3.0** (OALH = 3.0 × L/s × Δw)
