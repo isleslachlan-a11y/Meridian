@@ -21,6 +21,15 @@ venv/
 .venv/
 env/
 
+# Usage logs and ML training data — project-specific, never commit
+usage_logs/
+training_data/
+documents/ocr_processed/
+
+# Eval run output — real query/response data + represents API spend.
+# evals/golden_set.jsonl and evals/baseline.json ARE committed (regression contract).
+evals/runs/
+
 # OS
 .DS_Store
 Thumbs.db

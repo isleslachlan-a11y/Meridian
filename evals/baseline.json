@@ -1,0 +1,75 @@
+{
+  "created": "2026-06-16T08:19:55.071626",
+  "cases": {
+    "B1": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B2": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B3": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B4": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B5": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B6": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B7": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "B8": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "S5": {
+      "status": "known_gap",
+      "passed": false,
+      "retrieval_hit": true,
+      "answer_hit": false,
+      "route_match": true
+    },
+    "S4": {
+      "status": "known_gap",
+      "passed": false,
+      "retrieval_hit": true,
+      "answer_hit": false,
+      "route_match": true
+    }
+  }
+}

@@ -44,7 +44,7 @@ documents/firm_knowledge/      # Firm rules of thumb, past calc packs
 **5. Build vector indexes**
 
 ```bash
-python -c "from rag.indexer import build_index; build_index()"
+python -c "from rag.indexer import rebuild_all_indexes; rebuild_all_indexes()"
 ```
 
 Alternatively, use the **Knowledge Hub** page to build or rebuild indexes from the UI after the app is running.
@@ -111,3 +111,7 @@ meridian/
 - `documents/` and `index_storage/` are excluded from git — never commit licensed PDFs or generated indexes.
 - The Standards Specialist requires at least one indexed PDF to return cited answers. Without any indexed documents it will respond from LLM knowledge only, without clause citations.
 - The psychrometrics calculator exposes the AIRAH DA09 Carrier Simplified Method as Python functions. For a full interactive worksheet, the `DA09_Psychrometric_Calculator.html` tool provides the complete procedure including ADP iteration and case detection.
+- To avoid issues with openpyxl not being accessible to
+pandas, always start the app with: cd meridian
+venv/Scripts/python -m streamlit run app.py
+

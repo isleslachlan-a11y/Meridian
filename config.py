@@ -31,9 +31,15 @@ class Config:
     MAX_TOKENS: int = 4096
 
     # ── RAG ──────────────────────────────────────────────────────────────────
-    CHUNK_SIZE: int = 512       # Do NOT increase above 512 -- clause-level precision
+    # CHUNK_SIZE aligns with the smallest HierarchicalNodeParser level (leaf)
+    CHUNK_SIZE: int = 384
     CHUNK_OVERLAP: int = 64
-    SIMILARITY_TOP_K: int = 5
+    SIMILARITY_TOP_K: int = 8
+    # SIMILARITY_CUTOFF lowered to 0.15 — 0.3 over-filtered technical vocabulary
+    SIMILARITY_CUTOFF: float = 0.15
+    BM25_TOP_K: int = 8
+    # HierarchicalNodeParser chunk sizes: [section, clause, sentence]
+    HIERARCHICAL_CHUNK_SIZES: tuple = (1024, 384, 128)
 
     # ── Paths ─────────────────────────────────────────────────────────────────
     DOCS_DIR: str = "documents"
@@ -89,3 +95,57 @@ def get_config() -> Config:
             stacklevel=2,
         )
     return cfg
+
+
+# ── Retrieval profiles ──────────────────────────────────────────────────────────
+# Pipeline parameters per response mode. Consumed by rag/indexer.py
+# get_query_engine() and get_or_build_query_engine().
+
+RETRIEVAL_PROFILES: dict = {
+    "concise": {
+        "similarity_top_k": 3,
+        "bm25_top_k": 0,
+        "fetch_multiplier": 1,       # no oversampling — no reranker
+        "use_reranker": False,
+        "use_auto_merging": False,
+        "use_bm25": False,
+        "max_tokens": 150,
+        "description": (
+            "Fast retrieval — top vector match only. "
+            "Best for simple factual queries."
+        ),
+    },
+    "standard": {
+        "similarity_top_k": 6,
+        "bm25_top_k": 6,
+        "fetch_multiplier": 2,
+        "use_reranker": True,
+        "use_auto_merging": True,
+        "use_bm25": True,
+        "max_tokens": 600,
+        "description": (
+            "Hybrid retrieval with reranking. "
+            "Best for compliance queries."
+        ),
+    },
+    "detailed": {
+        "similarity_top_k": 8,
+        "bm25_top_k": 8,
+        "fetch_multiplier": 2,
+        "use_reranker": True,
+        "use_auto_merging": True,
+        "use_bm25": True,
+        "max_tokens": 1500,
+        "description": (
+            "Full retrieval pipeline. "
+            "Best for complex multi-clause questions."
+        ),
+    },
+}
+
+# Per-mode similarity cutoffs — only applied in vector-only (non-hybrid) mode.
+# Reciprocal_rerank scores (~0.017) are always below these thresholds, so the
+# postprocessor is skipped entirely when BM25 fusion is active.
+SIMILARITY_CUTOFF_CONCISE: float = 0.2    # higher = more selective on fast path
+SIMILARITY_CUTOFF_STANDARD: float = 0.15  # existing value
+SIMILARITY_CUTOFF_DETAILED: float = 0.12  # slightly more permissive for broad queries

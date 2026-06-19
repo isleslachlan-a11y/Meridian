@@ -1,0 +1,7 @@
+[server]
+# Disable hot-reload file watching.
+# The transformers package (pulled in by llama-index-embeddings-huggingface)
+# contains vision model submodules that import torchvision at load time.
+# Streamlit's watcher triggers all of them, flooding the terminal with
+# ModuleNotFoundError noise. Hot reload is not needed for this app.
+fileWatcherType = "none"

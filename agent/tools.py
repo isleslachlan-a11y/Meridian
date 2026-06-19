@@ -26,19 +26,27 @@ from calculators.hot_water import (
     calculate_tmv_requirement,
     format_hot_water_result,
 )
-from calculators.pipe_sizing import (
-    format_pipe_sizing_result,
-    size_pipe_from_fixtures,
-)
 from calculators.stormwater import (
     calculate_rational_method,
     format_stormwater_result,
     size_stormwater_pipe,
 )
+from calculators.as3500_pipe_sizing_ht import (
+    format_result as format_pipe_ht_result,
+    size_pipe_ht,
+)
+from calculators.as5149_refrigerant_charge_calculator import (
+    calculate_refrigerant_charge_limit,
+    format_result as format_refrigerant_result,
+)
 from calculators.ventilation_mechanical import (
     calculate_carpark_ventilation,
     calculate_multi_zone,
     format_ventilation_result,
+)
+from calculators.heat_load import (
+    calculate_heat_load,
+    format_result as format_heat_load_result,
 )
 
 
@@ -57,48 +65,6 @@ def _tool_error(tool_name: str, exc: Exception) -> str:
         "If the problem persists, check that fixture types, material names, "
         "space types, and surface types are spelled correctly."
     )
-
-
-# ── AS 3500.1 -- Pipe sizing ──────────────────────────────────────────────────
-
-def as3500_pipe_sizing(
-    fixtures: dict,
-    material: str,
-    pipe_length_m: float,
-    static_pressure_kpa: float = 300.0,
-) -> str:
-    """Size a cold water pipe using the AS 3500.1--2018 fixture unit method.
-
-    Use this tool when the user asks to size a cold water supply pipe, find the
-    recommended pipe diameter for a given fixture schedule, or check whether a
-    proposed pipe size complies with AS 3500.1 velocity and pressure limits.
-
-    ``fixtures`` must be a dict mapping fixture type strings to integer counts,
-    e.g. ``{"wc_private": 4, "basin_private": 4, "shower": 2}``. Valid fixture
-    types include: wc_private, wc_public, basin_private, basin_public, bath,
-    shower, sink_domestic, sink_commercial, dishwasher_domestic,
-    washing_machine, urinal_flush, hose_tap, drinking_fountain, cleaners_sink.
-
-    ``material`` must be one of: copper, cpvc, pex, stainless.
-
-    ``pipe_length_m`` is the equivalent pipe length in metres (include a
-    fitting allowance -- typically add 15--20% to measured length for elbows
-    and tees).
-
-    Returns the recommended pipe DN, velocity, pressure drop (Pa/m), residual
-    pressure, and a compliance statement referencing AS 3500.1 Cl. 3.4.3
-    (velocity) and Cl. 7.4.1 (minimum residual pressure 100 kPa).
-    """
-    try:
-        result = size_pipe_from_fixtures(
-            fixtures=fixtures,
-            material=material,
-            pipe_length_m=pipe_length_m,
-            static_pressure_kpa=static_pressure_kpa,
-        )
-        return format_pipe_sizing_result(result)
-    except Exception as exc:
-        return _tool_error("as3500_pipe_sizing", exc)
 
 
 # ── AS 1668.2 -- Multi-zone outdoor air ───────────────────────────────────────
@@ -343,13 +309,200 @@ def as1668_natural_ventilation(
     )
 
 
-# ── Tool instantiation ────────────────────────────────────────────────────────
+# ── AS 3500.1 — Pipe sizing (pressure drop table method) ─────────────────────
 
-_PIPE_SIZING_TOOL = FunctionTool.from_defaults(
-    fn=as3500_pipe_sizing,
-    name="as3500_pipe_sizing",
-    description=as3500_pipe_sizing.__doc__,
-)
+def pipe_ht_tool_fn(
+    fixture_counts: dict,
+    hm: float,
+    hs: float,
+    hx: float,
+    index_length_m: float,
+) -> str:
+    """Size a water main using the AS 3500.1 pressure drop table method.
+
+    Use this tool when the user provides mains head (Hm), highest fixture height
+    (Hs), minimum outlet head (Hx), and a pipe run length, and asks to determine
+    the pipe DN using the pressure drop table approach per AS 3500.1.
+
+    ``fixture_counts`` must be a dict mapping fixture type to integer count.
+    Valid keys: water_closet, basin_standard, bath, shower, sink_standard,
+    sink_aerated, dishwasher, washing_machine, water_heater, hose_tap_20mm,
+    hose_tap_15mm.
+
+    ``hm`` is the minimum mains head available at the connection point [m head].
+    ``hs`` is the height of the highest fixture outlet above the connection [m].
+    ``hx`` is the minimum head required at the fixture outlet [m].
+    ``index_length_m`` is the index pipe run length in metres (multiplied by
+    1.5 internally per AS 3500.1 — do not pre-multiply).
+
+    Returns the selected pipe DN [mm], demand flow [L/s], available pressure
+    drop [m], and whether a pump is required per AS 3500.1—2021 Tables 3.1/3.2.
+    """
+    try:
+        result = size_pipe_ht(
+            fixture_counts=fixture_counts,
+            hm=hm,
+            hs=hs,
+            hx=hx,
+            index_length_m=index_length_m,
+        )
+        return format_pipe_ht_result(result)
+    except Exception as exc:
+        return _tool_error("as3500_pipe_sizing_ht", exc)
+
+
+# ── AS 5149.1 — Refrigerant charge limit ─────────────────────────────────────
+
+def refrigerant_tool_fn(
+    actual_charge_kg: float,
+    refrigerant: str,
+    toxicity_class: str,
+    flammability_class: str,
+    location_class: str,
+    occupancy_variant_a1: str,
+    occupancy_variant_a2: str,
+    room_volume_m3: float,
+    floor_area_m2: float = None,
+    h0_location: str = None,
+    is_sealed_absorption: bool = False,
+    emergency_exits_available: bool = True,
+) -> str:
+    """Check refrigerant charge compliance per AS 5149.1 Appendix A.
+
+    Use this tool when the user asks to determine the maximum allowable
+    refrigerant charge for a system installation, check compliance of an
+    existing charge, or assess Table A.1 and Table A.2 charge limits for a
+    given refrigerant, occupancy, and location classification.
+
+    ``actual_charge_kg``: actual system refrigerant charge in kg.
+    ``refrigerant``: one of R22, R134a, R407C, R410A, R744, R32, R1234yf.
+    ``toxicity_class``: A or B.
+    ``flammability_class``: 1, 2L, 2, or 3. Note: classes 1 and 3 have
+    incomplete table data — a KeyError will be returned for those cases.
+    ``location_class``: I, II, III, or IV.
+    ``occupancy_variant_a1``: Table A.1 variant key — one of: A, B_upper,
+    B_low_density, B_other, C_upper, C_low_density, C_other.
+    ``occupancy_variant_a2``: Table A.2 variant key — one of: A_human_comfort,
+    A_other, B_human_comfort, B_other, C_human_comfort, C_low_density,
+    C_other, C_other_below_ground, C_other_above_ground.
+    ``room_volume_m3``: volume of the machinery room or occupied space [m³].
+    ``floor_area_m2``: floor area [m²] — required for Formula A.4 (optional).
+    ``h0_location``: release location height for A.4/A.5 — one of: floor (0.6 m),
+    window (1.0 m), wall (1.8 m), ceiling (2.2 m).
+
+    Returns Table A.1 and A.2 limits, governing charge limit [kg], intermediate
+    values M1/M2/M3 and Formula A.4/A.5, and COMPLIANT/NOT COMPLIANT status.
+    Note: R407C, R744, R410A, R1234yf have no LFL value — an lfl_override must
+    be supplied for flammability calculations involving those refrigerants.
+    """
+    try:
+        result = calculate_refrigerant_charge_limit(
+            actual_charge_kg=actual_charge_kg,
+            refrigerant=refrigerant,
+            toxicity_class=toxicity_class,
+            flammability_class=flammability_class,
+            location_class=location_class,
+            occupancy_variant_a1=occupancy_variant_a1,
+            occupancy_variant_a2=occupancy_variant_a2,
+            room_volume_m3=room_volume_m3,
+            floor_area_m2=floor_area_m2,
+            h0_location=h0_location,
+            is_sealed_absorption=is_sealed_absorption,
+            emergency_exits_available=emergency_exits_available,
+        )
+        return format_refrigerant_result(result)
+    except Exception as exc:
+        return _tool_error("as5149_refrigerant_charge", exc)
+
+
+# ── AIRAH DA09 — Heat load estimation ────────────────────────────────────────
+
+def heat_load_tool_fn(
+    area: float,
+    height: float = 3.0,
+    n_people: float = 0.0,
+    activity_type: str = "moderately_active_office",
+    fresh_air_per_person: float = 10.0,
+    orientation: str = "N",
+    glazing_area: float = 0.0,
+    u_window: float = 6.0,
+    shgc: float = 0.6,
+    net_wall_area: float = 0.0,
+    u_wall: float = 0.8,
+    roof_area: float = 0.0,
+    u_roof_down: float = 0.5,
+    u_roof_up: float = 0.5,
+    ach: float = 0.5,
+    equipment_w_per_person: float = 120.0,
+    lighting_w_m2: float = 10.0,
+    summer_db: float = 32.0,
+    winter_db: float = 7.0,
+    internal_setpoint: float = 23.0,
+    t_off_coil: float = 12.0,
+) -> str:
+    """Calculate sensible and latent heat loads for a single room or zone per AIRAH DA09.
+
+    Use this tool when the user asks to calculate building cooling loads, heat gains,
+    heating loads, heat loss, supply air flow rate, or room load density for a space.
+    Also use for sensible heat factor (SHF/RSHF) calculations.
+
+    Required: ``area`` (m²) — conditioned floor area of the room.
+
+    Key inputs with defaults:
+      ``height``               floor-to-ceiling height in m (default 3.0)
+      ``n_people``             number of occupants (default 0)
+      ``activity_type``        occupant activity — one of: seated_rest_day, seated_rest_night,
+                               seated_very_light, moderately_active_office (default),
+                               standing_light_walking, sedentary_work, light_bench_work, athletics
+      ``fresh_air_per_person`` outside air per person in L/s (default 10.0)
+      ``orientation``          glazing orientation: N, NE, E, SE, S, SW, W, NW (default N)
+      ``glazing_area``         total glazing area in m² (default 0)
+      ``u_window``             window U-value in W/m²·K (default 6.0 single glass)
+      ``shgc``                 solar heat gain coefficient (default 0.6)
+      ``net_wall_area``        external wall area excluding glazing in m² (default 0)
+      ``u_wall``               wall U-value in W/m²·K (default 0.8)
+      ``roof_area``            roof area in m² (default 0)
+      ``u_roof_down``          roof U-value downward / summer in W/m²·K (default 0.5)
+      ``lighting_w_m2``        lighting power density in W/m² (default 10.0)
+      ``equipment_w_per_person`` equipment load in W/person (default 120.0)
+      ``summer_db``            summer design dry bulb in °C (default 32.0 — Brisbane)
+      ``winter_db``            winter design dry bulb in °C (default 7.0 — Brisbane)
+      ``internal_setpoint``    internal design temperature in °C (default 23.0)
+
+    Returns: RSH (kW), RLH (kW), total heat gain (kW), heat loss (kW), RSHF,
+    supply air flow (L/s), outside air (L/s), and a full component breakdown
+    with methodology note referencing AIRAH DA09 Section 9.
+    """
+    try:
+        result = calculate_heat_load(
+            area=area,
+            height=height,
+            n_people=n_people,
+            activity_type=activity_type,
+            fresh_air_per_person=fresh_air_per_person,
+            orientation=orientation,
+            glazing_area=glazing_area,
+            u_window=u_window,
+            shgc=shgc,
+            net_wall_area=net_wall_area,
+            u_wall=u_wall,
+            roof_area=roof_area,
+            u_roof_down=u_roof_down,
+            u_roof_up=u_roof_up,
+            ach=ach,
+            equipment_w_per_person=equipment_w_per_person,
+            lighting_w_m2=lighting_w_m2,
+            summer_db=summer_db,
+            winter_db=winter_db,
+            internal_setpoint=internal_setpoint,
+            t_off_coil=t_off_coil,
+        )
+        return format_heat_load_result(result)
+    except Exception as exc:
+        return _tool_error("heat_load_calculator", exc)
+
+
+# ── Tool instantiation ────────────────────────────────────────────────────────
 
 _MULTI_ZONE_VENT_TOOL = FunctionTool.from_defaults(
     fn=as1668_multi_zone_ventilation,
@@ -393,11 +546,29 @@ _NATURAL_VENT_TOOL = FunctionTool.from_defaults(
     description=as1668_natural_ventilation.__doc__,
 )
 
+_PIPE_HT_TOOL = FunctionTool.from_defaults(
+    fn=pipe_ht_tool_fn,
+    name="as3500_pipe_sizing_ht",
+    description=pipe_ht_tool_fn.__doc__,
+)
+
+_REFRIGERANT_TOOL = FunctionTool.from_defaults(
+    fn=refrigerant_tool_fn,
+    name="as5149_refrigerant_charge",
+    description=refrigerant_tool_fn.__doc__,
+)
+
+_HEAT_LOAD_TOOL = FunctionTool.from_defaults(
+    fn=heat_load_tool_fn,
+    name="heat_load_calculator",
+    description=heat_load_tool_fn.__doc__,
+)
+
 # Priority order: most commonly used tools first.
 # The ReActAgent does not use order for selection, but it aids readability
 # and any future ordered-search implementations.
 ALL_CALC_TOOLS: list[FunctionTool] = [
-    _PIPE_SIZING_TOOL,           # AS 3500.1 -- cold water pipe sizing
+    _PIPE_HT_TOOL,               # AS 3500.1 -- pipe sizing (pressure drop table)
     _MULTI_ZONE_VENT_TOOL,       # AS 1668.2 -- multi-zone OA
     _CARPARK_VENT_TOOL,          # AS 1668.2 -- carpark ventilation
     _HOT_WATER_STORAGE_TOOL,     # AS 3500.4 -- storage sizing
@@ -405,6 +576,8 @@ ALL_CALC_TOOLS: list[FunctionTool] = [
     _STORMWATER_FLOW_TOOL,       # AS 3500.3 -- rational method
     _STORMWATER_PIPE_TOOL,       # AS 3500.3 -- pipe sizing
     _NATURAL_VENT_TOOL,          # AS 1668.4 -- natural ventilation (stub)
+    _REFRIGERANT_TOOL,           # AS 5149.1 -- refrigerant charge limit
+    _HEAT_LOAD_TOOL,             # AIRAH DA09 -- room heat load estimation
 ]
 
 
@@ -423,9 +596,9 @@ def describe_available_tools() -> str:
     """
     _TOOL_SUMMARIES: list[tuple[str, str, str]] = [
         (
-            "as3500_pipe_sizing",
-            "AS 3500.1--2018",
-            "Size cold water supply pipes from a fixture schedule (fixture unit method).",
+            "as3500_pipe_sizing_ht",
+            "AS 3500.1--2021",
+            "Size water mains via pressure drop table (Hm − Hs − Hx method).",
         ),
         (
             "as1668_multi_zone_ventilation",
