@@ -110,6 +110,8 @@ _QUERY_EXPANSIONS: list[tuple[re.Pattern, str]] = [
 _DOCUMENT_PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"1668\.2|1668_2", re.IGNORECASE), "AS 1668.2-2012"),
     (re.compile(r"1668\.4|1668_4", re.IGNORECASE), "AS 1668.4-2012"),
+    # Vol Three before Vol One — "ncc.*vol.*3" must not fall through to the NCC Vol One pattern
+    (re.compile(r'ncc.*vol.*3|ncc_vol3|plumbing\s+code\s+of\s+australia|\bpca\b', re.IGNORECASE), "NCC 2022 Volume Three"),
     (re.compile(r'ncc.*vol.*1|ncc_vol1|ncc_2022|\bncc\b', re.IGNORECASE), "NCC 2022 Volume One"),
     (re.compile(r'airah.{0,20}handbook', re.IGNORECASE),
      "AIRAH Technical Handbook 4th Edition"),

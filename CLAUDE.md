@@ -112,6 +112,7 @@ meridian/
 │   ├── timing_report.py            # Summarise logs/query_log.jsonl — latency percentiles, per-stage timings, cache hit rate
 │   ├── preprocess_pdf.py           # Re-save a PDF via pikepdf (disable object streams, normalize content) — fixes pdfminer/pdfplumber hanging on AS/NZS 3500.3:2021 p.2+
 │   ├── _as3500_smoke_test.py       # Synthetic smoke test for rag/parsers/as3500.py (hand-built page dicts, no source PDF needed)
+│   ├── _ncc_vol3_smoke_test.py     # Synthetic smoke test for rag/parsers/ncc_vol3.py (46 assertions, no Vol3 PDF needed)
 │   ├── run_evals.py                # Run evals/golden_set.jsonl through the real pipeline; regression-checks against evals/baseline.json (real API cost)
 │   ├── feedback_to_eval.py         # Join feedback.jsonl (negative) ↔ logs/query_log.jsonl on query_id; print golden-set case templates
 │   ├── error_analysis.py           # Mine negative feedback for systemic issues — rate tables by route/mode/source_doc, plus clustering once ≥30 negatives
@@ -539,6 +540,15 @@ Two calculators exist as complete HTML files. When implementing their Python equ
 5. Run `python verify.py` to confirm retrieval is working
 6. Restart the Streamlit app
 
+**Special procedure for NCC 2022 Volume Three (PCA):**
+Before step 1, run `scripts/preprocess_pdf.py` to strip encryption and normalise content streams.
+After step 1, verify the `NCCVol3Parser` page-range constants match the actual PDF:
+open `rag/parsers/ncc_vol3.py` and update `MAIN_BODY_START_PAGE`, `MAIN_BODY_END_PAGE`, and
+`STATE_PAGE_RANGES` (NSW, SA, VIC) from the PDF survey output before rebuilding.
+After successful rebuild and S5 golden case validation, upgrade the TMV critical constant in
+CLAUDE.md to cite PCA B2D5 directly, and update `evals/golden_set.jsonl` case S5's
+`expected_chunk_ids` to `["NCC 2022 Volume Three::B2D5::0"]` and promote to `baseline_pass`.
+
 **Document indexing priority (Phase 1):** NCC Vol. 1, NCC Vol. 3, AS 1668.2, AS 1668.4, AS 3500.1, AS 3500.2, AS/NZS 3666.1, AIRAH DA09
 
 **Phase 3 design guides:** CIBSE A/B/C/F/G/H; BSRIA BG 29/50/2/6/45; AIRAH DA17/DA19/DA20
@@ -643,6 +653,7 @@ pdf_utils tiered pipeline for known documents.
 | `AS16682Parser` | `rag/parsers/as1668_2.py` | AS 1668.2-2012 |
 | `AS16684Parser` | `rag/parsers/as1668_4.py` | AS 1668.4-2012 |
 | `NCCVol1Parser` | `rag/parsers/ncc_vol1.py` | NCC 2022 Volume One (main body pp. 41–616 + state schedules pp. 632–881) |
+| `NCCVol3Parser` | `rag/parsers/ncc_vol3.py` | NCC 2022 Volume Three / Plumbing Code of Australia — **BLOCKED: PDF not yet on machine; page ranges are placeholders, must be calibrated after PDF survey** |
 | `AIRAHHandbookParser` | `rag/parsers/airah_handbook.py` | AIRAH Technical Handbook 4th Edition |
 | `AS35001Parser` | `rag/parsers/as3500.py` | AS/NZS 3500.1:2021 — Water services |
 | `AS35002Parser` | `rag/parsers/as3500.py` | AS/NZS 3500.2:2021 — Sanitary plumbing and drainage |
@@ -654,6 +665,14 @@ All four AS3500 parsers are thin subclasses of a single configurable
 numbering, tables, appendices, commentary) is identical across the four
 parts, differing only via `PART_CONFIG[part]` (`document_id`, `title`,
 `page_count`).
+
+`NCCVol3Parser` is a subclass of `NCCVol1Parser` — inherits all helpers
+(extraction, table-building, state-schedule parsing) and overrides structural
+constants plus the main parsing loop for Vol Three differences: `is_normative`
+derived from type letter (O/F → False, P/D/V/G → True), Explanatory Information
+and Notes blocks tagged via `informative_subtype`, and `NCCVol3ParsedChunk` which
+adds `informative_subtype` / `jurisdiction` / `varies_clause_id` to the metadata
+pipeline. Smoke test: `scripts/_ncc_vol3_smoke_test.py`.
 
 Note: AIRAH handbook chunks have `is_normative=False`. Values are industry
 reference data / guidance, not regulatory requirements. The agent must

@@ -38,6 +38,7 @@ _KNOWN_CUSTOM_DOCUMENTS: list[str] = [
     "AS 1668.2-2012",
     "AS 1668.4-2012",
     "NCC 2022 Volume One",
+    "NCC 2022 Volume Three",
     "AIRAH Technical Handbook 4th Edition",
     "AS/NZS 3500.1:2021",
     "AS/NZS 3500.2:2021",
