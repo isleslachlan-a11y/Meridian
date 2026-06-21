@@ -460,7 +460,7 @@ AS 3500 clause numbers above are verified against AS/NZS 3500:2021 (4th ed.) Par
 - Pipe velocity limit: **3.0 m/s** (AS 3500.1 Cl. 3.4)
 - Minimum residual pressure: **50 kPa (5 m head)** at furthest/most disadvantaged outlet (AS 3500.1 Cl. 3.3.2)
 - Hot water storage: **≥60°C delivery, ≥55°C return** (legionella control) (AS 3500.4 Cl. 10.2 — water-heater/storage delivery temperature)
-- Heated-water outlet temperature limit (fixtures): **≤50°C** general; **≤45°C** in aged-care residential, health-care patient-care, early-childhood/school, and designated accessible facilities (normative source: **PCA B2D5**, referenced from AS 3500.4 Cl. 1.11.1 which defers to the Plumbing Code of Australia). AS 3500.4 Cl. 3.3 covers TMV *installation* requirements (isolating valves, strainers, cross-flow prevention) — it does NOT set the temperature limit. Note 2 to Cl. 10.2 explains the TMV differential (60°C in / 50°C out, 55°C in / 45°C out) but Cl. 10.2 itself governs water-heater delivery, not outlet limits. PCA B2D5 is in NCC Volume 3 (not yet indexed in this corpus); until ingested, the system can cite the Cl. 1.11.1 deferral and state the B2D5 values but cannot cite PCA clause text directly.
+- Heated-water outlet temperature limit (fixtures): **≤50°C** general; **≤45°C** in aged-care residential, health-care patient-care, early-childhood/school, and designated accessible facilities (normative source: **PCA B2D5** "Maximum delivery temperature", referenced from AS 3500.4 Cl. 1.11.1 which defers to the Plumbing Code of Australia). AS 3500.4 Cl. 3.3 covers TMV *installation* requirements (isolating valves, strainers, cross-flow prevention) — it does NOT set the temperature limit. Note 2 to Cl. 10.2 explains the TMV differential (60°C in / 50°C out, 55°C in / 45°C out) but Cl. 10.2 itself governs water-heater delivery, not outlet limits. NCC 2022 Volume Three (PCA) was ingested 2026-06-21 via `NCCVol3Parser` and B2D5 is directly retrievable (confirmed via `get_custom_retriever("NCC 2022 Volume Three")`) — **but** `evals/golden_set.jsonl` case S5 still fails live (`scripts/run_evals.py`, 2026-06-21): for a natural "AS 3500.4 TMV outlet temperature" query the router resolves `document_id="AS/NZS 3500.4:2021"`, so `answer_fast_path()`'s `custom_bm25` sub-path never searches Vol Three, and `automerge_fusion[standards]` doesn't surface B2D5 into its top-12 for this phrasing either. Until that retrieval-ranking gap closes (see S5 `gap_note`), the system should continue citing the Cl. 1.11.1 deferral and stating the B2D5 values rather than asserting it always cites PCA B2D5 directly — it CAN do so today only when a query explicitly targets NCC Volume 3 / the Plumbing Code of Australia by name.
 - Carpark ventilation: **L/s-based airflow rate** (not ACH), either simple-procedure rate (AS 1668.2 Cl. 4.4.3) or detailed contaminant-generation calculation (AS 1668.2 Cl. 4.4.4). AS 1668.2-2012 has **no Section 6 / Cl. 6.3** — that reference is wrong and must not be used. The calculator (`calculators/ventilation_mechanical.py`) currently computes in ACH with Cl. 6.3 citations; that calculator **needs rethinking** before its output can be cited. (Verified against AS 1668.2-2012 PDF, 2026-06-19.)
 - Office OA rate: **10 L/s/person + 0.5 L/s/m²** (AS 1668.2 Table 2)
 - Psychrometric air density: **1.20** (OASH = 1.20 × L/s × ΔT)
@@ -540,14 +540,20 @@ Two calculators exist as complete HTML files. When implementing their Python equ
 5. Run `python verify.py` to confirm retrieval is working
 6. Restart the Streamlit app
 
-**Special procedure for NCC 2022 Volume Three (PCA):**
-Before step 1, run `scripts/preprocess_pdf.py` to strip encryption and normalise content streams.
-After step 1, verify the `NCCVol3Parser` page-range constants match the actual PDF:
-open `rag/parsers/ncc_vol3.py` and update `MAIN_BODY_START_PAGE`, `MAIN_BODY_END_PAGE`, and
-`STATE_PAGE_RANGES` (NSW, SA, VIC) from the PDF survey output before rebuilding.
-After successful rebuild and S5 golden case validation, upgrade the TMV critical constant in
-CLAUDE.md to cite PCA B2D5 directly, and update `evals/golden_set.jsonl` case S5's
-`expected_chunk_ids` to `["NCC 2022 Volume Three::B2D5::0"]` and promote to `baseline_pass`.
+**NCC 2022 Volume Three (PCA) — ingested 2026-06-21.** Procedure followed (for reference when
+re-ingesting after an ABCB amendment): ran `scripts/preprocess_pdf.py` to strip encryption and
+normalise content streams (original moved to `documents/originals/NCC_vol3.pdf`); surveyed the
+preprocessed PDF to calibrate `NCCVol3Parser.MAIN_BODY_START_PAGE` (26), `MAIN_BODY_END_PAGE`
+(205), and `STATE_PAGE_RANGES` (NSW 217–232, NT 233–238, QLD 239–244, SA 245–258, TAS 259–301,
+VIC 302–337, WA 338–343 — WA has no clause-level departures) before rebuilding.
+**S5 golden case is NOT yet promoted to `baseline_pass`** — `scripts/run_evals.py` (2026-06-21)
+confirms B2D5 is indexed and directly retrievable via `get_custom_retriever`, but the live
+`answer_fast_path()` pipeline still doesn't surface it for the natural "AS 3500.4 TMV outlet
+temperature" query phrasing (router resolves `document_id="AS/NZS 3500.4:2021"`, scoping
+`custom_bm25` away from Vol Three; `automerge_fusion[standards]` doesn't rank B2D5 into its
+top-12 either). See S5's `gap_note` in `evals/golden_set.jsonl` — closing this requires either
+improving `automerge_fusion` ranking or adding a TMV-specific entry to `agent/direct_retriever.py`
+`_QUERY_EXPANSIONS` (same pattern as the existing carpark/office rules) before promotion.
 
 **Document indexing priority (Phase 1):** NCC Vol. 1, NCC Vol. 3, AS 1668.2, AS 1668.4, AS 3500.1, AS 3500.2, AS/NZS 3666.1, AIRAH DA09
 
@@ -653,7 +659,7 @@ pdf_utils tiered pipeline for known documents.
 | `AS16682Parser` | `rag/parsers/as1668_2.py` | AS 1668.2-2012 |
 | `AS16684Parser` | `rag/parsers/as1668_4.py` | AS 1668.4-2012 |
 | `NCCVol1Parser` | `rag/parsers/ncc_vol1.py` | NCC 2022 Volume One (main body pp. 41–616 + state schedules pp. 632–881) |
-| `NCCVol3Parser` | `rag/parsers/ncc_vol3.py` | NCC 2022 Volume Three / Plumbing Code of Australia — **BLOCKED: PDF not yet on machine; page ranges are placeholders, must be calibrated after PDF survey** |
+| `NCCVol3Parser` | `rag/parsers/ncc_vol3.py` | NCC 2022 Volume Three / Plumbing Code of Australia — ingested 2026-06-21; page ranges calibrated against `documents/standards/NCC_vol3.pdf` (preprocessed, original in `documents/originals/`). 468 nodes (382 normative, 52 informative, 34 tables, 163 state schedule across NSW/NT/QLD/SA/TAS/VIC; WA has no clause-level departures). See "S5" in `evals/golden_set.jsonl` for a known retrieval-ranking gap. |
 | `AIRAHHandbookParser` | `rag/parsers/airah_handbook.py` | AIRAH Technical Handbook 4th Edition |
 | `AS35001Parser` | `rag/parsers/as3500.py` | AS/NZS 3500.1:2021 — Water services |
 | `AS35002Parser` | `rag/parsers/as3500.py` | AS/NZS 3500.2:2021 — Sanitary plumbing and drainage |

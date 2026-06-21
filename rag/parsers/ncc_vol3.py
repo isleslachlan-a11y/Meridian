@@ -76,16 +76,15 @@ _VOL3_NOISE_PATTERNS = [
 # Type letters that produce normative chunks (all others → is_normative=False)
 _NORMATIVE_TYPES: frozenset[str] = frozenset({"P", "D", "V", "G"})
 
-# PCA section map — fill in section titles from PDF survey; unknown sections
-# fall back to the section letter string (same behaviour as Vol One).
+# PCA section map — confirmed against NCC_vol3_processed.pdf survey (2026-06-21).
+# Vol Three's main body has only Sections A-E (no F/G/H/I/J — those letters in
+# Vol Three text are cross-references to Volume One sections, not own headings).
 SECTION_MAP_VOL3: dict[str, str] = {
     "A": "Governing Requirements",
-    # B through F: titles to be confirmed against actual PDF structure
-    "B": "Plumbing",
-    "C": "Drainage",
-    "D": "Stormwater Drainage",
-    "E": "On-site Wastewater Management",
-    "F": "Recycled Water",
+    "B": "Water Services",
+    "C": "Sanitary Plumbing and Drainage Systems",
+    "D": "Excessive Noise",
+    "E": "Facilities and Ancillary Additions",
 }
 
 _MAX_CLAUSE_CHARS = 2000
@@ -134,30 +133,40 @@ class NCCVol3Parser(NCCVol1Parser):
       - Explanatory Information and Notes block detection
       - NCCVol3ParsedChunk (adds informative_subtype, jurisdiction, varies_clause_id)
 
-    PAGE RANGES: MAIN_BODY_START_PAGE, MAIN_BODY_END_PAGE, and STATE_PAGE_RANGES
-    are estimated from the spec. Calibrate these after running
-    scripts/preprocess_pdf.py on the actual Vol Three PDF and surveying page layout.
+    PAGE RANGES: calibrated 2026-06-21 against documents/standards/NCC_vol3_processed.pdf
+    (344 pages total, preprocessed via scripts/preprocess_pdf.py). Main body runs
+    Section A (Governing Requirements) through Schedule 2 (Referenced Documents);
+    state schedules follow Commonwealth Schedule 3 (pp 207-212, footnotes only,
+    not parsed) and ACT Schedule 4 (pp 213-216, footnotes only, not parsed — same
+    as Vol One, ACT's PCA appendix is informational only in this edition).
     """
 
     DOCUMENT_ID = DOCUMENT_ID_VOL3
 
-    # TODO: calibrate from PDF survey (Vol Three is ~350-380 pages total)
-    MAIN_BODY_START_PAGE: int = 1      # first normative page — update after survey
-    MAIN_BODY_END_PAGE: int = 218      # last page before NSW state schedule (~p219)
+    MAIN_BODY_START_PAGE: int = 26    # Section A Governing Requirements starts
+    MAIN_BODY_END_PAGE: int = 205     # last page of Schedule 2 Referenced Documents
 
-    # Estimated from spec: NSW ~p219, SA ~p245, VIC ~p302.
-    # End pages are inferred from subsequent start pages; VIC end is a rough estimate.
-    # TODO: verify exact ranges against actual PDF before production rebuild.
+    # Confirmed via PDF survey (2026-06-21). ACT (Schedule 4, pp 213-216) is
+    # footnotes-only — no PCA clause modifications — and is intentionally excluded,
+    # consistent with NCCVol1Parser's treatment of ACT.
     STATE_PAGE_RANGES: dict[str, tuple[int, int]] = {
-        "NSW": (219, 244),
-        "SA":  (245, 301),
-        "VIC": (302, 350),
+        "NSW": (217, 232),
+        "NT":  (233, 238),
+        "QLD": (239, 244),
+        "SA":  (245, 258),
+        "TAS": (259, 301),
+        "VIC": (302, 337),
+        "WA":  (338, 343),
     }
 
     STATE_NAMES: dict[str, str] = {
         "NSW": "New South Wales",
+        "NT":  "Northern Territory",
+        "QLD": "Queensland",
         "SA":  "South Australia",
+        "TAS": "Tasmania",
         "VIC": "Victoria",
+        "WA":  "Western Australia",
     }
 
     @property
@@ -631,13 +640,36 @@ class NCCVol3Parser(NCCVol1Parser):
         current_clause_title = ""
         current_text_lines: list[str] = []
         current_page = start_page_num
+        # Every state schedule opens with a table-of-contents page (1-2 pages for
+        # states with many departures, e.g. TAS/VIC) that lists each clause title
+        # as a standalone heading-style line with no body — these lines match
+        # STATE_CLAUSE_RE/STATE_PART_RE identically to a real heading, and Section/
+        # Part lines within the ToC don't otherwise trigger a flush, so contiguous
+        # ToC garbage can bleed into a later real clause's body. Skip everything
+        # until the first real modification instruction, which always precedes the
+        # actual departure content. WA has no modification instructions at all
+        # (its schedule only touches Schedule 1/2) — in_toc stays True, correctly
+        # producing zero chunks for WA.
+        in_toc = True
+        # True when current_text_lines was seeded with the heading line itself
+        # (STATE_CLAUSE_RE / STATE_PART_RE) rather than starting empty — kept as a
+        # second line of defense against any heading-only entry that still slips
+        # past the in_toc gate.
+        current_seeded_with_heading = False
 
         def emit_chunk() -> None:
             nonlocal current_text_lines, current_base_clause
             nonlocal current_state_clause_id, current_clause_title, current_mod_type
+            nonlocal current_seeded_with_heading
 
             if not current_text_lines or not current_base_clause:
                 current_text_lines.clear()
+                return
+
+            # ToC entry: heading-only, no body text accumulated after the seed line.
+            if current_seeded_with_heading and len(current_text_lines) <= 1:
+                current_text_lines.clear()
+                current_mod_type = None
                 return
 
             text = "\n".join(current_text_lines).strip()
@@ -703,32 +735,41 @@ class NCCVol3Parser(NCCVol1Parser):
 
                 m = MOD_REPLACE_FULL_RE.match(line_stripped)
                 if m:
+                    in_toc = False
                     emit_chunk()
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_full"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
                     current_clause_title = ""
                     current_text_lines = []
+                    current_seeded_with_heading = False
                     continue
 
                 m = MOD_REPLACE_SUB_RE.match(line_stripped)
                 if m:
+                    in_toc = False
                     emit_chunk()
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_sub"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
                     current_clause_title = ""
                     current_text_lines = []
+                    current_seeded_with_heading = False
                     continue
 
                 m = MOD_INSERT_RE.match(line_stripped)
                 if m:
+                    in_toc = False
                     emit_chunk()
                     current_state_clause_id = m.group(1)
                     current_base_clause = m.group(2)
                     current_mod_type = "insert"
                     current_clause_title = ""
                     current_text_lines = []
+                    current_seeded_with_heading = False
+                    continue
+
+                if in_toc:
                     continue
 
                 m = STATE_CLAUSE_RE.match(line_stripped)
@@ -743,6 +784,7 @@ class NCCVol3Parser(NCCVol1Parser):
                     if not current_mod_type:
                         current_mod_type = "new_clause"
                     current_text_lines = [line_stripped]
+                    current_seeded_with_heading = True
                     continue
 
                 m = STATE_PART_RE.match(line_stripped)
@@ -754,6 +796,7 @@ class NCCVol3Parser(NCCVol1Parser):
                     if not current_mod_type:
                         current_mod_type = "new_clause"
                     current_text_lines = [line_stripped]
+                    current_seeded_with_heading = True
                     continue
 
                 m = SECTION_HEADING_RE.match(line_stripped)
