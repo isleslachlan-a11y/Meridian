@@ -1,17 +1,29 @@
 """
 Meridian -- Hot water storage sizing and TMV requirement calculator.
-Standard: AS 3500.4 (current edition), SA HB 39.
+Standard: AS/NZS 3500.4-2021; NCC 2022 Volume Three (Plumbing Code of Australia).
 
 Key references:
-  - Cl. 4.2:  Storage system sizing -- daily demand x recovery factor
-  - Cl. 6.5:  Thermostatic mixing valve (TMV) requirements
-  - SA HB 39: Hot water system design guide
+  - Cl. 4.2:     Storage system sizing -- daily demand x recovery factor
+  - Cl. 10.2:    Water-heater/storage delivery temperature (>=60 deg C,
+                 legionella control) -- a DIFFERENT requirement to the
+                 outlet temperature limit below; do not conflate the two
+  - Cl. 1.11.1:  AS/NZS 3500.4 deferral pointer to the Plumbing Code of
+                 Australia for the maximum outlet (delivery) temperature
+  - PCA B2D5:    NCC 2022 Volume Three -- the normative source for the
+                 maximum outlet temperature limit itself
+
+AS/NZS 3500.4 has no clause numbered "6.5". An earlier version of this
+calculator cited a clause that does not exist and attributed the outlet
+temperature limit to the storage delivery clause above (which governs a
+different requirement, not outlet limits); that attribution has been
+corrected to PCA B2D5 (Prompt 24).
 
 Critical constants:
-  Minimum storage temp: >=60 deg C  (AS 3500.4 -- legionella control)
-  General TMV outlet:   <=50 deg C  (AS 3500.4 Cl. 6.5)
-  Healthcare TMV:       <=41 deg C  (AS 3500.4 Cl. 6.5 / SA HB 39)
-  Early childhood TMV:  <=43.5 deg C (SA HB 39)
+  Minimum storage temp: >=60 deg C  (AS/NZS 3500.4 Cl. 10.2 -- legionella control)
+  General outlet limit: <=50 deg C  (PCA B2D5; AS/NZS 3500.4 Cl. 1.11.1 deferral)
+  Special-class outlet limit: <=45 deg C (PCA B2D5 -- aged-care residential,
+    health-care patient areas, early-childhood/school areas used by
+    children, and designated accessible facilities)
 """
 
 from __future__ import annotations
@@ -38,8 +50,13 @@ DEMAND_RATES: dict[str, _DemandRate] = {
     "school_per_student":    _DemandRate(6,   "student"),
 }
 
-# ── TMV outlet temperature limits (AS 3500.4 Cl. 6.5 / SA HB 39) ─────────────
+# ── TMV outlet temperature limits (PCA B2D5; AS/NZS 3500.4 Cl. 1.11.1) ───────
 # Format: (max_outlet_temp_c, tmv_required, description, state_note)
+#
+# PCA B2D5 (NCC 2022 Volume Three) sets <=50 deg C in general and <=45 deg C
+# in aged-care residential, health-care patient-care, early-childhood/school,
+# and designated accessible facilities. AS/NZS 3500.4 Cl. 1.11.1 defers to
+# the PCA for this limit -- it does not set the temperature itself.
 
 class _TMVRule:
     __slots__ = ("max_outlet_temp_c", "tmv_required", "description", "state_note")
@@ -59,24 +76,27 @@ class _TMVRule:
 
 TMV_RULES: dict[str, _TMVRule] = {
     "healthcare_ward": _TMVRule(
-        41.0, True,
-        "Healthcare/aged care patient bathing outlets",
-        "41 deg C limit applies in all states per AS 3500.4 Cl. 6.5 and SA HB 39.",
+        45.0, True,
+        "Aged-care residential / health-care patient-care bathing outlets",
+        "45 deg C limit per PCA B2D5 (NCC 2022 Volume Three) -- see B2D5 for "
+        "the full list of building classes this applies to.",
     ),
     "early_childhood": _TMVRule(
-        43.5, True,
-        "Early childhood centres (children under school age)",
-        "43.5 deg C limit per SA HB 39. Some states require 38 deg C -- confirm with AHJ.",
+        45.0, True,
+        "Early childhood / school outlets used by children",
+        "45 deg C limit per PCA B2D5 (NCC 2022 Volume Three).",
     ),
     "general_residential": _TMVRule(
         50.0, True,
         "General residential outlets (baths, showers, basins) -- Class 1 and 2 buildings",
-        "50 deg C required in most states. Victoria and SA require 45 deg C -- confirm NCC state amendment.",
+        "50 deg C limit per PCA B2D5 (NCC 2022 Volume Three). Confirm "
+        "state NCC variations with the AHJ.",
     ),
     "general_commercial": _TMVRule(
         50.0, True,
         "General commercial/public outlet (shower, basin, bath)",
-        "50 deg C required. Confirm state NCC amendment -- some states specify 45 deg C.",
+        "50 deg C limit per PCA B2D5 (NCC 2022 Volume Three). Confirm "
+        "state NCC variations with the AHJ.",
     ),
     "laundry_commercial": _TMVRule(
         60.0, False,
@@ -96,7 +116,9 @@ TMV_RULES: dict[str, _TMVRule] = {
     "hand_washing_public": _TMVRule(
         50.0, True,
         "Public hand-washing basin",
-        "50 deg C maximum. Consider 45 deg C for public/accessible facilities.",
+        "50 deg C limit per PCA B2D5. Use 'healthcare_ward' or "
+        "'early_childhood' instead for a designated accessible facility "
+        "or other PCA B2D5 special-class outlet (45 deg C).",
     ),
 }
 
@@ -169,12 +191,17 @@ def calculate_tmv_requirement(
     """Determine whether a TMV is required and the maximum allowable outlet temperature.
 
     Compares the system supply temperature against the maximum outlet temperature
-    for the given outlet type per AS 3500.4 Cl. 6.5 and SA HB 39.
+    for the given outlet type per PCA B2D5 (NCC 2022 Volume Three), the
+    normative source for this limit. AS/NZS 3500.4 Cl. 1.11.1 is the
+    deferral pointer from the plumbing standard to the PCA -- it does not
+    set the temperature itself, and the limit must not be attributed to
+    AS/NZS 3500.4 Cl. 10.2 (water-heater/storage delivery temperature, a
+    different requirement) or Cl. 3.3 (TMV installation, no temperature).
 
     A TMV is always required when supply temperature exceeds the allowable outlet
     temperature for the outlet type. When storage is at >=60 deg C (as required for
-    legionella control), a TMV is required for all general residential and
-    healthcare outlets.
+    legionella control per Cl. 10.2), a TMV is required for all general residential and
+    aged-care/health-care outlets.
 
     Args:
         supply_temp_c: Hot water supply (storage) temperature in deg C.
@@ -215,13 +242,13 @@ def calculate_tmv_requirement(
         "legionella_risk": legionella_risk,
         "legionella_note": (
             f"Storage at {supply_temp_c} deg C is BELOW the 60 deg C minimum required "
-            "to control Legionella [AS 3500.4]. Increase storage temperature."
+            "to control Legionella [AS/NZS 3500.4 Cl. 10.2]. Increase storage temperature."
             if legionella_risk else
             f"Storage at {supply_temp_c} deg C meets >=60 deg C Legionella control "
-            "requirement [AS 3500.4]."
+            "requirement [AS/NZS 3500.4 Cl. 10.2]."
         ),
         "state_note": rule.state_note,
-        "clause_ref": "AS 3500.4 Cl. 6.5; SA HB 39",
+        "clause_ref": "PCA B2D5 (NCC 2022 Volume Three); AS/NZS 3500.4 Cl. 1.11.1 (deferral)",
     }
 
 
@@ -280,7 +307,7 @@ def _format_tmv(r: dict) -> str:
     legionella_flag = " [LEGIONELLA RISK]" if r["legionella_risk"] else ""
 
     lines: list[str] = [
-        "## TMV Requirement Check -- AS 3500.4 Cl. 6.5",
+        "## TMV Requirement Check -- PCA B2D5 (NCC 2022 Volume Three)",
         f"### Outlet: {r['outlet_type'].replace('_', ' ').title()}",
         "",
         f"  Supply temperature:  {r['supply_temp_c']} deg C{legionella_flag}",

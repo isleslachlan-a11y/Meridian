@@ -113,11 +113,12 @@ meridian/
 │   ├── preprocess_pdf.py           # Re-save a PDF via pikepdf (disable object streams, normalize content) — fixes pdfminer/pdfplumber hanging on AS/NZS 3500.3:2021 p.2+
 │   ├── _as3500_smoke_test.py       # Synthetic smoke test for rag/parsers/as3500.py (hand-built page dicts, no source PDF needed)
 │   ├── _ncc_vol3_smoke_test.py     # Synthetic smoke test for rag/parsers/ncc_vol3.py (46 assertions, no Vol3 PDF needed)
+│   ├── _ncc_vol2_smoke_test.py     # Synthetic smoke test for rag/parsers/ncc_vol2.py
 │   ├── run_evals.py                # Run evals/golden_set.jsonl through the real pipeline; regression-checks against evals/baseline.json (real API cost)
 │   ├── feedback_to_eval.py         # Join feedback.jsonl (negative) ↔ logs/query_log.jsonl on query_id; print golden-set case templates
 │   ├── error_analysis.py           # Mine negative feedback for systemic issues — rate tables by route/mode/source_doc, plus clustering once ≥30 negatives
 │   ├── export_training_data.py     # Export training_data/retrieval_pairs.jsonl + router_examples.jsonl (no training code)
-│   └── _prompt18*.py, _prompt19*.py # Disposable dev validation harnesses for the router/instrumentation rollout — not general tooling
+│   └── _prompt18*.py … _prompt24_carpark_tests.py, _prompt24_tmv_tests.py # Disposable dev validation harnesses, one set per prompt that needed one — not general tooling
 │
 ├── evals/
 │   ├── golden_set.jsonl             # Curated regression cases — commit this (the regression contract)
@@ -179,9 +180,11 @@ meridian/
 └── index_storage/                  # Auto-generated vector indexes — NEVER commit
 ```
 
-Root-level `_prompt19c_*.py` / `_prompt19d_*.py` and their `*_out.txt` outputs follow the same
-disposable-validation-harness pattern as `scripts/_prompt18*.py`/`_prompt19*.py` above, just run
-from the project root — safe to ignore or delete once the rollout they validated is merged.
+Root-level `_promptN_*.py` files (currently spanning prompts 19c through 26, e.g.
+`_prompt23_vol2_survey.py`, `_prompt25_multidoc_validation.py`) and their captured
+`*_out.txt`/`partN_out.txt`/`*_out.json` outputs follow the same disposable-validation-harness
+pattern as `scripts/_prompt18*.py`/`_prompt19*.py` above, just run from the project root —
+safe to ignore or delete once the rollout they validated is merged.
 
 ---
 
@@ -443,9 +446,9 @@ Calls `claude-sonnet-4-6` to extract structured knowledge cards from a text chun
 | Calculator | Standard | Key clauses |
 |---|---|---|
 | `ventilation_natural.py` | AS 1668.4—2012 | Cl. 3.4 (Simple), Cl. 3.2.1/2/3 (arrangements) — **STUB ONLY** |
-| `ventilation_mechanical.py` | AS 1668.2 | Table 2 (rates), Cl. 4.3 (OA qty), Cl. 4.4.3 / 4.4.4 (carpark) — **clause refs need rethinking, see Critical constants note** |
+| `ventilation_mechanical.py` | AS 1668.2-2012 | Table 2 (rates), Cl. 4.3 (OA qty), Cl. 4.4.3 (carpark simple method, L/s) |
 | `as3500_pipe_sizing_ht.py` | AS 3500.1—2021 | Pressure drop tables, loading units Table 3.2.1, Cl. 3.4 (velocity), Cl. 3.3.2 (pressure) |
-| `hot_water.py` | AS 3500.4 | Cl. 1.11.2 (storage), Cl. 1.11.1 (PCA deferral for outlet temp), Cl. 3.3 (TMV installation), SA HB 39 — **calculator currently cites Cl. 6.5 (wrong; needs rethinking)** |
+| `hot_water.py` | AS/NZS 3500.4-2021 | Cl. 4.2 (storage sizing), Cl. 10.2 (storage delivery temp), Cl. 1.11.1 (PCA deferral for outlet temp) → PCA B2D5 (outlet temp limit itself) |
 | `drainage.py` | AS 3500.2 | DDU method, Table 3.1, Cl. 3.4.1 (grades) |
 | `stormwater.py` | AS 3500.3 | Rational method Q=CIA/360 |
 | `heat_load.py` | AIRAH DA09 Section 9 | RSH/RLH/RSHF, supply air L/s, component breakdown (solar/people/lights/equip/infiltration) |
@@ -461,7 +464,7 @@ AS 3500 clause numbers above are verified against AS/NZS 3500:2021 (4th ed.) Par
 - Minimum residual pressure: **50 kPa (5 m head)** at furthest/most disadvantaged outlet (AS 3500.1 Cl. 3.3.2)
 - Hot water storage: **≥60°C delivery, ≥55°C return** (legionella control) (AS 3500.4 Cl. 10.2 — water-heater/storage delivery temperature)
 - Heated-water outlet temperature limit (fixtures): **≤50°C** general; **≤45°C** in aged-care residential, health-care patient-care, early-childhood/school, and designated accessible facilities (normative source: **PCA B2D5** "Maximum delivery temperature", referenced from AS 3500.4 Cl. 1.11.1 which defers to the Plumbing Code of Australia). AS 3500.4 Cl. 3.3 covers TMV *installation* requirements (isolating valves, strainers, cross-flow prevention) — it does NOT set the temperature limit. Note 2 to Cl. 10.2 explains the TMV differential (60°C in / 50°C out, 55°C in / 45°C out) but Cl. 10.2 itself governs water-heater delivery, not outlet limits. NCC 2022 Volume Three (PCA) was ingested 2026-06-21 via `NCCVol3Parser` and B2D5 is directly retrievable (confirmed via `get_custom_retriever("NCC 2022 Volume Three")`) — **but** `evals/golden_set.jsonl` case S5 still fails live (`scripts/run_evals.py`, 2026-06-21): for a natural "AS 3500.4 TMV outlet temperature" query the router resolves `document_id="AS/NZS 3500.4:2021"`, so `answer_fast_path()`'s `custom_bm25` sub-path never searches Vol Three, and `automerge_fusion[standards]` doesn't surface B2D5 into its top-12 for this phrasing either. Until that retrieval-ranking gap closes (see S5 `gap_note`), the system should continue citing the Cl. 1.11.1 deferral and stating the B2D5 values rather than asserting it always cites PCA B2D5 directly — it CAN do so today only when a query explicitly targets NCC Volume 3 / the Plumbing Code of Australia by name.
-- Carpark ventilation: **L/s-based airflow rate** (not ACH), either simple-procedure rate (AS 1668.2 Cl. 4.4.3) or detailed contaminant-generation calculation (AS 1668.2 Cl. 4.4.4). AS 1668.2-2012 has **no Section 6 / Cl. 6.3** — that reference is wrong and must not be used. The calculator (`calculators/ventilation_mechanical.py`) currently computes in ACH with Cl. 6.3 citations; that calculator **needs rethinking** before its output can be cited. (Verified against AS 1668.2-2012 PDF, 2026-06-19.)
+- Carpark ventilation: **L/s-based airflow rate** (not ACH), either simple-procedure rate (AS 1668.2 Cl. 4.4.3) or detailed contaminant-generation calculation (AS 1668.2 Cl. 4.4.4). AS 1668.2-2012 has **no Section 6 / Cl. 6.3** — that reference is wrong and must not be used. `calculators/ventilation_mechanical.py` `calculate_carpark_ventilation()` implements Cl. 4.4.3 only (simple method = greatest of `400×n1×P`, `2000`, `2.5×A`), gated on eligibility (≤40 spaces, no special vehicle population, no attendant parking) — ineligible inputs return a structured "out of scope" result pointing to the detailed Cl. 4.4.4 method rather than a wrong number. `TABLE_4_1` (parking usage factor P, by usage category — values supplied and verified by Lachlan, 2026-06-23) is now populated: `residential` 0.3, `commercial` 0.5, `retail_food_drink` 0.7, `entertainment_sports` 1.0, `vehicle_depots` 2.4. Callers may pass `usage_category` to look P up, or `parking_usage_factor_p` directly (takes priority if both given) — at least one is required. `vehicle_depots`' P=2.4 assumes vehicles idle for a significant period; the calculator surfaces this as a `usage_category_caveat` in the result and in `_format_carpark()` output rather than applying it silently — see `VEHICLE_DEPOT_CAVEAT`. (Verified against AS 1668.2-2012 PDF, 2026-06-19; carpark calculator corrected 2026-06-22; Table 4.1 populated 2026-06-23.)
 - Office OA rate: **10 L/s/person + 0.5 L/s/m²** (AS 1668.2 Table 2)
 - Psychrometric air density: **1.20** (OASH = 1.20 × L/s × ΔT)
 - Psychrometric latent: **3.0** (OALH = 3.0 × L/s × Δw)
@@ -555,6 +558,43 @@ top-12 either). See S5's `gap_note` in `evals/golden_set.jsonl` — closing this
 improving `automerge_fusion` ranking or adding a TMV-specific entry to `agent/direct_retriever.py`
 `_QUERY_EXPANSIONS` (same pattern as the existing carpark/office rules) before promotion.
 
+**NCC 2022 Volume Two (BCA, Class 1 and 10) — ingested, routed (Prompt 26, 2026-06-23).**
+`rag/parsers/ncc_vol2.py` (`NCCVol2Parser`) is registered in `PARSER_REGISTRY` and
+calibrated against `documents/standards/NCC_vol2.pdf` (Prompt 23 — see that file's
+module docstring and `scripts/_ncc_vol2_smoke_test.py`). It is already fully indexed
+in `rag.indexer._custom_node_cache["NCC 2022 Volume Two"]` (492 nodes) and directly
+retrievable via `get_custom_retriever("NCC 2022 Volume Two")` — `rag/metadata_map.py`
+having no `ncc_vol2` entry does not block this, since custom-parser nodes are cached
+independently of `STANDARD_METADATA` (see "Document-Specific Parser Architecture").
+What WAS missing, until Prompt 26, was a *routing path* to it: "NCC 2022 Volume Two"
+was absent from `rag.router._KNOWN_CUSTOM_DOCUMENTS` and `agent/direct_retriever.py`'s
+`_DOCUMENT_PATTERNS`, so the router never named it and the regex fallback's bare
+`\bncc\b` pattern silently misrouted Class 1/10 queries (house, dwelling, carport,
+shed, garage, private bushfire shelter) to Volume One's `custom_bm25` sub-path, which
+has no Volume Two content. Fixed by:
+- Adding "NCC 2022 Volume Two" to `_KNOWN_CUSTOM_DOCUMENTS` plus a disambiguation
+  paragraph and few-shot examples in `rag/router.py`'s `_SYSTEM_PROMPT`, covering the
+  Class 1/10 → Volume Two split, the **disability-access carve-out** back to Volume
+  One (Class 1b, Class 10a, and Class 10b *swimming pools* specifically — verified
+  against `NCC 2022 Volume One::A1G2` "Scope of NCC Volume Two", which is broader than
+  a naive Class-1b-only carve-out), the cross-volume-topic-no-class-signal case
+  (leave `target_documents` empty rather than guess a volume — smoke alarms and fire
+  separation both have genuinely distinct, non-duplicate content in Volume One AND
+  Volume Two), and the conflicting-signal case (explicit numeric class beats an
+  incidental structure noun, e.g. "carport for my Class 2 apartment" → Volume One).
+- Inserting two new entries into `agent/direct_retriever.py`'s `_DOCUMENT_PATTERNS`,
+  ahead of Volume One's bare `\bncc\b` catch-all: the disability-access carve-out
+  pattern (checked first) and a Volume Two class-signal pattern (Class 1/10[abc],
+  house/dwelling/townhouse, carport/shed/garage, private bushfire shelter). This is
+  the regex fallback only — it does not implement the conflicting-signal precedence
+  rule above; that logic lives solely in the LLM router's prompt.
+- Five new golden-set cases `V2-1`..`V2-5` in `evals/golden_set.jsonl` (`route_guard:
+  true`, `status: known_gap` pending a live `run_evals.py` pass — credit-gated as of
+  2026-06-23): Class 1 smoke alarms → Vol Two `H3D6`; garage-top-dwelling fire
+  separation → Vol Two `H3D5`; private bushfire shelter → Vol Two `H7F5`/`H7P6`;
+  Class 1b disability-access carve-out guard → Vol One `D4D2::214`; Class 2 apartment
+  smoke-alarm regression guard → Vol One `S23`.
+
 **Document indexing priority (Phase 1):** NCC Vol. 1, NCC Vol. 3, AS 1668.2, AS 1668.4, AS 3500.1, AS 3500.2, AS/NZS 3666.1, AIRAH DA09
 
 **Phase 3 design guides:** CIBSE A/B/C/F/G/H; BSRIA BG 29/50/2/6/45; AIRAH DA17/DA19/DA20
@@ -627,7 +667,7 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 
 ## Hard Constraints
 
-- **Never commit** `.env`, `documents/`, `index_storage/`
+- **Never commit** `.env`, `documents/`, `index_storage/`, `usage_logs/`, `training_data/`
 - **Never substitute models**: concise path must use `claude-haiku-4-5-20251001`; standard/detailed must use `claude-sonnet-4-6`. Do not collapse to a single model — latency budget depends on this split.
 - **Never increase** `chunk_size` above 512; current value is **384** — rebuild indexes after any change
 - **Never call** `build_agent()` from pages directly — call `run_query()` (ReActAgent/concise) or `answer_fast_path()` (`fast_path` route), which handle routing, caching, instrumentation, and agent lifecycle
@@ -659,6 +699,7 @@ pdf_utils tiered pipeline for known documents.
 | `AS16682Parser` | `rag/parsers/as1668_2.py` | AS 1668.2-2012 |
 | `AS16684Parser` | `rag/parsers/as1668_4.py` | AS 1668.4-2012 |
 | `NCCVol1Parser` | `rag/parsers/ncc_vol1.py` | NCC 2022 Volume One (main body pp. 41–616 + state schedules pp. 632–881) |
+| `NCCVol2Parser` | `rag/parsers/ncc_vol2.py` | NCC 2022 Volume Two / Building Code of Australia, Class 1 and 10 buildings — parser built and registered (Prompt 23), calibrated against `documents/standards/NCC_vol2.pdf` (Sections A and H only; main body pp. 32–212 incl. Schedules 1–2; state schedules pp. 220–311 across NSW/NT/QLD/SA/TAS/VIC/WA). Fully ingested — 492 nodes in `rag.indexer._custom_node_cache["NCC 2022 Volume Two"]`, directly retrievable via `get_custom_retriever("NCC 2022 Volume Two")` independent of `rag/metadata_map.py` (which still has no `ncc_vol2` entry — harmless, see "Document-Specific Parser Architecture"). Routed into the app as of Prompt 26 (2026-06-23) — see the "NCC 2022 Volume Two" note above for the router/regex fix. Smoke test: `scripts/_ncc_vol2_smoke_test.py`. |
 | `NCCVol3Parser` | `rag/parsers/ncc_vol3.py` | NCC 2022 Volume Three / Plumbing Code of Australia — ingested 2026-06-21; page ranges calibrated against `documents/standards/NCC_vol3.pdf` (preprocessed, original in `documents/originals/`). 468 nodes (382 normative, 52 informative, 34 tables, 163 state schedule across NSW/NT/QLD/SA/TAS/VIC; WA has no clause-level departures). See "S5" in `evals/golden_set.jsonl` for a known retrieval-ranking gap. |
 | `AIRAHHandbookParser` | `rag/parsers/airah_handbook.py` | AIRAH Technical Handbook 4th Edition |
 | `AS35001Parser` | `rag/parsers/as3500.py` | AS/NZS 3500.1:2021 — Water services |
@@ -679,6 +720,20 @@ derived from type letter (O/F → False, P/D/V/G → True), Explanatory Informat
 and Notes blocks tagged via `informative_subtype`, and `NCCVol3ParsedChunk` which
 adds `informative_subtype` / `jurisdiction` / `varies_clause_id` to the metadata
 pipeline. Smoke test: `scripts/_ncc_vol3_smoke_test.py`.
+
+`NCCVol2Parser` is a subclass of `NCCVol3Parser` (not `NCCVol1Parser` directly) —
+reused purely for its refined `_parse_one_state` ToC-skip safeguard and
+is_normative-by-type-letter parsing loop shape, not because Volume Two is
+semantically "a Plumbing Code". `_parse_document_structure` and `_parse_one_state`
+are overridden as full copies-with-modifications rather than parameterising the
+parent, following the precedent `NCCVol3Parser` itself set against `NCCVol1Parser`.
+Volume-Two-specific differences: Specification sub-clause IDs of the form
+`S{n}C{n}` (e.g. `S1C1`), three provenance bracket forms exposed uniformly as
+`provenance_2019` (legacy `[2019: ...]`, `[New for 2022]`, and bare `[3.12.0]`-style
+ABCB Housing Provisions cross-references), an inline colon-subtitle Explanatory
+Information form, and a state-schedule instruction form for inserting an entirely
+new top-level state clause. Known gap: "Insert STATE Table/Figure N as follows:"
+state-schedule lines are not clause-ID-shaped and are intentionally left unhandled.
 
 Note: AIRAH handbook chunks have `is_normative=False`. Values are industry
 reference data / guidance, not regulatory requirements. The agent must

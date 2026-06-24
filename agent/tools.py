@@ -100,34 +100,57 @@ def as1668_multi_zone_ventilation(zones: list) -> str:
 # ── AS 1668.2 -- Carpark ventilation ─────────────────────────────────────────
 
 def as1668_carpark_ventilation(
+    n1: int,
     floor_area_m2: float,
-    num_spaces: int,
-    ceiling_height_m: float = 2.7,
-    use_co_control: bool = False,
+    parking_usage_factor_p: float | None = None,
+    usage_category: str | None = None,
+    special_vehicle_population: bool = False,
+    attendant_parking: bool = False,
 ) -> str:
-    """Calculate minimum mechanical ventilation for a carpark per AS 1668.2 Section 6.
+    """Calculate minimum carpark ventilation per AS 1668.2-2012 Cl. 4.4.3 (simple method).
 
-    Use this tool when the user asks about carpark ventilation rates, whether
-    a carpark needs CO sensors, how much supply/exhaust air is required for a
-    basement carpark, or what the minimum air changes per hour are for a
-    parking structure.
+    Use this tool when the user asks about carpark ventilation rates or how
+    much supply/exhaust air (L/s) is required for a basement carpark.
 
-    ``floor_area_m2`` is the gross floor area of the carpark level.
-    ``num_spaces`` is the number of car parking spaces on the level.
-    ``ceiling_height_m`` is the clear floor-to-soffit height in metres
-    (defaults to 2.7 m if not measured).
-    ``use_co_control`` set to True when a CO sensor-controlled system is
-    being designed; the result will include BMS setpoint requirements.
+    Cl. 4.4.3 is a bounded ALTERNATIVE to the detailed method (Cl. 4.4.4),
+    not a general formula -- it is valid ONLY for car parks with 40 or fewer
+    spaces, no special vehicle population, and no attendant parking. If any
+    of those conditions is not met, this tool returns an "out of scope"
+    result (no airflow number) directing to the detailed method instead of
+    a (wrong) figure.
 
-    Returns minimum flow in L/s, equivalent ACH, and compliance notes
-    referencing AS 1668.2 Cl. 6.3 (6 ACH minimum, CO < 30 ppm).
+    ``n1`` is the number of parking spaces in the zone/level (Cl. 4.3.2).
+    ``floor_area_m2`` is the area of the zone/level in m2.
+    ``parking_usage_factor_p`` is the parking usage factor P from AS 1668.2-2012
+    Table 4.1, supplied directly -- takes priority over ``usage_category`` when
+    both are given.
+    ``usage_category`` looks P up from Table 4.1 when ``parking_usage_factor_p``
+    is not supplied directly. One of: ``residential`` (P=0.3), ``commercial``
+    (P=0.5), ``retail_food_drink`` (P=0.7), ``entertainment_sports`` (P=1.0),
+    ``vehicle_depots`` (P=2.4 -- only where vehicles are left idling for a
+    significant period; the result will include a caveat if a lower figure
+    might apply instead). At least one of ``parking_usage_factor_p`` /
+    ``usage_category`` must be supplied.
+    ``special_vehicle_population`` / ``attendant_parking`` set to True when
+    either condition applies -- each independently disqualifies the simple
+    method regardless of ``n1``.
+
+    Returns, when eligible: the minimum airflow in L/s as the greatest of
+    (a) 400 x n1 x P, (b) 2000, (c) 2.5 x A, with the governing term and the
+    resolved P/category shown, referencing AS 1668.2-2012 Cl. 4.4.3. Carpark
+    ventilation under this standard is expressed in L/s, not as an
+    air-change rate -- report it that way. If ``usage_category`` resolved to
+    ``vehicle_depots``, relay the caveat about idling vehicles to the user
+    rather than treating P=2.4 as a silent default.
     """
     try:
         result = calculate_carpark_ventilation(
+            n1=n1,
             floor_area_m2=floor_area_m2,
-            num_spaces=num_spaces,
-            ceiling_height_m=ceiling_height_m,
-            use_co_control=use_co_control,
+            parking_usage_factor_p=parking_usage_factor_p,
+            usage_category=usage_category,
+            special_vehicle_population=special_vehicle_population,
+            attendant_parking=attendant_parking,
         )
         return format_ventilation_result(result)
     except Exception as exc:
@@ -174,21 +197,29 @@ def as3500_tmv_requirement(
     supply_temp_c: float,
     outlet_type: str,
 ) -> str:
-    """Check whether a thermostatic mixing valve (TMV) is required per AS 3500.4 Cl. 6.5.
+    """Check whether a thermostatic mixing valve (TMV) is required, and the
+    maximum allowable outlet temperature, per PCA B2D5 (NCC 2022 Volume Three).
 
     Use this tool when the user asks whether a TMV is needed for a specific
-    outlet, what maximum outlet temperature is permitted for a bathroom or
-    healthcare facility, whether storage temperature complies with Legionella
-    control requirements, or which AS 4032 TMV standard applies.
+    outlet, what maximum outlet temperature is permitted for a bathroom,
+    aged-care, or health-care facility, whether storage temperature complies
+    with Legionella control requirements, or which AS 4032 TMV standard applies.
 
     ``supply_temp_c`` is the hot water storage or supply temperature in deg C.
     ``outlet_type`` must be one of: general_residential, general_commercial,
-    healthcare_ward, early_childhood, laundry_commercial,
-    dishwasher_commercial, kitchen_prep, hand_washing_public.
+    healthcare_ward (aged-care residential / health-care patient-care),
+    early_childhood (early-childhood / school outlets used by children),
+    laundry_commercial, dishwasher_commercial, kitchen_prep, hand_washing_public.
 
-    Returns whether a TMV is required, the maximum permitted outlet temperature,
-    Legionella risk flag if storage is below 60 deg C, and relevant state
-    variation notes, referencing AS 3500.4 Cl. 6.5 and SA HB 39.
+    Returns whether a TMV is required, the maximum permitted outlet temperature
+    (50 deg C general; 45 deg C for aged-care residential, health-care
+    patient-care, early-childhood/school, and designated accessible
+    facilities), a Legionella risk flag if storage is below 60 deg C, and
+    relevant state variation notes. The outlet temperature limit is cited to
+    PCA B2D5 (NCC 2022 Volume Three) -- AS/NZS 3500.4 Cl. 1.11.1 is only the
+    deferral pointer to that limit, not its source; the limit must not be
+    attributed to AS/NZS 3500.4 Cl. 10.2 (storage delivery temperature, a
+    different requirement) or Cl. 3.3 (TMV installation, no temperature).
     """
     try:
         result = calculate_tmv_requirement(
@@ -607,8 +638,8 @@ def describe_available_tools() -> str:
         ),
         (
             "as1668_carpark_ventilation",
-            "AS 1668.2 Cl. 6.3",
-            "Calculate minimum carpark ventilation (6 ACH or CO-controlled).",
+            "AS 1668.2-2012 Cl. 4.4.3",
+            "Calculate minimum carpark ventilation in L/s (simple method, <=40 spaces).",
         ),
         (
             "as3500_hot_water_storage",
@@ -617,7 +648,7 @@ def describe_available_tools() -> str:
         ),
         (
             "as3500_tmv_requirement",
-            "AS 3500.4 Cl. 6.5 / SA HB 39",
+            "PCA B2D5",
             "Check whether a TMV is required and the maximum outlet temperature.",
         ),
         (

@@ -68,27 +68,39 @@ SEED_CARDS: list[dict] = [
         "title": "Carpark Ventilation Requirements",
         "topic": "Ventilation",
         "discipline": "mechanical",
-        "tags": ["AS 1668.2", "carpark", "6 ACH", "CO control", "Cl. 6.3"],
+        "tags": ["AS 1668.2-2012", "carpark", "Cl. 4.4.3", "L/s", "simple method", "Table 4.1"],
         "summary": (
-            "Mechanical carparks require a minimum of 6 ACH or CO sensor-controlled "
-            "ventilation maintaining CO below 30 ppm per AS 1668.2 Cl. 6.3."
+            "AS 1668.2-2012 Cl. 4.4.3 (simple method) sizes carpark ventilation in L/s as "
+            "the greatest of 400×n1×P, 2000, and 2.5×A — valid only for car parks with "
+            "40 or fewer spaces, no special vehicle population, and no attendant parking."
         ),
         "content": (
-            "## Carpark Ventilation — AS 1668.2 Cl. 6.3\n\n"
-            "**Minimum:** 6 air changes per hour (ACH)\n\n"
-            "**CO control alternative:** CO sensor-controlled system maintaining CO < 30 ppm "
-            "average, < 60 ppm peak.\n\n"
-            "**Flow calculation:** Q = 6 × V / 3600 (m³/s), where V = carpark volume (m³)\n\n"
-            "**BMS setpoints for CO control:**\n"
-            "- Start fans at 25 ppm CO\n"
-            "- Full speed at 50 ppm CO\n"
-            "- Alarm at 60 ppm CO\n\n"
-            "**Supply/exhaust split:** Typically 40/60% supply/exhaust to maintain negative "
-            "pressure preventing fumes entering attached spaces.\n\n"
-            "**Reference:** AS 1668.2 Section 6, Cl. 6.3."
+            "## Carpark Ventilation — AS 1668.2-2012 Cl. 4.4.3 (simple method)\n\n"
+            "**Eligibility (bounded alternative to the detailed method, Cl. 4.4.4):** "
+            "valid only when ALL of the following hold — n1 (parking spaces) ≤ 40, "
+            "no special vehicle population, no attendant parking.\n\n"
+            "**Minimum airflow (L/s)** = greatest of:\n"
+            "- (a) 400 × n1 × P\n"
+            "- (b) 2000\n"
+            "- (c) 2.5 × A\n\n"
+            "where n1 = number of parking spaces (Cl. 4.3.2), P = parking usage factor "
+            "[AS 1668.2-2012 Table 4.1], A = area of the zone/level (m²).\n\n"
+            "**Table 4.1 — parking usage factor (P) by category:**\n"
+            "| Category | P |\n|---|---|\n"
+            "| Residential | 0.3 |\n"
+            "| Commercial | 0.5 |\n"
+            "| Retail / food and drink | 0.7 |\n"
+            "| Entertainment / sports | 1.0 |\n"
+            "| Vehicle depots | 2.4 |\n\n"
+            "**Caveat (vehicle depots):** P=2.4 assumes vehicles are left idling for a "
+            "significant period — a lower figure may apply otherwise; confirm against "
+            "Table 4.1 before using 2.4.\n\n"
+            "**If ineligible:** use the detailed (contaminant-generation) method "
+            "[AS 1668.2-2012 Cl. 4.4.4] instead — do not apply the simple-method figure.\n\n"
+            "**Reference:** AS 1668.2-2012 Cl. 4.4.3, Table 4.1."
         ),
-        "source": "AS 1668.2",
-        "source_page": "Cl. 6.3",
+        "source": "AS 1668.2-2012",
+        "source_page": "Cl. 4.4.3",
     },
     {
         "title": "Natural Ventilation — Simple Procedure",
@@ -297,7 +309,9 @@ SEED_CARDS: list[dict] = [
             "- 60°C within 2 minutes\n"
             "- 70°C instantly\n\n"
             "**Outlet temperature:** Must not exceed 50°C at general outlets "
-            "(45°C for aged care, 43°C for early childhood) — requires TMV [Cl. 6.5]\n\n"
+            "(45°C for aged-care residential, health-care patient-care, early-childhood/"
+            "school, and designated accessible facilities) — requires TMV "
+            "[PCA B2D5, NCC 2022 Volume Three; AS/NZS 3500.4 Cl. 1.11.1 deferral]\n\n"
             "**Practical implication:**\n"
             "- Store at 60–65°C\n"
             "- Temper with TMV at each outlet or zone\n"
@@ -311,30 +325,34 @@ SEED_CARDS: list[dict] = [
         "title": "TMV Outlet Temperature Requirements",
         "topic": "Hot Water",
         "discipline": "hydraulic",
-        "tags": ["AS 3500.4", "TMV", "Cl. 6.5", "SA HB 39", "outlet temperature"],
+        "tags": ["PCA B2D5", "NCC Volume Three", "TMV", "AS 3500.4 Cl. 1.11.1", "outlet temperature"],
         "summary": (
             "Thermostatic mixing valves (TMVs) are required where hot water supply "
-            "exceeds safe outlet temperatures: ≤50°C general, ≤45°C aged care, ≤43°C childcare."
+            "exceeds the PCA B2D5 outlet temperature limits: ≤50°C general, ≤45°C for "
+            "aged-care, health-care, early-childhood/school, and accessible facilities."
         ),
         "content": (
-            "## TMV Outlet Temperature — AS 3500.4 Cl. 6.5 / SA HB 39\n\n"
+            "## TMV Outlet Temperature — PCA B2D5 (NCC 2022 Volume Three)\n\n"
             "**Maximum outlet temperatures:**\n"
             "| Outlet Type | Max Temp |\n|---|---|\n"
             "| General residential/commercial | 50°C |\n"
-            "| Aged care / healthcare | 45°C |\n"
-            "| Early childhood facilities | 43°C |\n"
-            "| Hand washing — public | 41°C |\n\n"
+            "| Aged-care residential / health-care patient-care | 45°C |\n"
+            "| Early-childhood / school (areas used by children) | 45°C |\n"
+            "| Designated accessible facilities | 45°C |\n\n"
             "**TMV required when:** Supply temperature exceeds the outlet limit "
             "for that outlet type.\n\n"
             "**TMV standard:** AS 4032 series (TMV1, TMV2, TMV3 levels)\n\n"
-            "**Note:** Building Authority regulations in some states mandate TMVs "
-            "for all residential shower/bath outlets regardless of system temperature.\n\n"
-            "**Legionella check:** If storage < 60°C, flag Legionella risk even if "
-            "TMV limits outlet temperature.\n\n"
-            "**Reference:** AS 3500.4 Cl. 6.5, SA HB 39."
+            "**Source:** The limit itself is set by PCA B2D5 (NCC 2022 Volume Three). "
+            "AS/NZS 3500.4 Cl. 1.11.1 is only the deferral pointer to the PCA — it does "
+            "not set the temperature. Do not attribute the limit to AS/NZS 3500.4 "
+            "Cl. 10.2 (storage delivery temperature, a different requirement) or "
+            "Cl. 3.3 (TMV installation, no temperature).\n\n"
+            "**Legionella check:** If storage < 60°C, flag Legionella risk "
+            "[AS/NZS 3500.4 Cl. 10.2] even if TMV limits outlet temperature.\n\n"
+            "**Reference:** PCA B2D5 (NCC 2022 Volume Three); AS/NZS 3500.4 Cl. 1.11.1."
         ),
-        "source": "AS 3500.4",
-        "source_page": "Cl. 6.5",
+        "source": "PCA B2D5 (NCC 2022 Volume Three)",
+        "source_page": "B2D5",
     },
     {
         "title": "Stormwater Rational Method",

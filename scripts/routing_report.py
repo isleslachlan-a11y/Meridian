@@ -1,8 +1,10 @@
-"""Summarise logs/query_log.jsonl -- query router decisions and fast-path effectiveness.
+"""Summarise logs/query_log.jsonl -- query router decisions and fast-path /
+multi-doc effectiveness.
 
-Reports route distribution, router confidence, fast-path escalation rate, and
-per-route output-token / latency comparisons (concise / fast_path /
-fast_path_escalated / agent / cached).
+Reports route distribution, router confidence, fast-path escalation rate,
+multi-doc escalation rate, and per-route output-token / latency comparisons
+(concise / fast_path / fast_path_escalated / multi_doc / multi_doc_escalated /
+agent / cached).
 
 Run: python scripts/routing_report.py
 """
@@ -14,7 +16,15 @@ from collections import Counter, defaultdict
 
 LOG_PATH = os.path.join("logs", "query_log.jsonl")
 
-ROUTE_ORDER = ["concise", "fast_path", "fast_path_escalated", "agent", "cached"]
+ROUTE_ORDER = [
+    "concise", "fast_path", "fast_path_escalated",
+    "multi_doc", "multi_doc_escalated", "agent", "cached",
+]
+
+# A multi_doc escalation rate above this means the classifier is sending
+# sequential queries into the single-shot multi_doc tier too often -- tighten
+# the router's multi_doc criteria or raise ROUTER_MULTI_DOC_THRESHOLD.
+MULTI_DOC_ESCALATION_WARN_THRESHOLD = 0.20
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -83,6 +93,26 @@ def main() -> None:
               f"({100 * escalated / fast_path_attempts:.1f}%)")
     else:
         print("  No fast_path attempts recorded")
+
+    multi_doc = route_counts.get("multi_doc", 0)
+    multi_doc_escalated = route_counts.get("multi_doc_escalated", 0)
+    multi_doc_attempts = multi_doc + multi_doc_escalated
+    print()
+    print("Multi-doc escalation")
+    if multi_doc_attempts:
+        multi_doc_rate = multi_doc_escalated / multi_doc_attempts
+        print(f"  Attempts: {multi_doc_attempts}  Escalated: {multi_doc_escalated}  "
+              f"({100 * multi_doc_rate:.1f}%)")
+        if multi_doc_rate > MULTI_DOC_ESCALATION_WARN_THRESHOLD:
+            print(
+                f"  WARNING: escalation rate exceeds "
+                f"{100 * MULTI_DOC_ESCALATION_WARN_THRESHOLD:.0f}% -- the "
+                "classifier may be sending sequential queries into the "
+                "single-shot multi_doc tier. Tighten multi_doc criteria or "
+                "raise ROUTER_MULTI_DOC_THRESHOLD in rag/router.py."
+            )
+    else:
+        print("  No multi_doc attempts recorded")
 
     confidences = [r["route_confidence"] for r in records
                     if r.get("route_confidence") is not None]

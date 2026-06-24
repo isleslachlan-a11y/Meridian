@@ -23,6 +23,7 @@ from .base import DocumentParser
 from .as1668_2 import AS16682Parser
 from .as1668_4 import AS16684Parser
 from .ncc_vol1 import NCCVol1Parser
+from .ncc_vol2 import NCCVol2Parser
 from .ncc_vol3 import NCCVol3Parser
 from .airah_handbook import AIRAHHandbookParser
 from .as3500 import AS35001Parser, AS35002Parser, AS35003Parser, AS35004Parser
@@ -42,6 +43,12 @@ PARSER_REGISTRY: dict[str, type[DocumentParser]] = {
     "ncc_2022_volume_3": NCCVol3Parser,
     "volume_three": NCCVol3Parser,
     "plumbing_code": NCCVol3Parser,
+    # Vol Two before generic "ncc_2022" for the same reason as Vol Three above.
+    "ncc_vol2": NCCVol2Parser,
+    "ncc_volume_2": NCCVol2Parser,
+    "ncc_2022_vol2": NCCVol2Parser,
+    "ncc_2022_volume_2": NCCVol2Parser,
+    "volume_two": NCCVol2Parser,
     "ncc_2022": NCCVol1Parser,
     "ncc_vol1": NCCVol1Parser,
     "ncc_volume_1": NCCVol1Parser,
@@ -80,5 +87,6 @@ __all__ = [
     "get_parser_for_document",
     "DocumentParser",
     "PARSER_REGISTRY",
+    "NCCVol2Parser",
     "NCCVol3Parser",
 ]

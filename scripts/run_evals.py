@@ -1,10 +1,17 @@
-"""Prompt 20 Step 2: golden-set regression eval harness.
+"""Prompt 20 Step 2 (extended Prompt 25): golden-set regression eval harness.
 
 Runs every case in evals/golden_set.jsonl through the REAL pipeline --
-rag.router.classify_query() followed by either answer_fast_path() (fast_path
-route, with FastPathEscalate falling back to run_query()) or run_query()
-(agent route) -- scores retrieval_hit / answer_hit / route_match / latency
-per case, and compares against evals/baseline.json for regressions.
+rag.router.classify_query() followed by answer_fast_path() (fast_path route,
+FastPathEscalate falls back to run_query()), answer_multi_doc() (multi_doc
+route, MultiDocEscalate falls back to run_query()), or run_query() (agent
+route) -- scores retrieval_hit / answer_hit / route_match / latency per case,
+and compares against evals/baseline.json for regressions.
+
+For multi_doc cases specifically, retrieval_hit requires ALL expected_chunk_ids
+to be present (not just any one) -- this is what verifies the per-document
+floor actually surfaced chunks from every target document, not just whichever
+one happened to score highest. fast_path/agent cases keep the original ANY
+semantics (route_match is reported but does not gate pass/fail for them).
 
 WARNING: this makes real Anthropic API calls (router Haiku call + Sonnet
 synthesis) for every case. Has real cost -- don't run in a tight loop.
@@ -42,7 +49,12 @@ from datetime import datetime
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agent.direct_retriever import FastPathEscalate, answer_fast_path
+from agent.direct_retriever import (
+    FastPathEscalate,
+    MultiDocEscalate,
+    answer_fast_path,
+    answer_multi_doc,
+)
 from agent.orchestrator import (
     STANDARD_CONFIG,
     get_query_instrumentation,
@@ -93,7 +105,20 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
             raw_response = "".join(answer_fast_path(case["query"], route_decision, []))
             response = raw_response.strip()
         except FastPathEscalate:
-            route = "agent_escalated"
+            route = "fast_path_escalated"
+            raw_response = "".join(run_query(
+                full_query=_build_full_query(case["query"], mode),
+                mode=mode,
+                clean_query=case["query"],
+                history=[],
+            ))
+            response = extract_final_answer(raw_response)
+    elif route == "multi_doc":
+        try:
+            raw_response = "".join(answer_multi_doc(case["query"], route_decision, []))
+            response = raw_response.strip()
+        except MultiDocEscalate:
+            route = "multi_doc_escalated"
             raw_response = "".join(run_query(
                 full_query=_build_full_query(case["query"], mode),
                 mode=mode,
@@ -124,10 +149,23 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
 
 
 def score_case(case: dict, result: dict) -> dict:
-    """Score a run result against a golden-set case's expectations."""
+    """Score a run result against a golden-set case's expectations.
+
+    For expected_route == "multi_doc", retrieval_hit requires ALL
+    expected_chunk_ids to be present, not just any one -- this is the check
+    that the per-document floor (_apply_per_document_floor in
+    agent/direct_retriever.py) actually surfaced chunks from EVERY target
+    document, rather than one document's chunks crowding out another's.
+    fast_path/agent cases keep the original ANY semantics, since they only
+    ever target a single retrieval round over content the router considered
+    sufficient for one answer.
+    """
     inst = result["instrumentation"]
     retrieved_ids = {c.get("chunk_id") for c in inst.get("retrieved_chunks", [])}
-    retrieval_hit = any(cid in retrieved_ids for cid in case["expected_chunk_ids"])
+    if case.get("expected_route") == "multi_doc":
+        retrieval_hit = all(cid in retrieved_ids for cid in case["expected_chunk_ids"])
+    else:
+        retrieval_hit = any(cid in retrieved_ids for cid in case["expected_chunk_ids"])
 
     response_lower = result["response"].lower()
     answer_hit = all(s.lower() in response_lower for s in case["expected_answer_contains"])
@@ -253,6 +291,19 @@ def main() -> None:
                     print(f"  {case_id}: GAP CLOSED -- promote to baseline_pass in golden_set.jsonl")
                 else:
                     print(f"  {case_id}: still failing (known gap)")
+
+            # route_guard cases assert the ROUTE itself, independent of
+            # status/passed -- e.g. a deferral-chain query that must stay
+            # "agent" to demonstrate the router's conservative bias (Prompt
+            # 25). If a future classifier change starts routing it to a
+            # shallower tier, this fires regardless of whether the shallower
+            # tier's answer happens to still look correct.
+            if case.get("route_guard") and not result["scores"]["route_match"]:
+                print(
+                    f"  {case_id}: REGRESSION -- route_guard case routed to "
+                    f"'{result['route']}', expected '{case['expected_route']}'"
+                )
+                exit_code = 1
 
     sys.exit(exit_code)
 

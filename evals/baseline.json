@@ -1,5 +1,5 @@
 {
-  "created": "2026-06-19T10:36:41.851184",
+  "created": "2026-06-24T07:25:04",
   "cases": {
     "B1": {
       "status": "baseline_pass",
@@ -69,6 +69,48 @@
       "passed": false,
       "retrieval_hit": true,
       "answer_hit": false,
+      "route_match": true
+    },
+    "A1": {
+      "status": "known_gap",
+      "passed": false,
+      "retrieval_hit": false,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "V2-1": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "V2-2": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "V2-3": {
+      "status": "known_gap",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": false
+    },
+    "V2-4": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "route_match": true
+    },
+    "V2-5": {
+      "status": "baseline_pass",
+      "passed": true,
+      "retrieval_hit": true,
+      "answer_hit": true,
       "route_match": true
     }
   }

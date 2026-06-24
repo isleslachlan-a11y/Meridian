@@ -21,7 +21,12 @@ import time
 
 import streamlit as st
 
-from agent.direct_retriever import FastPathEscalate, answer_fast_path
+from agent.direct_retriever import (
+    FastPathEscalate,
+    MultiDocEscalate,
+    answer_fast_path,
+    answer_multi_doc,
+)
 from agent.memory import (
     build_context_window,
     extract_all_citations,
@@ -187,7 +192,7 @@ def _init_session_state() -> None:
         "streaming": False,         # bool -- True while a stream is in progress
         NCC_WARNING_DISMISSED_KEY: False,
         "response_mode": "standard",
-        "force_agent_route": False,
+        "force_route": "auto",      # "auto" | "fast_path" | "multi_doc" | "agent"
         "session_id": None,         # usage_logger session ID
         "query_log_ids": [],        # list of log_ids for this session
         "current_log_id": None,     # log_id for the most recent query
@@ -370,13 +375,22 @@ def _render_sidebar() -> tuple[str, str, str, list[str], str]:
         )
 
         with st.expander("⚙ Developer options"):
-            st.checkbox(
-                "Force agent route",
-                key="force_agent_route",
+            st.selectbox(
+                "Force route",
+                options=["auto", "fast_path", "multi_doc", "agent"],
+                format_func=lambda r: {
+                    "auto": "Auto (router decides)",
+                    "fast_path": "Force fast_path",
+                    "multi_doc": "Force multi_doc",
+                    "agent": "Force agent",
+                }[r],
+                key="force_route",
                 help=(
-                    "Bypass the query router and always use the full ReActAgent "
-                    "for standard/detailed mode, regardless of query complexity. "
-                    "Concise mode is unaffected."
+                    "Override the query router's route for standard/detailed "
+                    "mode, for A/B comparison of the same query across tiers. "
+                    "The classifier still runs (except when forcing agent) so "
+                    "target_documents are populated; only the chosen route is "
+                    "overridden. Concise mode is unaffected."
                 ),
             )
 
@@ -575,7 +589,8 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
     st.session_state.current_query_id = new_query_id()
 
     # Routing defaults — concise mode never enters the router; standard/detailed
-    # default to "agent" and are only narrowed to "fast_path" / "cached" below.
+    # default to "agent" and are only narrowed to "fast_path" / "multi_doc" /
+    # "cached" below.
     route = "concise" if current_mode == "concise" else "agent"
     route_confidence: float | None = None
     route_reason: str | None = None
@@ -604,23 +619,40 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
             # Concise mode keeps its existing dedicated fast path
             # (_run_concise_direct) and is never routed here.
             if current_mode in ("standard", "detailed"):
-                if st.session_state.get("force_agent_route", False):
+                forced = st.session_state.get("force_route", "auto")
+                if forced == "agent":
+                    # Skip the classifier entirely when forcing agent — saves
+                    # the router API call, same as the old force_agent_route
+                    # behaviour. target_documents are irrelevant to the agent.
                     route = "agent"
                     route_reason = "forced via sidebar toggle"
                 else:
                     history_topics = extract_topics(st.session_state.messages[:-1])
                     history_summary = "; ".join(history_topics[-3:])
                     route_decision = classify_query(prompt, history_summary)
-                    route = route_decision.route
                     route_confidence = route_decision.confidence
-                    route_reason = route_decision.reason
+                    if forced == "auto":
+                        route = route_decision.route
+                        route_reason = route_decision.reason
+                    else:
+                        # forced == "fast_path" or "multi_doc": still run the
+                        # classifier (for target_documents) but override the
+                        # route itself — lets a developer A/B the SAME query
+                        # across tiers without losing document detection.
+                        route = forced
+                        route_reason = (
+                            f"forced via sidebar toggle (classifier said "
+                            f"{route_decision.route}: {route_decision.reason})"
+                        )
 
             if current_mode == "concise":
                 _initial_label = "Searching..."
             elif route == "fast_path":
-                _initial_label = "Searching the standards library..."
+                _initial_label = "Quick lookup"
+            elif route == "multi_doc":
+                _initial_label = "Cross-referencing documents"
             else:
-                _initial_label = "Reading your question and identifying the relevant standards..."
+                _initial_label = "Researching in depth"
             status = st.status(_initial_label, expanded=False)
 
             _detected = context["detected_standards"]
@@ -722,6 +754,24 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
 
                 status.update(label="Done", state="complete")
 
+            def _stream_multi_doc_answer():
+                """Stream answer_multi_doc() directly — same no-marker contract
+                as _stream_fast_path_answer(). MultiDocEscalate is raised by
+                answer_multi_doc() before any token is yielded, so it is
+                allowed to propagate out of this generator (and out of
+                st.write_stream) for the caller to catch and fall back to
+                _stream_answer().
+                """
+                nonlocal full_response, first_token_time, query_error
+
+                for token in answer_multi_doc(prompt, route_decision, st.session_state.messages[:-1]):
+                    full_response += token
+                    if first_token_time is None:
+                        first_token_time = time.perf_counter()
+                    yield token
+
+                status.update(label="Done", state="complete")
+
             try:
                 placeholder = st.empty()
 
@@ -736,6 +786,21 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
                         placeholder.empty()
                         status.update(
                             label="Escalating to detailed analysis...",
+                            state="running",
+                        )
+                        with placeholder.container():
+                            streamed_text = st.write_stream(_stream_answer())
+                elif route == "multi_doc":
+                    try:
+                        with placeholder.container():
+                            streamed_text = st.write_stream(_stream_multi_doc_answer())
+                    except MultiDocEscalate as exc:
+                        route = "multi_doc_escalated"
+                        route_reason = f"escalated: {exc}"
+                        full_response = ""
+                        placeholder.empty()
+                        status.update(
+                            label="Escalating to deep search...",
                             state="running",
                         )
                         with placeholder.container():

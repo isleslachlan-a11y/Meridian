@@ -1,17 +1,29 @@
 """
 Meridian -- Mechanical ventilation outdoor air calculator.
-Standard: AS 1668.2 (current edition).
+Standard: AS 1668.2-2012.
 
 Key references:
-  - Table 2:  Outdoor air supply rates by space type (L/s/person and L/s/m2)
-  - Cl. 4.3:  Outdoor air quantity -- design OA = max(person-based, area-based)
-  - Section 6: Carpark ventilation -- 6 ACH minimum or CO-controlled to <30 ppm
-  - Cl. 6.3:  Carpark CO control setpoint
+  - Table 2:    Outdoor air supply rates by space type (L/s/person and L/s/m2)
+  - Cl. 4.3:    Outdoor air quantity -- design OA = max(person-based, area-based)
+  - Cl. 4.4.3:  Carpark ventilation -- simple method (bounded alternative to Cl. 4.4.4)
+  - Cl. 4.4.4:  Carpark ventilation -- detailed (contaminant-generation) method
+  - Table 4.1:  Carpark parking usage factor (P), by usage category -- see
+                ``TABLE_4_1`` (populated Prompt 24 completion, 2026-06-23)
 
 Critical constants:
-  Office OA rate:  10 L/s/person + 0.5 L/s/m2  (AS 1668.2 Table 2)
-  Carpark minimum: 6 ACH                          (AS 1668.2 Cl. 6.3)
-  Carpark CO limit: 30 ppm time-weighted average  (AS 1668.2 Cl. 6.3)
+  Office OA rate:        10 L/s/person + 0.5 L/s/m2  (AS 1668.2 Table 2)
+  Carpark simple method: L/s = greatest of 400*n1*P, 2000, 2.5*A (Cl. 4.4.3),
+                          eligible only for <=40 spaces, no special vehicle
+                          population, no attendant parking
+  Table 4.1 P values:     residential 0.3, commercial 0.5, retail/food&drink
+                          0.7, entertainment/sports 1.0, vehicle_depots 2.4
+                          (see VEHICLE_DEPOT_CAVEAT -- 2.4 assumes vehicles
+                          idle for a significant period)
+
+Note: carpark ventilation in this standard is expressed in L/s via Cl. 4.4.3 /
+Cl. 4.4.4 -- not as an air-change rate, and not under any clause numbered
+"6.x". An earlier version of this calculator cited a clause number that does
+not exist in this standard; that logic has been removed entirely (Prompt 24).
 """
 
 from __future__ import annotations
@@ -74,11 +86,39 @@ VENTILATION_RATES: dict[str, _VentRate] = {
     "corridor":           _VentRate(0.0,  0.5),
 }
 
-# ── Carpark constants ─────────────────────────────────────────────────────────
+# ── Carpark constants -- AS 1668.2-2012 Cl. 4.4.3 (simple method) ───────────
+# Cl. 4.4.3 is a bounded ALTERNATIVE to the detailed method (Cl. 4.4.4), not
+# a general-purpose formula -- see the eligibility gate in
+# calculate_carpark_ventilation() below.
 
-CARPARK_MIN_ACH: float = 6.0            # AS 1668.2 Cl. 6.3 -- minimum 6 ACH
-CARPARK_CO_LIMIT_PPM: float = 30.0      # AS 1668.2 Cl. 6.3 -- CO < 30 ppm TWA
-CARPARK_ASSUMED_HEIGHT_M: float = 2.7   # Typical slab-to-slab for ACH if no height given
+CARPARK_SIMPLE_METHOD_MAX_SPACES: int = 40       # Cl. 4.4.3 eligibility limit
+CARPARK_SIMPLE_METHOD_FIXED_MIN_LS: float = 2000.0   # Cl. 4.4.3(b)
+CARPARK_SIMPLE_METHOD_PER_SPACE_FACTOR: float = 400.0  # Cl. 4.4.3(a) -- 400 x n1 x P
+CARPARK_SIMPLE_METHOD_PER_AREA_FACTOR: float = 2.5     # Cl. 4.4.3(c) -- 2.5 x A
+
+# AS 1668.2-2012 Table 4.1 -- parking usage factor (P), keyed by usage category.
+# Values supplied and verified by Lachlan (2026-06-23) -- not independently
+# re-derived from the PDF here, same provenance convention as the verified
+# clause citations elsewhere in this file (see module docstring).
+TABLE_4_1: dict[str, float] = {
+    "residential": 0.3,
+    "commercial": 0.5,
+    "retail_food_drink": 0.7,        # Retail / food and drink services
+    "entertainment_sports": 1.0,     # Entertainment / sports centres
+    "vehicle_depots": 2.4,           # See VEHICLE_DEPOT_CAVEAT below
+}
+
+# Cl. 4.4.3 / Table 4.1 note for "vehicle_depots": this P value provides for
+# areas where vehicles are left idling for a significant period. In other
+# circumstances a lower figure may apply. Surfaced explicitly wherever this
+# category drives the calculation (calculate_carpark_ventilation() result
+# dict and _format_carpark() output) rather than applying 2.4 silently.
+VEHICLE_DEPOT_CAVEAT: str = (
+    "Table 4.1 P=2.4 for 'vehicle_depots' assumes vehicles are left idling for "
+    "a significant period. If that does not apply to this car park, a lower P "
+    "value may be appropriate -- confirm against AS 1668.2-2012 Table 4.1 "
+    "before using 2.4."
+)
 
 # ── Validation helpers ────────────────────────────────────────────────────────
 
@@ -208,83 +248,169 @@ def calculate_outdoor_air(
 
 
 def calculate_carpark_ventilation(
+    n1: int,
     floor_area_m2: float,
-    num_spaces: int,
-    ceiling_height_m: float = CARPARK_ASSUMED_HEIGHT_M,
-    use_co_control: bool = False,
+    parking_usage_factor_p: float | None = None,
+    usage_category: str | None = None,
+    special_vehicle_population: bool = False,
+    attendant_parking: bool = False,
 ) -> dict:
-    """Calculate minimum mechanical ventilation for a carpark per AS 1668.2 Section 6.
+    """Calculate minimum carpark ventilation per AS 1668.2-2012 Cl. 4.4.3 (simple method).
 
-    Two compliant methods are available:
+    Cl. 4.4.3 is a bounded ALTERNATIVE to the detailed method (Cl. 4.4.4) --
+    not a general-purpose formula. It is valid ONLY when ALL of the following
+    eligibility conditions hold:
+      - n1 (number of parking spaces, Cl. 4.3.2) <= 40
+      - no special vehicle population
+      - no attendant parking
 
-    **ACH method (default):**
-      Q = Volume x 6 ACH / 3600 seconds
-      Volume = floor_area_m2 x ceiling_height_m
+    When eligible, the minimum airflow rate (L/s) is the GREATEST of:
+      (a) 400 x n1 x P
+      (b) 2000
+      (c) 2.5 x A
 
-    **CO-controlled method:**
-      The system must maintain CO below 30 ppm time-weighted average per
-      AS 1668.2 Cl. 6.3. Minimum airflow is still governed by the 6 ACH floor
-      when CO sensors are not registering elevated levels. The return value
-      notes the sensor setpoints that must be included in the BMS.
+    where P is the parking usage factor from AS 1668.2-2012 Table 4.1 and A
+    is the area of the zone/level in m2.
+
+    Returning a Cl. 4.4.3 figure for an ineligible car park is itself a
+    compliance error, so ineligibility is a hard gate: this function returns
+    a structured "out of scope" result -- no airflow number -- naming which
+    condition was exceeded and directing the caller to the detailed method
+    (Cl. 4.4.4), rather than a warning alongside a (wrong) number.
 
     Args:
-        floor_area_m2: Gross floor area of the carpark level in m2.
-        num_spaces: Number of car spaces on the level.
-        ceiling_height_m: Clear height from floor to soffit (m). Defaults to
-                          2.7 m if not measured.
-        use_co_control: If ``True``, the result notes CO-controlled requirements
-                        in addition to the minimum ACH floor.
+        n1: Number of parking spaces in the zone/level (Cl. 4.3.2).
+        floor_area_m2: Area of the zone/level in m2.
+        parking_usage_factor_p: Parking usage factor P from AS 1668.2-2012
+            Table 4.1, supplied directly. Takes priority over
+            ``usage_category`` when both are given. At least one of
+            ``parking_usage_factor_p`` / ``usage_category`` is required.
+        usage_category: Key into ``TABLE_4_1`` (one of: ``"residential"``,
+            ``"commercial"``, ``"retail_food_drink"``,
+            ``"entertainment_sports"``, ``"vehicle_depots"``) -- looked up
+            for P when ``parking_usage_factor_p`` is not supplied directly.
+            ``"vehicle_depots"`` (P=2.4) carries a caveat -- see
+            ``VEHICLE_DEPOT_CAVEAT`` -- surfaced in the result as
+            ``usage_category_caveat`` rather than applied silently.
+        special_vehicle_population: True if the car park serves a special
+            vehicle population (e.g. emergency vehicles) -- disqualifies the
+            simple method.
+        attendant_parking: True if the car park uses attendant (valet)
+            parking -- disqualifies the simple method.
 
     Returns:
-        Dict with keys:
-          ``method``, ``floor_area_m2``, ``volume_m3``, ``num_spaces``,
-          ``min_ach``, ``min_oa_ls``, ``ach_equivalent``, ``note``, ``clause_ref``.
+        If eligible, a dict with keys: ``eligible`` (True), ``n1``,
+        ``floor_area_m2``, ``parking_usage_factor_p``, ``usage_category``
+        (the resolved category, or ``None`` if P was supplied directly),
+        ``usage_category_caveat`` (str, only present for ``"vehicle_depots"``),
+        ``option_a_ls``, ``option_b_ls``, ``option_c_ls``, ``design_oa_ls``,
+        ``governing_option`` ("a"/"b"/"c"), ``governing_term``, ``clause_ref``.
+
+        If ineligible, a dict with keys: ``eligible`` (False), ``n1``,
+        ``floor_area_m2``, ``special_vehicle_population``,
+        ``attendant_parking``, ``exceeded_conditions`` (list of str),
+        ``note``, ``clause_ref``.
 
     Raises:
-        ValueError: If floor_area_m2 or ceiling_height_m are non-positive.
+        ValueError: If n1 is negative, floor_area_m2 is non-positive, neither
+            ``parking_usage_factor_p`` nor ``usage_category`` is given,
+            ``usage_category`` is not a key of ``TABLE_4_1``, or the
+            resolved P is not positive.
     """
+    if n1 < 0:
+        raise ValueError(f"n1 must be non-negative, got {n1}")
     if floor_area_m2 <= 0:
         raise ValueError(f"floor_area_m2 must be positive, got {floor_area_m2}")
-    if ceiling_height_m <= 0:
-        raise ValueError(f"ceiling_height_m must be positive, got {ceiling_height_m}")
-    if num_spaces < 0:
-        raise ValueError(f"num_spaces must be non-negative, got {num_spaces}")
 
-    volume_m3 = floor_area_m2 * ceiling_height_m
-    # Q (L/s) = Volume (m3) x ACH / 3600 s/hr x 1000 L/m3
-    min_oa_ls = (volume_m3 * CARPARK_MIN_ACH / 3600.0) * 1000.0
-    ach_equivalent = CARPARK_MIN_ACH
-
-    if use_co_control:
-        method = "CO-controlled (with minimum ACH floor)"
-        note = (
-            f"Minimum supply: {min_oa_ls:.0f} L/s ({CARPARK_MIN_ACH:.0f} ACH) at all times. "
-            f"CO sensors must be installed to maintain CO < {CARPARK_CO_LIMIT_PPM:.0f} ppm "
-            f"time-weighted average [AS 1668.2 Cl. 6.3]. "
-            "BMS to modulate fans based on CO reading; minimum speed must achieve 6 ACH. "
-            "Sensor quantity and placement per AS 1668.2 Appendix guidance."
-        )
+    if parking_usage_factor_p is not None:
+        resolved_category = None
+    elif usage_category is not None:
+        if usage_category not in TABLE_4_1:
+            valid = ", ".join(sorted(TABLE_4_1))
+            raise ValueError(
+                f"Unknown usage_category '{usage_category}'. Valid categories: {valid}"
+            )
+        parking_usage_factor_p = TABLE_4_1[usage_category]
+        resolved_category = usage_category
     else:
-        method = "Minimum ACH (constant volume)"
-        note = (
-            f"Continuous supply of {min_oa_ls:.0f} L/s required to achieve "
-            f"{CARPARK_MIN_ACH:.0f} ACH minimum [AS 1668.2 Cl. 6.3]. "
-            "CO control is an alternative compliant method that may allow reduced "
-            "operating hours outside peak use periods."
+        raise ValueError(
+            "Either parking_usage_factor_p or usage_category must be supplied "
+            f"(AS 1668.2-2012 Table 4.1 categories: {', '.join(sorted(TABLE_4_1))})"
         )
 
-    return {
-        "method": method,
-        "floor_area_m2": floor_area_m2,
-        "volume_m3": round(volume_m3, 1),
-        "ceiling_height_m": ceiling_height_m,
-        "num_spaces": num_spaces,
-        "min_ach": CARPARK_MIN_ACH,
-        "min_oa_ls": round(min_oa_ls, 0),
-        "ach_equivalent": ach_equivalent,
-        "note": note,
-        "clause_ref": "AS 1668.2 Section 6, Cl. 6.3",
+    if parking_usage_factor_p <= 0:
+        raise ValueError(
+            f"parking_usage_factor_p must be positive, got {parking_usage_factor_p}"
+        )
+
+    exceeded: list[str] = []
+    if n1 > CARPARK_SIMPLE_METHOD_MAX_SPACES:
+        exceeded.append(
+            f"n1 = {n1} exceeds the {CARPARK_SIMPLE_METHOD_MAX_SPACES}-space limit "
+            "for the simple method"
+        )
+    if special_vehicle_population:
+        exceeded.append("car park serves a special vehicle population")
+    if attendant_parking:
+        exceeded.append("car park uses attendant (valet) parking")
+
+    if exceeded:
+        return {
+            "eligible": False,
+            "n1": n1,
+            "floor_area_m2": floor_area_m2,
+            "special_vehicle_population": special_vehicle_population,
+            "attendant_parking": attendant_parking,
+            "exceeded_conditions": exceeded,
+            "note": (
+                "Out of scope for the AS 1668.2-2012 Cl. 4.4.3 simple method: "
+                + "; ".join(exceeded) + ". "
+                "Use the detailed (contaminant-generation) method instead "
+                "[AS 1668.2-2012 Cl. 4.4.4]."
+            ),
+            "clause_ref": "AS 1668.2-2012 Cl. 4.4.3 (ineligible -- see Cl. 4.4.4)",
+        }
+
+    option_a_ls = CARPARK_SIMPLE_METHOD_PER_SPACE_FACTOR * n1 * parking_usage_factor_p
+    option_b_ls = CARPARK_SIMPLE_METHOD_FIXED_MIN_LS
+    option_c_ls = CARPARK_SIMPLE_METHOD_PER_AREA_FACTOR * floor_area_m2
+
+    options = {
+        "a": (
+            option_a_ls,
+            f"(a) 400 x n1 x P = 400 x {n1} x {parking_usage_factor_p} "
+            f"= {option_a_ls:.0f} L/s",
+        ),
+        "b": (
+            option_b_ls,
+            f"(b) fixed minimum = {option_b_ls:.0f} L/s",
+        ),
+        "c": (
+            option_c_ls,
+            f"(c) 2.5 x A = 2.5 x {floor_area_m2:.0f} = {option_c_ls:.0f} L/s",
+        ),
     }
+    governing_option = max(options, key=lambda k: options[k][0])
+    design_oa_ls = options[governing_option][0]
+
+    result = {
+        "eligible": True,
+        "n1": n1,
+        "floor_area_m2": floor_area_m2,
+        "parking_usage_factor_p": parking_usage_factor_p,
+        "usage_category": resolved_category,
+        "option_a_ls": round(option_a_ls, 0),
+        "option_b_ls": round(option_b_ls, 0),
+        "option_c_ls": round(option_c_ls, 0),
+        "design_oa_ls": round(design_oa_ls, 0),
+        "governing_option": governing_option,
+        "governing_term": options[governing_option][1],
+        "clause_ref": "AS 1668.2-2012 Cl. 4.4.3",
+    }
+    if resolved_category == "vehicle_depots":
+        result["usage_category_caveat"] = VEHICLE_DEPOT_CAVEAT
+
+    return result
 
 
 def calculate_multi_zone(zones: list[dict]) -> dict:
@@ -440,7 +566,7 @@ def format_ventilation_result(result: dict) -> str:
     """
     if "zone_results" in result:
         return _format_multi_zone(result)
-    if "min_oa_ls" in result:
+    if "n1" in result:
         return _format_carpark(result)
     return _format_single_zone(result)
 
@@ -478,26 +604,57 @@ def _format_single_zone(r: dict) -> str:
 
 
 def _format_carpark(r: dict) -> str:
-    lines: list[str] = [
+    if not r.get("eligible", True):
+        lines: list[str] = [
+            "## Mechanical Ventilation -- Carpark",
+            f"### {r['clause_ref']}",
+            "",
+            f"  Car spaces (n1):           {r['n1']}",
+            f"  Floor area:                {r['floor_area_m2']:.0f} m2",
+            f"  Special vehicle population: {r['special_vehicle_population']}",
+            f"  Attendant parking:          {r['attendant_parking']}",
+            "",
+            "### OUT OF SCOPE for the Cl. 4.4.3 simple method",
+        ]
+        for cond in r["exceeded_conditions"]:
+            lines.append(f"  - {cond}")
+        lines += [
+            "",
+            f"  {r['note']}",
+        ]
+        return "\n".join(lines)
+
+    category = r.get("usage_category")
+    category_s = (
+        f" ({category.replace('_', ' ')} category)" if category else " (user-supplied)"
+    )
+    lines = [
         "## Mechanical Ventilation -- Carpark",
-        f"### Method: {r['method']}  [{r['clause_ref']}]",
+        f"### Method: AS 1668.2-2012 Cl. 4.4.3 simple method  [{r['clause_ref']}]",
         "",
-        f"  Floor area:      {r['floor_area_m2']:.0f} m2",
-        f"  Ceiling height:  {r['ceiling_height_m']:.1f} m",
-        f"  Volume:          {r['volume_m3']:.0f} m3",
-        f"  Car spaces:      {r['num_spaces']}",
+        f"  Car spaces (n1):           {r['n1']}",
+        f"  Floor area (A):            {r['floor_area_m2']:.0f} m2",
+        f"  Parking usage factor (P):  {r['parking_usage_factor_p']}{category_s} "
+        "[AS 1668.2-2012 Table 4.1]",
         "",
-        "### Working  [AS 1668.2 Cl. 6.3]",
-        f"  Min ACH          = {r['min_ach']:.0f} ACH",
-        f"  Volume           = {r['volume_m3']:.0f} m3",
-        f"  Min flow         = {r['volume_m3']:.0f} x {r['min_ach']:.0f} / 3600 x 1000",
-        f"                   = **{r['min_oa_ls']:.0f} L/s**",
+    ]
+    if r.get("usage_category_caveat"):
+        lines += [f"  CAVEAT: {r['usage_category_caveat']}", ""]
+    lines += [
+        "### Working  [AS 1668.2-2012 Cl. 4.4.3]",
+        f"  (a) 400 x n1 x P = 400 x {r['n1']} x {r['parking_usage_factor_p']} "
+        f"= {r['option_a_ls']:.0f} L/s",
+        f"  (b) fixed minimum                = {r['option_b_ls']:.0f} L/s",
+        f"  (c) 2.5 x A = 2.5 x {r['floor_area_m2']:.0f} "
+        f"= {r['option_c_ls']:.0f} L/s",
         "",
-        f"  {r['note']}",
+        f"  Design airflow = greatest of (a), (b), (c) = **{r['design_oa_ls']:.0f} L/s**",
+        f"  Governing term: {r['governing_term']}",
         "",
         "### Compliance Statement",
-        f"  Supply/exhaust of {r['min_oa_ls']:.0f} L/s required. "
-        f"System must achieve {r['min_ach']:.0f} ACH minimum [AS 1668.2 Cl. 6.3].",
+        f"  Minimum supply/exhaust of {r['design_oa_ls']:.0f} L/s required "
+        f"[AS 1668.2-2012 Cl. 4.4.3]. Eligible for the simple method: "
+        "n1 <= 40, no special vehicle population, no attendant parking.",
     ]
     return "\n".join(lines)
 
@@ -577,8 +734,26 @@ if __name__ == "__main__":
     print(f"  Recirculated:    {supply['recirculated_ls']:.1f} L/s")
     print(f"  Note: {supply['note']}")
 
-    print("\n--- Carpark (1000 m2, 2.7m ceiling, CO-controlled) ---\n")
+    print("\n--- Carpark (eligible: 35 spaces, 900 m2, P=0.25 user-supplied) ---\n")
     cp = calculate_carpark_ventilation(
-        floor_area_m2=1000, num_spaces=40, ceiling_height_m=2.7, use_co_control=True
+        n1=35, floor_area_m2=900, parking_usage_factor_p=0.25
     )
     print(format_ventilation_result(cp))
+
+    print("\n--- Carpark (eligible: 20 spaces, 500 m2, usage_category='commercial') ---\n")
+    cp_category = calculate_carpark_ventilation(
+        n1=20, floor_area_m2=500, usage_category="commercial"
+    )
+    print(format_ventilation_result(cp_category))
+
+    print("\n--- Carpark (eligible: 10 spaces, 300 m2, usage_category='vehicle_depots') ---\n")
+    cp_depot = calculate_carpark_ventilation(
+        n1=10, floor_area_m2=300, usage_category="vehicle_depots"
+    )
+    print(format_ventilation_result(cp_depot))
+
+    print("\n--- Carpark (ineligible: 45 spaces) ---\n")
+    cp_ineligible = calculate_carpark_ventilation(
+        n1=45, floor_area_m2=900, parking_usage_factor_p=0.25
+    )
+    print(format_ventilation_result(cp_ineligible))
