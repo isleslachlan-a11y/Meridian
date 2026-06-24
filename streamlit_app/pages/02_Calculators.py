@@ -89,7 +89,7 @@ except Exception:
 # ── hvac_psych — sys.path manipulation for bare internal imports ──────────────
 import sys as _sys
 _hvac_psych_dir = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "calculators", "hvac_psych")
+    os.path.join(os.path.dirname(__file__), "..", "..", "calculators", "hvac_psych")
 )
 if _hvac_psych_dir not in _sys.path:
     _sys.path.insert(0, _hvac_psych_dir)
@@ -606,7 +606,7 @@ def _tab_natural_ventilation() -> None:
 
     # Check for HTML tool
     html_path = os.path.join(
-        os.path.dirname(__file__), "..", "AS1668_4_Ventilation_Calculator.html"
+        os.path.dirname(__file__), "..", "..", "AS1668_4_Ventilation_Calculator.html"
     )
     if os.path.isfile(html_path):
         st.markdown(
@@ -696,7 +696,7 @@ def _tab_psychrometrics() -> None:
     st.caption("Carrier Simplified Method \u2014 AIRAH DA09 Section 9")
 
     html_path = os.path.join(
-        os.path.dirname(__file__), "..", "DA09_Psychrometric_Calculator.html"
+        os.path.dirname(__file__), "..", "..", "DA09_Psychrometric_Calculator.html"
     )
     if os.path.isfile(html_path):
         st.markdown(

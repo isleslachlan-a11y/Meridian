@@ -53,11 +53,13 @@ python -c "from rag.indexer import rebuild_all_indexes; rebuild_all_indexes()"
 # Rebuild a specific index only
 python -c "from rag.indexer import rebuild_index; rebuild_index('documents/standards', 'index_storage/standards')"
 
-# Launch
-streamlit run app.py
+# Launch (run from the repo root — engine code (agent/, rag/, calculators/, utils/,
+# config.py) stays at the root; only the Streamlit presentation layer moved into
+# streamlit_app/ during the Prompt 27 FastAPI/Next.js migration)
+streamlit run streamlit_app/app.py
 
 # LAN access
-streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+streamlit run streamlit_app/app.py --server.port 8501 --server.address 0.0.0.0
 
 # Diagnose PDF extraction quality (run after adding new documents)
 python diagnose.py
@@ -75,7 +77,7 @@ python scripts/rebuild_indexes.py
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-**Windows note:** launch via `venv\Scripts\python.exe -m streamlit run app.py` rather than a bare `streamlit` shim — avoids an `openpyxl`/pandas import path issue seen with some venv installs.
+**Windows note:** launch via `venv\Scripts\python.exe -m streamlit run streamlit_app\app.py` rather than a bare `streamlit` shim — avoids an `openpyxl`/pandas import path issue seen with some venv installs. Always invoke from the repo root (`meridian/`) as the working directory, even though the entry script now lives one level deeper — `config.py`'s `DOCS_DIR`/`INDEX_DIR` and every `agent.*`/`rag.*`/`calculators.*` import resolve relative to cwd, not relative to `streamlit_app/app.py`'s own location.
 
 **`.streamlit/config.toml`** sets `fileWatcherType = "none"`. Required because `llama-index-embeddings-huggingface` pulls in `transformers`, whose vision submodules import `torchvision` at load time and trigger Streamlit's watcher into a flood of `ModuleNotFoundError` noise. Hot reload is not needed for this app — do not re-enable without addressing that first.
 
@@ -84,8 +86,22 @@ ANTHROPIC_API_KEY=sk-ant-...
 ## Project Structure
 
 ```
-meridian/
-├── app.py                          # Streamlit entry point — home screen only
+meridian/                           # repo root = app root (still true post-Prompt-27)
+├── streamlit_app/                  # Streamlit presentation layer — moved here intact during the
+│   │                               # Prompt 27 migration (git mv, history preserved); everything else
+│   │                               # below stayed at the repo root because backend/ (FastAPI, being
+│   │                               # built alongside it) needs to import agent/rag/calculators/utils
+│   │                               # too. Always run `streamlit run streamlit_app/app.py` from THIS
+│   │                               # (meridian/) directory as cwd — see "Running the Project".
+│   ├── app.py                      # Streamlit entry point — home screen only
+│   ├── session_state.py            # Shared KEY_* constants (legacy — pages use own _init_session_state())
+│   └── pages/
+│       ├── 01_Standards_Specialist.py  # Chat interface — primary product page
+│       ├── 02_Calculators.py           # Structured calculator forms (8 tabs) — resolves the
+│       │                               # hvac_psych dir and the two reference HTML tools via
+│       │                               # `dirname(__file__)/../../...` (two levels back to repo root)
+│       └── 03_Knowledge_Hub.py         # Browse (card grid) + Manage (upload/index) — toggled by button
+│
 ├── config.py                       # Central config dataclass + retrieval profiles, loaded from .env
 ├── diagnose.py                     # Classify all PDFs and preview extracted text
 ├── verify.py                       # Run 5 test queries to confirm retrieval post-rebuild
@@ -93,14 +109,10 @@ meridian/
 ├── .env.example                    # Commit this — template only
 │
 ├── knowledge_cards.json            # Flat JSON store for Browse-mode knowledge cards
-├── pages/
-│   ├── 01_Standards_Specialist.py  # Chat interface — primary product page
-│   ├── 02_Calculators.py           # Structured calculator forms (8 tabs)
-│   └── 03_Knowledge_Hub.py         # Browse (card grid) + Manage (upload/index) — toggled by button
-│
-├── session_state.py                # Shared KEY_* constants (legacy — pages use own _init_session_state())
 ├── .streamlit/
-│   └── config.toml                 # fileWatcherType = "none" — see Running the Project
+│   └── config.toml                 # fileWatcherType = "none" — see Running the Project; resolved
+│                                    # relative to cwd (meridian/), not relative to app.py, so it did
+│                                    # NOT need to move into streamlit_app/ alongside app.py
 ├── logs/
 │   ├── retrieval_misses.log        # Queries matching MISS_PATTERNS — index coverage gaps
 │   └── timeout.log                 # Agent timeout events
@@ -185,6 +197,14 @@ Root-level `_promptN_*.py` files (currently spanning prompts 19c through 26, e.g
 `*_out.txt`/`partN_out.txt`/`*_out.json` outputs follow the same disposable-validation-harness
 pattern as `scripts/_prompt18*.py`/`_prompt19*.py` above, just run from the project root —
 safe to ignore or delete once the rollout they validated is merged.
+
+**Prompt 27 — Streamlit → Next.js/FastAPI migration (in progress).** Transport-and-presentation
+migration only; the RAG/agent/calc engine is frozen and byte-for-byte unchanged (see the
+migration's own hard constraints for the full list). `streamlit_app/` (above) is step one —
+the existing flat app moved there intact. `backend/` (FastAPI, wraps the unchanged engine) and
+`frontend/` (Next.js) are being built alongside it; `streamlit_app/` is kept running and is the
+system of record until Phase 3 parity sign-off, at which point it is retired. Update this section
+and "Running the Project" again once `backend/`/`frontend/` land.
 
 ---
 
