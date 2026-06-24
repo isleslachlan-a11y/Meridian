@@ -70,6 +70,10 @@ python verify.py
 # (Optional) Convert SimpleVectorStore indexes to FAISS IVF-PQ for near-instant cold start
 # Run once after building indexes; orchestrator auto-detects and uses FAISS when present
 python scripts/rebuild_indexes.py
+
+# FastAPI backend (Prompt 27 Phase 1) — also run from meridian/ as cwd, same reason as above.
+# No frontend yet (Phase 2) — exercise it directly, e.g. curl -N -X POST localhost:8000/query ...
+uvicorn backend.app.main:app --reload --port 8000
 ```
 
 **Required environment variable:**
@@ -101,6 +105,20 @@ meridian/                           # repo root = app root (still true post-Prom
 │       │                               # hvac_psych dir and the two reference HTML tools via
 │       │                               # `dirname(__file__)/../../...` (two levels back to repo root)
 │       └── 03_Knowledge_Hub.py         # Browse (card grid) + Manage (upload/index) — toggled by button
+│
+├── backend/                        # FastAPI (Prompt 27 Phase 1) — imports agent/rag/calculators/utils
+│   └── app/                        # below unchanged; also run from meridian/ as cwd (uvicorn backend.app.main:app)
+│       ├── main.py                 # FastAPI app + lifespan (calls warm_up()); CORS for localhost:3000 dev only
+│       ├── query_logic.py          # process_query() — owns all three marker/escape mechanisms server-side
+│       ├── dual_logging.py         # Writes both logs/query_log.jsonl AND usage_logs/sessions.jsonl + feedback.jsonl
+│       ├── sse.py                  # SSEEvent -> "event: x\ndata: {...}\n\n" formatting
+│       ├── context.py              # RequestContext stub (D1 — single-tenant)
+│       ├── calc_models.py          # Pydantic request models, one per calculators/*.py function
+│       └── routers/
+│           ├── health.py           # GET /health
+│           ├── query.py            # POST /query (SSE)
+│           ├── feedback.py         # POST /feedback (both ID systems)
+│           └── calculators.py      # POST /calculators/* — 9 thin wrappers, one per ALL_CALC_TOOLS entry
 │
 ├── config.py                       # Central config dataclass + retrieval profiles, loaded from .env
 ├── diagnose.py                     # Classify all PDFs and preview extracted text
@@ -198,13 +216,50 @@ Root-level `_promptN_*.py` files (currently spanning prompts 19c through 26, e.g
 pattern as `scripts/_prompt18*.py`/`_prompt19*.py` above, just run from the project root —
 safe to ignore or delete once the rollout they validated is merged.
 
-**Prompt 27 — Streamlit → Next.js/FastAPI migration (in progress).** Transport-and-presentation
+**Prompt 27 — Streamlit → Next.js/FastAPI migration (Phase 1 complete).** Transport-and-presentation
 migration only; the RAG/agent/calc engine is frozen and byte-for-byte unchanged (see the
-migration's own hard constraints for the full list). `streamlit_app/` (above) is step one —
-the existing flat app moved there intact. `backend/` (FastAPI, wraps the unchanged engine) and
-`frontend/` (Next.js) are being built alongside it; `streamlit_app/` is kept running and is the
-system of record until Phase 3 parity sign-off, at which point it is retired. Update this section
-and "Running the Project" again once `backend/`/`frontend/` land.
+migration's own hard constraints for the full list). `streamlit_app/` (above) was step one —
+the existing flat app moved there intact, verified booting and all three pages rendering via a
+headless-browser pass. Phase 1 (`backend/` — FastAPI) is built: `backend/app/main.py` (lifespan
+calls the existing `warm_up()`), `routers/{health,query,feedback,calculators}.py`. `frontend/`
+(Next.js) is Phase 2, not yet started. `streamlit_app/` is kept running and is the system of
+record until Phase 3 parity sign-off.
+
+`backend/app/query_logic.py` owns the three marker/escape mechanisms server-side (constraint #4).
+Live testing against the real agent route caught two real leak bugs that code review alone had
+missed — both fixed and re-verified live, see the module's own docstring/comments for the exact
+mechanism: (1) the page's own `_stream_answer()` only ever strips the *first* `Answer:` marker, so
+a ReAct self-correction (a second Thought:/Answer: cycle) leaks raw trace text — fixed by detecting
+a second cycle marker after streaming has begun and switching to silent buffering, emitting one
+`correction` SSE event with the clean final answer once the run completes, instead of relying on
+Streamlit's placeholder-repaint trick (which has no SSE equivalent); (2) a cycle marker word can
+arrive split across two streamed deltas (e.g. `"Thought"` then `":"` separately) — fixed by
+withholding the last 12 characters (`_MARKER_HOLDBACK`, longest marker length) during live
+streaming until they're confirmed not to be a marker-in-progress, flushed once on generator
+completion. `agent/response_extraction.py` (new) holds the shared `extract_final_answer()` logic —
+moved out of `streamlit_app/pages/01_Standards_Specialist.py` (pure move, no behaviour change) so
+both frontends use the exact same hedge-detection rather than risking drift between two copies.
+
+`calculators/hvac_psych/__init__.py` (new) is the constraint-#2-permitted additive boundary —
+internally does the same `sys.path` trick `pages/02_Calculators.py` already used, just packaged
+once so FastAPI gets a clean `from calculators.hvac_psych import ...`. Verified it does not collide
+with `calculators/psychrometrics.py` (different file, same basename, different `sys.modules` key —
+checked directly: `calculators.psychrometrics` and bare `psychrometrics` coexist fine).
+
+`evals/phase1_latency_baseline.json` (new) — per-route first-token/total latency medians (3 samples
+each, distinct queries to avoid `run_query()`'s process-scoped cache producing a false near-0ms
+sample on a repeat query), captured via `scripts/_prompt27_latency_baseline.py`. This is the
+Phase 3 cutover regression bar constraint #5 asks for. Medians as captured 2026-06-24: concise
+first-token ~1.6s / total ~2.7s; fast_path ~6.3s / ~8.1s; multi_doc ~6.8s / ~24.7s; agent ~6.6s /
+~26.8s. `multi_doc` was verified live for the first time during this capture (previously only
+verified by code-reading, since it's structurally identical to `fast_path`) — zero ReAct-marker
+leakage confirmed across all samples on all four routes.
+
+Known gaps deferred past Phase 1: `multi_doc`/`fast_path` escalation invariant was verified via a
+mocked `FastPathEscalate` (no live trigger occurred naturally in testing, but the underlying
+generators' contract is unmodified and unit-tested); `session_start`/`session_end` usage-log
+lifecycle events (frontend-lifecycle concepts — app open/close) are not wired from any backend
+route, deferred to Phase 2 when there's an actual frontend lifecycle to hook them to.
 
 ---
 

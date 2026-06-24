@@ -37,6 +37,7 @@ from agent.orchestrator import get_query_instrumentation, run_query, set_retriev
 from agent.preprocessor import detect_query_context, preprocess_query
 from agent.prompts import GROUNDING_INSTRUCTION, RESPONSE_MODE_LABELS, RESPONSE_MODES
 from agent.response_cache import ResponseCache
+from agent.response_extraction import extract_final_answer
 from rag.router import classify_query
 from utils.export import generate_calculation_note
 from utils.query_logger import QueryRecord, log_query, new_query_id
@@ -83,74 +84,9 @@ FEEDBACK_LOG = "feedback.jsonl"
 NCC_2025_ADOPTION_DATE = datetime.date(2026, 5, 1)
 
 
-def extract_final_answer(raw_response: str) -> str:
-    """
-    Extract the best Answer: block from a ReAct agent response.
-
-    Uses rfind (last occurrence) by default, matching the common pattern
-    where the agent self-corrects to a better answer.
-
-    Exception: if the last Answer: block is explicitly hedged (contains
-    signals indicating the content is not from retrieved documents), and
-    an earlier Answer: block exists, return the earlier one instead.
-
-    Hedging signals are phrases the agent uses when falling back to
-    general knowledge rather than retrieved content.
-    """
-    HEDGE_SIGNALS = [
-        "not confirmed in retrieved context",
-        "not from indexed documents",
-        "general engineering knowledge",
-        "general knowledge",
-        "not found in the indexed",
-        "could not be retrieved",
-        "verify in current edition",
-        "ref — verify",
-        "[ref —",
-    ]
-
-    marker = "Answer:"
-
-    # Find all Answer: block positions
-    positions = []
-    start = 0
-    while True:
-        idx = raw_response.find(marker, start)
-        if idx == -1:
-            break
-        positions.append(idx)
-        start = idx + len(marker)
-
-    if not positions:
-        return raw_response.strip()
-
-    if len(positions) == 1:
-        # Only one block — return it regardless
-        idx = positions[0]
-        return raw_response[idx + len(marker):].strip()
-
-    # Multiple blocks — check if the last one is hedged
-    last_idx = positions[-1]
-    last_block = raw_response[last_idx + len(marker):].strip()
-
-    last_block_lower = last_block.lower()
-    last_is_hedged = any(signal.lower() in last_block_lower
-                         for signal in HEDGE_SIGNALS)
-
-    if last_is_hedged:
-        # Prefer the second-to-last Answer: block
-        # (most recent non-hedged answer — typically the cited one)
-        prev_idx = positions[-2]
-        prev_block = raw_response[prev_idx + len(marker):last_idx].strip()
-        # Strip trailing Thought: content if the prev block runs into
-        # the next reasoning step
-        thought_idx = prev_block.find("\nThought:")
-        if thought_idx != -1:
-            prev_block = prev_block[:thought_idx].strip()
-        return prev_block
-
-    # Last block is not hedged — use it (original rfind behaviour)
-    return last_block
+# extract_final_answer() moved to agent/response_extraction.py (Prompt 27)
+# so the FastAPI backend can share the exact same Answer:-block extraction
+# and hedge-detection logic without duplicating it or importing this page.
 
 
 NCC_WARNING_DISMISSED_KEY = "ncc_warning_dismissed"

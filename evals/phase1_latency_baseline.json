@@ -1,0 +1,66 @@
+{
+  "captured": "2026-06-24T09:38:25.927353+00:00",
+  "note": "Phase 1 FastAPI backend per-route latency baseline (constraint #5 of the Prompt 27 migration). Each route forced deterministically via mode/force_route on backend.app.main:app (uvicorn, warm_up() already run -- indexes loaded, standard agent built). Phase 3 cutover must not regress vs these medians. Captured via scripts/_prompt27_latency_baseline.py.",
+  "routes": {
+    "concise": {
+      "samples": 3,
+      "first_token_ms_median": 1595.777100068517,
+      "first_token_ms_samples": [
+        1889.1004999168217,
+        1595.777100068517,
+        1507.8965000575408
+      ],
+      "elapsed_ms_median": 2676.841799984686,
+      "elapsed_ms_samples": [
+        3511.9284000247717,
+        2114.1853000735864,
+        2676.841799984686
+      ]
+    },
+    "fast_path": {
+      "samples": 3,
+      "first_token_ms_median": 6326.412399997935,
+      "first_token_ms_samples": [
+        5446.529399952851,
+        6326.412399997935,
+        6440.44249993749
+      ],
+      "elapsed_ms_median": 8091.388699947856,
+      "elapsed_ms_samples": [
+        8091.388699947856,
+        9401.046800077893,
+        7078.430299996398
+      ]
+    },
+    "multi_doc": {
+      "samples": 3,
+      "first_token_ms_median": 6754.565000068396,
+      "first_token_ms_samples": [
+        6320.081599988043,
+        7118.350500008091,
+        6754.565000068396
+      ],
+      "elapsed_ms_median": 24675.373600097373,
+      "elapsed_ms_samples": [
+        17021.80980006233,
+        38767.67840003595,
+        24675.373600097373
+      ]
+    },
+    "agent": {
+      "samples": 3,
+      "first_token_ms_median": 6607.864300021902,
+      "first_token_ms_samples": [
+        6607.864300021902,
+        10956.265400047414,
+        5961.301599978469
+      ],
+      "elapsed_ms_median": 26774.722200003453,
+      "elapsed_ms_samples": [
+        55460.120799951255,
+        26774.722200003453,
+        21545.235299970955
+      ]
+    }
+  }
+}
