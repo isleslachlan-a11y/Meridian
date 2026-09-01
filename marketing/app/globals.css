@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/*
+ * Meridian brand tokens -- DUPLICATED from frontend/app/globals.css by
+ * deliberate design (this app's "no cross-imports" constraint: own token
+ * config, duplicate values here rather than reach into frontend/). If the
+ * canonical palette in frontend/app/globals.css ever changes, this file
+ * must be updated by hand to match it -- there is no shared source between
+ * the two apps.
+ *
+ * Only the subset actually used by the relocated demo page (app/demo/,
+ * components/marketing/) and this app's own placeholder home page is
+ * reproduced here -- confirmed by grep against components/marketing/*
+ * before relocation. NOT the full four-axis trust/citation/field-
+ * provenance/corpus-status token system from frontend/'s globals.css --
+ * that's product-app (Standards Specialist) theming infrastructure with no
+ * marketing call site. No dark mode either, for the same reason: everything
+ * in this app is single-theme (cream/bone/pine), unlike the product app.
+ */
+:root {
+  --color-cream: #faf8f3;
+  --color-bone: #f1ecdf;
+  --color-pine-950: #0f231c;
+  --color-pine-900: #15332a;
+  --color-pine-800: #1f4536;
+  --color-pine-700: #2a5c46;
+  --color-pine-600: #3a7a5c;
+  --color-ink: #1c1b18;
+  --color-muted: #6b6358;
+  --color-border: #e2dcc9;
+  --color-error: #8a2e2e;
+  /* Brand accent -- amber-500. No call site in the relocated demo page
+     (confirmed by grep); kept for the placeholder home page / future use,
+     per the brand spec's "amber accent" element. */
+  --color-accent: #f59e0b;
+}
+
+@theme inline {
+  --color-cream: var(--color-cream);
+  --color-bone: var(--color-bone);
+  --color-pine-950: var(--color-pine-950);
+  --color-pine-900: var(--color-pine-900);
+  --color-pine-800: var(--color-pine-800);
+  --color-pine-700: var(--color-pine-700);
+  --color-pine-600: var(--color-pine-600);
+  --color-ink: var(--color-ink);
+  --color-muted: var(--color-muted);
+  --color-border: var(--color-border);
+  --color-error: var(--color-error);
+  --color-accent: var(--color-accent);
+
+  --font-display: var(--font-cormorant), serif;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-technical), ui-monospace, monospace;
+}
