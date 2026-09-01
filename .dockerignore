@@ -1,0 +1,59 @@
+# Build context root for Dockerfile.api (the meridian/ repo root). Excludes
+# everything the API image doesn't need at build time -- licensed/generated
+# content (mounted as volumes, never baked into the image), the other
+# frontend/Streamlit stacks, dev tooling, and the large set of disposable
+# root-level prompt-scratch scripts this repo accumulates.
+
+.git
+.gitignore
+
+# Licensed/generated -- host-mounted volumes, never in the image
+documents/
+index_storage/
+usage_logs/
+training_data/
+
+# Other stacks -- not part of the api image
+frontend/
+streamlit_app/
+node_modules/
+
+# Python
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# Project-scoped data stores -- never baked into an image
+projects.json
+decisions.json
+conversation_messages.json
+knowledge_cards.json
+
+# Logs
+logs/
+!logs/.gitkeep
+
+# Eval run output
+evals/runs/
+
+# Disposable dev-prompt scratch scripts and their captured output, and
+# ad-hoc validation harnesses -- not runtime code (see CLAUDE.md's note on
+# root-level _promptN_*.py files and scripts/_prompt*.py).
+_prompt*.py
+_prompt*_out.txt
+_prompt*_out.json
+_prompt*.txt
+_drawings_phase*.py
+_knowledge_hub_phase*.py
+_precedent_register_phase*.py
+_calc_chains_phase*.py
+CHANGELOG.md
+
+# Docs / non-runtime
+*.md
+!README.md

@@ -1,0 +1,69 @@
+# syntax=docker/dockerfile:1
+#
+# FastAPI backend (Standards Specialist + Calculators + Knowledge Hub reads +
+# Precedents + Calc Chains + Drawings). Always-on process — FAISS is loaded
+# into RAM and the ReAct agent is warmed at startup (agent/orchestrator.py
+# warm_up(), called from backend/app/main.py's lifespan handler). This is not
+# a serverless-shaped image; it is expected to run as one long-lived
+# container per docker-compose.yml.
+#
+# Build context is the meridian/ repo root — see .dockerignore for what's
+# excluded (documents/, index_storage/, venv/, frontend/, streamlit_app/, the
+# disposable root-level _prompt*.py scratch scripts, etc).
+
+# ---- deps builder ------------------------------------------------------
+FROM python:3.11-slim AS builder
+
+# build-essential is needed here for any requirement without a prebuilt
+# manylinux wheel on this platform; it is NOT carried into the runtime stage.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# ---- runtime -------------------------------------------------------------
+FROM python:3.11-slim AS runtime
+
+# curl only, for the HEALTHCHECK below.
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 --shell /usr/sbin/nologin meridian
+
+COPY --from=builder /install /usr/local
+
+WORKDIR /app
+
+# Engine + API code only. documents/ and index_storage/ are deliberately NOT
+# copied here -- they are licensed/generated content, gitignored, and never
+# part of the build context (see .dockerignore). They are host-mounted
+# volumes at deploy time (see docker-compose.yml + DEPLOY.md); the API
+# container has no working retrieval until those mounts are populated.
+COPY agent/ ./agent/
+COPY rag/ ./rag/
+COPY calculators/ ./calculators/
+COPY utils/ ./utils/
+COPY services/ ./services/
+COPY backend/ ./backend/
+COPY data/ ./data/
+COPY config.py corpus.py corpus_gate.py ./
+COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
+RUN chmod +x /usr/local/bin/api-entrypoint.sh
+
+# logs/ and usage_logs/ are also host-mounted (see compose) so log output
+# survives container restarts/redeploys; created here too so the app doesn't
+# fail on first write if a mount is ever omitted in a non-compose run.
+RUN mkdir -p logs usage_logs documents index_storage \
+    && chown -R meridian:meridian /app
+
+USER meridian
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD curl -fsS http://localhost:8000/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/api-entrypoint.sh"]
+CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

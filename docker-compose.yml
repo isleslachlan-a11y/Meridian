@@ -1,0 +1,104 @@
+# Meridian — single-VPS, single-origin deployment (api + web behind Caddy).
+#
+# No `db` service: Postgres is Supabase-managed, reached over the network via
+# the Supavisor pooler (see backend/app/entitlements.py) — there is nothing
+# local to containerize. See CLAUDE.md / the Phase 0 audit for why.
+#
+# Only `caddy` publishes ports to the host. `api` and `web` are reachable
+# only from other containers on the `internal` network — this is what makes
+# the "single origin, no CORS" property actually true at the network level,
+# not just in application config.
+#
+# docker compose auto-loads a `.env` file in this directory for two
+# *independent* purposes at once: (1) `${VAR}` interpolation below (e.g.
+# `web`'s build args), resolved at `docker compose build`/`up` time on the
+# host: (2) `env_file: .env` under `api` additionally injects those same
+# vars *into the running container's process environment* at runtime. One
+# file, two mechanisms — see .env.example for the full var list and which
+# mechanism each var actually needs.
+
+# Pinned rather than left to default to the clone directory's basename —
+# DEPLOY.md's off-box-build step (`docker save meridian-api ...`) assumes
+# these exact image names regardless of what the checkout directory is
+# called on whichever machine does the build.
+name: meridian
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Licensed PDFs + generated FAISS indexes — never baked into the image
+      # (gitignored, excluded via .dockerignore). Populate these on the host
+      # before first start; see DEPLOY.md. Read-only from the container's
+      # point of view — index rebuilds are run on the host / via a one-off
+      # `docker compose run`, not by the long-running api process.
+      - ./documents:/app/documents:ro
+      - ./index_storage:/app/index_storage:ro
+      # Writable — query/timeout/denial logs and usage/training data must
+      # survive container restarts and redeploys.
+      - ./logs:/app/logs
+      - ./usage_logs:/app/usage_logs
+    networks:
+      - internal
+    # Healthcheck is defined in Dockerfile.api (HEALTHCHECK instruction) —
+    # not repeated here, so there's exactly one place it can drift from.
+    # `caddy`'s depends_on below still honors it via service_healthy.
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # NEXT_PUBLIC_* are baked into the client bundle at build time (see
+        # frontend/Dockerfile's own comment) — passing them here, sourced
+        # from the same root .env via compose's ${VAR} interpolation, is the
+        # only way they reach the image. A runtime env_file on this service
+        # would do nothing for these.
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        NEXT_PUBLIC_KNOWLEDGE_HUB_URL: ${NEXT_PUBLIC_KNOWLEDGE_HUB_URL}
+    restart: unless-stopped
+    networks:
+      - internal
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      # Sourced from the root .env via compose's ${VAR} interpolation, then
+      # passed through into the container's own environment so the
+      # Caddyfile's {$MERIDIAN_DOMAIN} placeholder can resolve it — see
+      # Caddyfile's own header comment.
+      - MERIDIAN_DOMAIN=${MERIDIAN_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy

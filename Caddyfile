@@ -1,0 +1,73 @@
+# Meridian — single-origin reverse proxy.
+#
+# {$MERIDIAN_DOMAIN} is resolved from the container's environment (set via
+# docker-compose.yml's `caddy.environment`, sourced from the root .env) —
+# e.g. app.meridian.engineer. Caddy requests/renews its own Let's Encrypt
+# certificate for this hostname automatically; no manual cert handling.
+#
+# Everything lives on this one hostname — no separate api.<domain>, no CORS
+# headers anywhere in this file, because there is no cross-origin request to
+# permit. `frontend`'s NEXT_PUBLIC_API_BASE is this SAME hostname (see
+# .env.example) — the browser only ever talks to one origin; which
+# container actually answers is decided here, server-side, per path.
+#
+# The @api matcher below is an explicit list of every top-level path FastAPI
+# actually serves (backend/app/main.py's router set) — NOT a blanket
+# "/api/*" prefix, because the backend's routes were never namespaced under
+# /api (only backend/app/routers/drawings.py's own self-prefix is). See
+# CLAUDE.md / the Phase 0 audit for why a prefix-based split isn't available
+# without editing every router.
+#
+# ── Known fragility, read before adding a new backend route ──────────────
+# Any NEW FastAPI router/path added in the future needs its own line added
+# to this matcher, or it will silently fall through to `web` and 404/produce
+# the Next.js "not found" page instead of reaching the API. This is the
+# direct cost of not namespacing the backend under /api — accepted
+# deliberately (see Phase 0 report) to avoid touching every existing router.
+#
+# ── One real collision, handled explicitly ────────────────────────────────
+# The frontend has its own page at /calculators/chains/[chainId] (the calc
+# chain review sheet — a normal HTML page, not an API call). It happens to
+# sit under the same /calculators/ prefix the backend uses for its
+# calculator endpoints. `not path /calculators/chains/*` below excludes it
+# from the @api matcher so that page is served by `web`, not proxied to
+# `api` (which has no such route and would 404 it). If the frontend ever
+# adds another page nested under /calculators/, /projects/, /decisions/,
+# /knowledge/, or /conversations/, it needs the same treatment — grep this
+# file's `not path` line before adding one.
+
+{$MERIDIAN_DOMAIN} {
+	encode gzip
+
+	@api {
+		path /health
+		path /me /me/*
+		path /query
+		path /feedback
+		path /citation-click
+		path /calculators/*
+		path /chains /chains/*
+		path /demo-request
+		path /projects /projects/*
+		path /decisions /decisions/*
+		path /knowledge/*
+		path /conversations /conversations/*
+		path /documents/*
+		path /api/drawings/*
+		not path /calculators/chains/*
+	}
+
+	handle @api {
+		# SSE (/query) must stream token-by-token, not buffer — Caddy's
+		# reverse_proxy doesn't buffer by default, but flush_interval -1
+		# makes the "no buffering" behaviour explicit rather than incidental,
+		# since it's load-bearing for the chat UX.
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
