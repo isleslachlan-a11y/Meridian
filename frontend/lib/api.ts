@@ -1,0 +1,392 @@
+import type {
+  CalcChain,
+  CalcChainWithSteps,
+  CalcStepCreateBody,
+  CalculatorSpecMeta,
+  ConversationDetail,
+  ConversationSummary,
+  DecisionCreateBody,
+  DecisionRecord,
+  DrawingRecord,
+  DrawingSearchParams,
+  FeedbackRequestBody,
+  KnowledgeCard,
+  KnowledgeCardSearchParams,
+  KnowledgeFacets,
+  MessageCreateBody,
+  MessageRecord,
+  PrecedentCreateBody,
+  PrecedentRecord,
+  PrecedentSearchParams,
+  ProjectCreateBody,
+  ProjectRecord,
+  ProjectUpdateBody,
+  QueryRequestBody,
+} from "./types";
+import { createClient } from "./supabase/browser";
+import { streamSSE } from "./sse";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
+/** Returns { Authorization: "Bearer <token>" } for the current session,
+ *  or {} if there is no active session. The FastAPI backend will 401 in the
+ *  latter case, which the proxy will catch and redirect to /login. */
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await createClient().auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function* streamQuery(body: QueryRequestBody, signal?: AbortSignal) {
+  const headers = await authHeaders();
+  yield* streamSSE(`${API_BASE}/query`, body, signal, headers);
+}
+
+export async function postFeedback(body: FeedbackRequestBody): Promise<void> {
+  const ah = await authHeaders();
+  const resp = await fetch(`${API_BASE}/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...ah },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    throw new Error(`Feedback failed (${resp.status}): ${await resp.text()}`);
+  }
+}
+
+export interface DemoRequestBody {
+  name: string;
+  email: string;
+  firm: string;
+  discipline: string;
+  // Honeypot — always "" from a real submission (see DemoRequestForm.tsx's
+  // hidden `website` field). A non-empty value means a bot filled every
+  // input on the page; backend/app/routers/demo_request.py silently drops
+  // those without storing or emailing.
+  website?: string;
+}
+
+function extractErrorDetail(data: unknown): string {
+  const d = data as { detail?: unknown };
+  if (typeof d?.detail === "string") return d.detail;
+  if (Array.isArray(d?.detail)) {
+    return d.detail
+      .map((e: { loc?: unknown[]; msg?: string }) => `${e.loc?.join(".") ?? "field"}: ${e.msg ?? "invalid"}`)
+      .join("; ");
+  }
+  return JSON.stringify(data);
+}
+
+/** Public — no auth header (marketing demo request form). */
+export async function postDemoRequest(body: DemoRequestBody): Promise<void> {
+  const resp = await fetch(`${API_BASE}/demo-request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    throw new Error(extractErrorDetail(data));
+  }
+}
+
+async function jsonFetch<TResult>(path: string, init?: RequestInit): Promise<TResult> {
+  const ah = await authHeaders();
+  const resp = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...ah },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(extractErrorDetail(data));
+  }
+  return data as TResult;
+}
+
+export function listProjects(): Promise<ProjectRecord[]> {
+  return jsonFetch<ProjectRecord[]>("/projects");
+}
+
+export function createProject(body: ProjectCreateBody): Promise<ProjectRecord> {
+  return jsonFetch<ProjectRecord>("/projects", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function getProject(id: string): Promise<ProjectRecord> {
+  return jsonFetch<ProjectRecord>(`/projects/${id}`);
+}
+
+export function updateProject(id: string, body: ProjectUpdateBody): Promise<ProjectRecord> {
+  return jsonFetch<ProjectRecord>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export function listDecisions(projectId: string, q = ""): Promise<DecisionRecord[]> {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  return jsonFetch<DecisionRecord[]>(`/projects/${projectId}/decisions${qs}`);
+}
+
+export function createDecision(projectId: string, body: DecisionCreateBody): Promise<DecisionRecord> {
+  return jsonFetch<DecisionRecord>(`/projects/${projectId}/decisions`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function listMessages(projectId: string): Promise<MessageRecord[]> {
+  return jsonFetch<MessageRecord[]>(`/projects/${projectId}/messages`);
+}
+
+export function createMessage(projectId: string, body: MessageCreateBody): Promise<MessageRecord> {
+  return jsonFetch<MessageRecord>(`/projects/${projectId}/messages`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export interface CorpusInfo {
+  corpus_id: string;
+  status: "draft" | "validated" | "production" | "unknown";
+  watermark: boolean;
+}
+
+export function getMeCorpora(): Promise<CorpusInfo[]> {
+  return jsonFetch<CorpusInfo[]>("/me/corpora");
+}
+
+export interface MeInfo {
+  tenant_id: string;
+  tenant_name: string;
+  corpus_id: string;
+  binding_mode: "production" | "validation";
+}
+
+// Account & Settings Chrome Rework, Phase 1/2. Field shapes mirror
+// backend/app/routers/me.py's ProfileInfo/DisciplineOption exactly.
+export interface ProfileInfo {
+  email: string;
+  display_name: string | null;
+  organisation_name: string;
+  initials: string | null;
+  discipline: string | null;
+  role: string;
+}
+
+export function getProfile(): Promise<ProfileInfo> {
+  return jsonFetch<ProfileInfo>("/me/profile");
+}
+
+export interface DisciplineOption {
+  value: string;
+  label: string;
+}
+
+/** The canonical discipline registry -- never hardcode these values in a
+ * component; always fetch them here. See backend/app/profile_store.py's
+ * DISCIPLINE_OPTIONS, the single source both this list and the write
+ * endpoint's validation come from. */
+export function getProfileOptions(): Promise<DisciplineOption[]> {
+  return jsonFetch<DisciplineOption[]>("/me/profile/options");
+}
+
+/** null clears the field. An unrecognised value 422s -- surfaced as a
+ * thrown Error by jsonFetch, same as every other endpoint's failure path;
+ * this function is not expected to ever be called with anything other
+ * than a value that came from getProfileOptions() or null. */
+export function updateDiscipline(discipline: string | null): Promise<void> {
+  return jsonFetch<void>("/me/profile/discipline", {
+    method: "PUT",
+    body: JSON.stringify({ discipline }),
+  });
+}
+
+export function getMe(): Promise<MeInfo> {
+  return jsonFetch<MeInfo>("/me");
+}
+
+// Tenant-scoped conversation history (Prompt 32 Phase 2 -- Standards-only
+// query-history panel). Backed by backend/app/routers/conversations_pg.py /
+// pg_store.py, which already existed with no frontend consumer before this.
+export function listConversations(): Promise<ConversationSummary[]> {
+  return jsonFetch<ConversationSummary[]>("/conversations");
+}
+
+export function getConversation(id: string): Promise<ConversationDetail> {
+  return jsonFetch<ConversationDetail>(`/conversations/${id}`);
+}
+
+// Firm Precedent Register (demo-tier) -- bare /decisions, NOT
+// /projects/{id}/decisions (that's the unrelated existing decision-capture
+// feature). See lib/types.ts's PrecedentRecord docstring.
+export function listPrecedents(params: PrecedentSearchParams = {}): Promise<PrecedentRecord[]> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.building_type) qs.set("building_type", params.building_type);
+  if (params.jurisdiction) qs.set("jurisdiction", params.jurisdiction);
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<PrecedentRecord[]>(`/decisions${suffix}`);
+}
+
+export function createPrecedent(body: PrecedentCreateBody): Promise<PrecedentRecord> {
+  return jsonFetch<PrecedentRecord>("/decisions", { method: "POST", body: JSON.stringify(body) });
+}
+
+export interface DocumentPageResult {
+  /** PNG blob — caller should URL.createObjectURL(blob) and revoke on cleanup. */
+  blob: Blob;
+  /** Total pages in this document, from X-Document-Page-Count header. */
+  pageCount: number;
+  /** True when the corpus is non-production; caller should show watermark notice. */
+  watermark: boolean;
+}
+
+/**
+ * Fetch a single PDF page as a PNG blob.
+ * Entitlement-gated — throws on 401/403/404/400 with a message containing the
+ * status code for the caller to surface the appropriate unavailable state.
+ */
+export async function getDocumentPage(
+  documentId: string,
+  page: number,
+): Promise<DocumentPageResult> {
+  const ah = await authHeaders();
+  const qs = new URLSearchParams({ document_id: documentId, page: String(page) });
+  const resp = await fetch(`${API_BASE}/documents/page?${qs}`, { headers: ah });
+  if (!resp.ok) {
+    throw new Error(`Document page fetch failed (${resp.status})`);
+  }
+  const blob = await resp.blob();
+  const pageCount = parseInt(resp.headers.get("X-Document-Page-Count") ?? "0", 10);
+  const watermark = resp.headers.get("X-Corpus-Watermark") === "true";
+  return { blob, pageCount, watermark };
+}
+
+/**
+ * Fire-and-forget citation-click telemetry. Errors are swallowed silently —
+ * a logging failure must never interrupt the citation-click UX.
+ */
+export function postCitationClick(body: {
+  query_id: string;
+  document_id: string;
+  clause_id: string;
+  outcome: "ok" | "no_position" | "not_in_sources";
+}): void {
+  void authHeaders().then((ah) =>
+    fetch(`${API_BASE}/citation-click`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...ah },
+      body: JSON.stringify(body),
+    }).catch(() => undefined),
+  );
+}
+
+/** POST /calculators/execute — run a calculator from confirmed extraction inputs.
+ *  `inputs` uses the same {value, unit} object format the extraction service
+ *  returns; normalisation is always server-side. */
+export function executeCalculator(
+  calculatorId: string,
+  inputs: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return jsonFetch<Record<string, unknown>>("/calculators/execute", {
+    method: "POST",
+    body: JSON.stringify({ calculator_id: calculatorId, inputs }),
+  });
+}
+
+// Drawing Library (Phase C) -- plain fetch, no SSE. Note the /api prefix,
+// unlike /projects, /decisions etc. -- matches the Phase B router's mount
+// path (backend/app/routers/drawings.py, prefix="/api/drawings").
+export function searchDrawings(params: DrawingSearchParams = {}): Promise<DrawingRecord[]> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.tier) qs.set("tier", params.tier);
+  if (params.discipline) qs.set("discipline", params.discipline);
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<DrawingRecord[]>(`/api/drawings/search${suffix}`);
+}
+
+export function getDrawing(id: string): Promise<DrawingRecord> {
+  return jsonFetch<DrawingRecord>(`/api/drawings/${id}`);
+}
+
+export async function postCalculator<TResult = Record<string, unknown>>(
+  path: string,
+  body: unknown,
+): Promise<TResult> {
+  const ah = await authHeaders();
+  const resp = await fetch(`${API_BASE}/calculators/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...ah },
+    body: JSON.stringify(body),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    let detail: string;
+    if (typeof data?.detail === "string") {
+      detail = data.detail;
+    } else if (Array.isArray(data?.detail)) {
+      detail = data.detail.map((e: { loc?: unknown[]; msg?: string }) => `${e.loc?.join(".") ?? "field"}: ${e.msg ?? "invalid"}`).join("; ");
+    } else {
+      detail = JSON.stringify(data);
+    }
+    throw new Error(detail);
+  }
+  return data as TResult;
+}
+
+// Knowledge Hub (Next.js read path, Phase 4). Read-only over
+// backend/app/routers/knowledge.py -- Streamlit remains the sole write-path
+// (see CLAUDE.md's "Knowledge Hub" section). KNOWLEDGE_HUB_URL now points
+// AppRail.tsx's "Manage in Streamlit" affordance only -- the rail's own
+// Knowledge Hub entry was retargeted to the internal /knowledge route in
+// this phase, same NEXT_PUBLIC_API_BASE-with-localhost-fallback convention
+// as everywhere else this pattern is used.
+export const KNOWLEDGE_HUB_URL =
+  process.env.NEXT_PUBLIC_KNOWLEDGE_HUB_URL ?? "http://localhost:8501";
+
+export function listKnowledgeCards(params: KnowledgeCardSearchParams = {}): Promise<KnowledgeCard[]> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.discipline) qs.set("discipline", params.discipline);
+  if (params.topic) qs.set("topic", params.topic);
+  if (params.tags) for (const t of params.tags) qs.append("tags", t);
+  if (params.pinned !== undefined) qs.set("pinned", String(params.pinned));
+  if (params.ai_generated !== undefined) qs.set("ai_generated", String(params.ai_generated));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<KnowledgeCard[]>(`/knowledge/cards${suffix}`);
+}
+
+export function getKnowledgeFacets(params: { q?: string; pinned?: boolean; ai_generated?: boolean } = {}): Promise<KnowledgeFacets> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.pinned !== undefined) qs.set("pinned", String(params.pinned));
+  if (params.ai_generated !== undefined) qs.set("ai_generated", String(params.ai_generated));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<KnowledgeFacets>(`/knowledge/facets${suffix}`);
+}
+
+// Calculation Chain (Phases 2-4). Additive -- does not touch
+// postCalculator()/executeCalculator() above.
+export function getCalculatorSpecs(): Promise<CalculatorSpecMeta[]> {
+  return jsonFetch<CalculatorSpecMeta[]>("/chains/calculator-specs");
+}
+
+export function createChain(title: string): Promise<CalcChain> {
+  return jsonFetch<CalcChain>("/chains", { method: "POST", body: JSON.stringify({ title }) });
+}
+
+export function getChain(chainId: string): Promise<CalcChainWithSteps> {
+  return jsonFetch<CalcChainWithSteps>(`/chains/${chainId}`);
+}
+
+export function addChainStep(chainId: string, body: CalcStepCreateBody): Promise<CalcChainWithSteps["steps"][number]> {
+  return jsonFetch(`/chains/${chainId}/steps`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function finalizeChain(chainId: string): Promise<CalcChainWithSteps> {
+  return jsonFetch<CalcChainWithSteps>(`/chains/${chainId}/finalize`, { method: "POST" });
+}
