@@ -1,0 +1,49 @@
+C:\Users\Lachlan\AppData\Local\Programs\Python\Python310\lib\runpy.py:126: RuntimeWarning: 'rag.parsers.ncc_vol2' found in sys.modules after import of package 'rag.parsers', but prior to execution of 'rag.parsers.ncc_vol2'; this may result in unpredictable behaviour
+  warn(RuntimeWarning(msg))
+  [NCC state] NSW: 20 chunks
+  [NCC state] NT: 14 chunks
+  [NCC state] QLD: 8 chunks
+  [NCC state] SA: 41 chunks
+  [NCC state] TAS: 12 chunks
+  [NCC state] VIC: 5 chunks
+  [NCC state] WA: 14 chunks
+  [NCC Vol2] Total: 398 chunks (316 normative, 51 informative, 31 tables, 114 state schedule, 4 main-body schedule)
+
+=== NCC 2022 Volume Two Parser Validation ===
+Total chunks: 398
+
+--- Sample: A7G1 (United buildings) ---
+clause_id: A7G1
+is_normative: True
+text preview: A7G1  United buildings
+Buildings are deemed united when two or more buildings adjoining each other are connected and used as one building.
+(1) For A7G1, two or more buildings are a united building if 
+
+--- Sample: S2C7 (Specification 2 sub-clause) ---
+clause_id: S2C7
+is_normative: True
+text preview: S2C7  Plaster reinforcement
+If plaster used as fire protection on walls is more than 19 mm thick—
+(a) it must be reinforced with expanded metal lath that—
+(i) has a mass per unit area of not less than
+
+--- Schedule 1/2 main-body chunk counts ---
+  Schedule 1: 1 chunks
+  Schedule 2: 3 chunks
+
+--- State schedule counts ---
+  NSW: 20 chunks
+  NT: 14 chunks
+  QLD: 8 chunks
+  SA: 41 chunks
+  TAS: 12 chunks
+  VIC: 5 chunks
+  WA: 14 chunks
+
+--- QLD H1P3 new-clause insertion ---
+clause_id: QLD::H1P3
+modification_type: new_clause
+text preview: [Queensland variation of NCC clause H1P3. Termite management measures. Applies in Queensland only.]
+QLD H1P3 Termite management measures
+
+(1) The risk of primary building element in a Class 1 or 10 bu

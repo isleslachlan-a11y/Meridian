@@ -2,6 +2,12 @@
 buffering/escalation, and per-query instrumentation all live in
 backend/app/query_logic.py; this module is just the SSE transport and the
 post-stream dual-logging write (constraint #3).
+
+Prompt 33 Phase 2: QueryRequest gains an optional conversation_id field.
+If supplied, ownership is verified (loud HTTP 403/404) BEFORE streaming
+starts so a cross-tenant conversation_id fails while the response is still
+uncommitted.  The resolved conversation_id (new or existing) is returned in
+the "done" SSE event alongside log_id.
 """
 
 from __future__ import annotations
@@ -9,10 +15,12 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from corpus_gate import bind_corpus
+from backend.app import pg_store
 from backend.app.context import RequestContext, get_request_context
 from backend.app.dual_logging import log_completed_query
 from backend.app.query_logic import QueryOutcome, SSEEvent, process_query
@@ -21,18 +29,44 @@ from utils.query_logger import new_query_id
 
 router = APIRouter(tags=["query"])
 
+# Mode contract (Composer redesign + per-conversation mode selection):
+# exactly three permitted values, enforced by Pydantic's Literal type --
+# any other value fails the request with an automatic 422 before this
+# handler ever runs (fail-loud-on-unknown is structural, not something this
+# router implements itself). DEFAULT_MODE is applied by Pydantic whenever a
+# request omits `mode` entirely -- named explicitly here (Phase 0's own
+# gate: "do not leave the default implicit in a function signature") rather
+# than an inline literal, so the one place this decision is made is
+# unambiguous. "standard" was already the existing default; this phase
+# names it, it does not change it.
+ResponseMode = Literal["concise", "standard", "detailed"]
+DEFAULT_MODE: ResponseMode = "standard"
+
 
 class QueryRequest(BaseModel):
     query: str
-    mode: Literal["concise", "standard", "detailed"] = "standard"
+    mode: ResponseMode = DEFAULT_MODE
     history: list[dict] = []
     force_route: Literal["auto", "agent", "fast_path", "multi_doc"] = "auto"
     project_info: dict | None = None
     session_id: str | None = None
+    conversation_id: str | None = None
 
 
 @router.post("/query")
 def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context)) -> StreamingResponse:
+    # Ownership check happens here -- before streaming -- so we can return
+    # HTTP 4xx while the response is still uncommitted.  Only runs when a
+    # specific conversation_id is supplied; new conversations need no check.
+    if req.conversation_id is not None:
+        try:
+            pg_store.assert_conversation_owner(req.conversation_id, ctx.tenant_id)
+        except pg_store.ConversationNotFoundError:
+            raise HTTPException(status_code=404, detail="conversation not found")
+        except pg_store.ConversationAccessError:
+            raise HTTPException(status_code=403, detail="conversation belongs to a different tenant")
+        # Postgres connectivity errors propagate as HTTP 500 (same as entitlements.py)
+
     query_id = new_query_id()
     session_id = req.session_id or str(uuid.uuid4())
     outcome = QueryOutcome(query_id=query_id)
@@ -42,6 +76,11 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
         # can correlate this stream with later /feedback calls immediately.
         yield format_sse(SSEEvent("query_id", {"query_id": query_id}))
 
+        # Construct the binding once per request and pass it down so the
+        # calc_imperative branch can call services.calc_extraction.extract()
+        # without re-deriving corpus/mode from scratch.  bind_corpus() is a
+        # cheap in-process call (dict lookup + status check, no I/O).
+        _binding = bind_corpus(ctx.corpus_id, ctx.binding_mode)
         try:
             for event in process_query(
                 outcome=outcome,
@@ -50,20 +89,28 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
                 history=req.history,
                 force_route=req.force_route,
                 project_info=req.project_info,
+                binding=_binding,
+                tenant_id=ctx.tenant_id,
             ):
                 if event.event == "done":
                     # Dual-logging write happens here, synchronously, so
-                    # log_id can ride along in the same "done" event --
-                    # the client needs both IDs for /feedback.
-                    log_id = log_completed_query(
+                    # log_id and conversation_id can ride along in the same
+                    # "done" event -- the client needs log_id for /feedback.
+                    log_id, conv_id = log_completed_query(
                         outcome=outcome,
                         clean_query=req.query,
                         mode=req.mode,
                         user_id=ctx.user_id,
                         session_id=session_id,
                         project_info=req.project_info,
+                        tenant_id=ctx.tenant_id,
+                        corpus_id=ctx.corpus_id,
+                        binding_mode=ctx.binding_mode.value,
+                        corpus_watermark=ctx.corpus_watermark,
+                        conversation_id=req.conversation_id,
                     )
                     event.data["log_id"] = log_id
+                    event.data["conversation_id"] = conv_id
                 yield format_sse(event)
         except Exception as exc:  # last-resort guard -- never let the SSE
             # stream die without telling the client something went wrong.

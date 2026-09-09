@@ -605,6 +605,68 @@ def get_custom_retriever(document_id: str, top_k: int = 12):
         return None
 
 
+def resolve_clause(document_id: str, clause_id: str) -> dict | None:
+    """Exact-match clause resolution for calc-chain input steps (Calculation
+    Chain Phase 2). NOT a search -- scans _custom_node_cache[document_id] for
+    a node whose clause_id metadata matches exactly, and returns its
+    positional provenance.
+
+    This is the ONE place that does exact clause lookup in this codebase --
+    no parallel resolver. corpus_gate.bind_corpus() is NOT called here; it
+    answers a different question ("is this corpus servable to this
+    tenant/mode at all") and callers (backend/app/routers/calc_chains.py)
+    are expected to have already gated on it before calling this function.
+    This function only answers "does this clause exist, and where".
+
+    _custom_node_cache is a process-global cache keyed by document_id only
+    (see its own module-level comment) -- there is currently exactly one
+    corpus materialization (BSE) shared by every tenant, matching every
+    other retrieval path that already reads from this same cache
+    (get_custom_retriever(), used by answer_fast_path() for all tenants
+    today). If/when true per-tenant index materialization is built (stated
+    future intent in CLAUDE.md's "Multi-Tenancy & Corpus Architecture"
+    section, not implemented), this function is one of the places that will
+    need revisiting.
+
+    Returns {"page": int, "bbox": [x0, top, x1, bottom] | None} on a match
+    (bbox may legitimately be None -- see the Eval Bbox Coverage Guard's B8
+    table-chunk case), or None if the document_id has no cached nodes or no
+    node matches clause_id exactly.
+
+    A clause_id can match MORE THAN ONE node -- confirmed live for
+    AS/NZS 3500.2:2021::6.6.1, which has both its own text-anchor chunk
+    (is_table=False, bbox present) and its associated Table 6.6.1 chunk
+    (is_table=True, bbox=None). This function deliberately prefers the
+    non-table match when both exist: a bare clause reference like
+    "AS 3500.2 Cl. 6.6.1" most naturally names the clause's own text, not
+    incidentally one of the tables it contains. Falls back to the first
+    match (which may be a table) only if no non-table match exists for that
+    clause_id.
+    """
+    nodes = _custom_node_cache.get(document_id)
+    if not nodes:
+        return None
+
+    fallback: dict | None = None
+    for node in nodes:
+        metadata = getattr(node, "metadata", None)
+        if metadata is None and hasattr(node, "node"):
+            metadata = getattr(node.node, "metadata", None)
+        if not metadata:
+            continue
+        if metadata.get("clause_id") != clause_id:
+            continue
+        result = {"page": metadata.get("page_number"), "bbox": metadata.get("bbox")}
+        if not metadata.get("is_table"):
+            return result
+        if fallback is None:
+            fallback = result
+
+    return fallback
+
+    return None
+
+
 # ── Rebuild helpers ────────────────────────────────────────────────────────────
 
 def rebuild_index(

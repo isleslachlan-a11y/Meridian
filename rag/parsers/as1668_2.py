@@ -149,7 +149,18 @@ class AS16682Parser(DocumentParser):
                     text = page.extract_text() or ""
 
                 tables = self._extract_tables_from_page(page, i + 1, tables_found)
-                result.append({"page_num": i + 1, "text": text, "tables": tables})
+                result.append({
+                    "page_num": i + 1,
+                    "text": text,
+                    "tables": tables,
+                    # Raw word objects for clause-header bbox capture (Prompt 35).
+                    # extract_words() includes table-cell words too, but header
+                    # tokens are clause numbers so false-positive matches are
+                    # effectively impossible.
+                    "words": page.extract_words(),
+                    "width": float(page.width),
+                    "height": float(page.height),
+                })
 
         return result
 
@@ -512,6 +523,18 @@ class AS16682Parser(DocumentParser):
         # Multi-page table accumulator: base_table_id → table dict
         table_accum: dict[str, dict] = {}
 
+        # Positional state (Prompt 35) — set at header-detection time so
+        # _emit_clause() always attaches the position of the header that
+        # OPENS the clause, not the header that comes AFTER it.
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+
+        # Per-page pdfplumber word list and dimensions, updated in the page
+        # loop below; read by _capture_header_bbox() via closure.
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
         # ── Helpers ───────────────────────────────────────────────────────────
 
         def _current_context() -> dict:
@@ -579,11 +602,27 @@ class AS16682Parser(DocumentParser):
                         is_table=False,
                         is_appendix=bool(current_appendix),
                         cross_refs=self._extract_cross_refs(chunk_text),
+                        page_number=pending_header_page,
+                        bbox=pending_header_bbox,
                         source_file=source_file,
                     )
                 )
 
             current_body_lines = []
+
+        def _capture_header_bbox(first_token: str, page_num: int) -> None:
+            """Buffer (page, bbox) for the clause header just detected.
+
+            Called immediately AFTER _emit_clause() flushes the previous
+            clause and BEFORE new clause state is set, so the pending
+            values are always for the clause that is ABOUT TO BE accumulated
+            (i.e. the one whose header was just found on this page).
+            """
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = page_num
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
 
         def _flush_tables():
             """Emit all accumulated table chunks and clear the accumulator."""
@@ -624,6 +663,11 @@ class AS16682Parser(DocumentParser):
             page_num = page_data["page_num"]
             raw_text = page_data["text"]
             page_tables = page_data["tables"]
+            # Refresh per-page pdfplumber data for _capture_header_bbox().
+            # These are read by the nested function via closure at call time.
+            _page_words = page_data.get("words", [])
+            _page_width = page_data.get("width", 1.0)
+            _page_height = page_data.get("height", 1.0)
 
             # Register pdfplumber tables before processing text so context is current
             for tbl in page_tables:
@@ -675,6 +719,7 @@ class AS16682Parser(DocumentParser):
                 m = _APPENDIX_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(line.strip().split()[0], page_num)
                     # Do NOT flush tables here — multi-page tables may span into appendices
                     current_appendix = m.group(1)
                     current_is_normative = _APPENDIX_NORMATIVE.get(
@@ -756,6 +801,7 @@ class AS16682Parser(DocumentParser):
                 m = _COMMENTARY_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(line.strip().split()[0], page_num)
                     in_commentary = True
                     current_clause_id = m.group(1)
                     current_clause_title = m.group(2).strip()
@@ -766,6 +812,7 @@ class AS16682Parser(DocumentParser):
                 m = _SUB_CLAUSE_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(m.group(1), page_num)
                     in_commentary = False
                     current_clause_id = m.group(1)
                     current_clause_title = m.group(2).strip()
@@ -780,6 +827,7 @@ class AS16682Parser(DocumentParser):
                 m = _SECTION_CLAUSE_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(m.group(1), page_num)
                     in_commentary = False
                     current_clause_id = m.group(1)
                     current_clause_title = m.group(2).strip()
@@ -800,6 +848,7 @@ class AS16682Parser(DocumentParser):
                     if m and m.group(1)[0] == current_appendix:
                         _emit_clause()
                         para_id = m.group(1)
+                        _capture_header_bbox(para_id, page_num)
                         current_clause_id = f"{current_appendix}::{para_id}"
                         current_clause_title = m.group(2).strip()
                         continue

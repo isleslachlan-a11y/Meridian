@@ -1,0 +1,37 @@
+C:\Users\Lachlan\AppData\Local\Programs\Python\Python310\lib\runpy.py:126: RuntimeWarning: 'rag.parsers.as3500' found in sys.modules after import of package 'rag.parsers', but prior to execution of 'rag.parsers.as3500'; this may result in unpredictable behaviour
+  warn(RuntimeWarning(msg))
+
+=== AS/NZS 3500.1:2021 (Water services) Parser Validation ===
+Total chunks: 304
+Normative clauses: 267
+Commentary clauses: 6
+Table chunks: 13
+Appendix chunks: 28
+
+--- Sample: Clause 3.4.3 ---
+NOT FOUND — check parser logic
+
+--- Sample: Clause 7.4.1 ---
+NOT FOUND — check parser logic
+
+--- Sample: Table 3.1 ---
+NOT FOUND — check table accumulation logic
+
+--- Commentary sample ---
+clause_id: C1.8
+is_normative: False
+text preview: C1.8  Within Australia, termites have a wide geographic distribution and can attack cellulose products,
+including timber, in service in buildings.
+AS 3660.1 and the NCC contain information on protecti
+
+--- Appendix normative/informative breakdown ---
+Appendix A: Normative — Equivalent pipe sizes
+Appendix B: Informative — General
+Appendix C: Informative — General
+Appendix D: Informative — General
+Appendix E: Informative — Scope
+Appendix F: Informative — General
+Appendix G: Normative — General
+Appendix H: Normative — General
+
+Tally: 3 normative, 5 informative, 0 uncertain (of 8 appendices)

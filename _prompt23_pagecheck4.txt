@@ -1,0 +1,168 @@
+--- page 81 (1994 chars) ---
+Class 1 and 10 buildings
+Part H1 Structure
+Introduction to this Part
+This Part focuses on safeguarding people from injury caused by structural failure, loss of amenity caused by structural
+behaviour (deflections, creep, vibration, settlement and the like), protection of other property from physical 
+
+--- page 82 (2336 chars) ---
+H1P1
+Class 1 and 10 buildings
+(d) earthquake action; and
+(e) snow action; and
+(f) liquid pressure action; and
+(g) ground water action; and
+(h) rainwater action (including ponding action); and
+(i) earth pressure action; and
+(j) differential movement; and
+(k) time dependent effects (including creep an
+
+--- page 150 (2683 chars) ---
+Class 1 and 10 buildings
+Specification 42 House energy rating software
+S42C1 Scope
+[New for 2022]
+This Specification sets out requirements for satisfying H6P1 and H6P2 using house energy rating software.
+S42C2 Heating and cooling loads
+[2019: 3.12.0.1]
+(1) A building must achieve an energy rating, i
+
+--- page 151 (2476 chars) ---
+S42C2
+Class 1 and 10 buildings
+(iii) the cooling load limit.
+• Information about building modelling using house energy rating software is available at www.nathers.gov.au.
+• The ABCB Standard for NatHERS Heating and Cooling Load Limits can be accessed at www.abcb.gov.au.
+Explanatory Information: Outd
+
+--- page 152 (2003 chars) ---
+Class 1 and 10 buildings
+Calculation of heating load limit, cooling load limit
+Specification 44
+and thermal energy load limit
+S44C1 Scope
+[New for 2022]
+This Specification contains the method of calculating the heating load limit, cooling load limit and thermal energy load limit
+for compliance with 
+
+--- page 190 (1392 chars) ---
+Definitions
+Figure 6b: Identification of a sanitary compartment (diagram b)
+NOT a
+sanitary
+compartment
+Sanitary
+compartment
+Sarking-type material: A material such as a reflective insulation or other flexible membrane of a type normally used for
+a purpose such as waterproofing, vapour management or t
+
+--- page 191 (2590 chars) ---
+Definitions
+Figure 7: Separating wall
+Separating walls
+Class 1 building Class 1 building Class 1 building
+Elevation
+Figure Notes
+In Volume Two a separating wall may also be known as a party wall and typically is required to be fire-resisting
+construction (see ABCB Housing Provisions Parts 9.2 and 9.
+
+--- page 192 (3603 chars) ---
+Definitions
+Smoke development rate: The development rate for smoke as determined by testing flooring materials in accordance
+with AS ISO 9239.1.
+Smoke growth rate index (SMOGRA ): The index number for smoke used in the regulation of fire hazard properties
+RC
+and applied to materials used as a finish
+
+--- page 193 (4388 chars) ---
+Definitions
+Thermal comfort level: The level of thermal comfort in a building expressed as a PMV sensation scale.
+Thermal energy load: The sum of the heating load and the cooling load.
+Total R-Value: The sum of the R-Values of the individual component layers in a composite element including any buil
+
+--- page 194 (3663 chars) ---
+Definitions
+Wall-glazing construction: For the purposes of Section J in Volume One, the combination of wall and glazing components
+comprising the envelope of a building, excluding—
+(a) display glazing; and
+(b) opaque non-glazed openings such as doors, vents, penetrations and shutters.
+Ward area: Tha
+
+--- page 195 (144 chars) ---
+Referenced documents
+Schedule 2 Referenced documents
+Referenced documents
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 195
+
+--- page 196 (197 chars) ---
+Referenced documents
+Referenced documents
+The Standards and other documents listed in this Schedule are referenced in the NCC.
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 196
+
+--- page 197 (2022 chars) ---
+Table 1: Schedule of referenced documents
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS/NZS ISO 717 2004 Acoustics — Rating of sound insulation in F7V1, F7V2, H4V4 10.7.2 N/A
+Part 1 buildings and of building elements — F7V3, F7V4,
+Airborne sound insulation. (See Note 1) F7D
+
+--- page 198 (1832 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 1397 2021 Continuous hot-dip metallic coated steel N/A N/A 7.2.2 N/A
+sheet and strip — Coatings of zinc and zinc
+alloyed with aluminium and magnesium (See
+Note 10)
+AS 1428 Part 1 2009 Design for access and mobility — General D3D
+
+--- page 199 (2087 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS/NZS 1530 Part 1999 Methods for fire tests on building materials, Schedule 1, Spec Schedule 1, Spec Schedule 1 Schedule 1,
+3 components and structures — Simultaneous 3 3 Spec 3
+determination of ignitability, flame
+propagation, he
+
+--- page 200 (1786 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 1668 Part 1 2015 The use of ventilation and air conditioning in C3D13, C4D15, N/A N/A N/A
+buildings — Fire and smoke control in Spec 11, D2D12,
+buildings (incorporating amendment 1) Spec 19, E2D3,
+E2D4, E2D6,
+E2D7, E2D8,
+E2D9, E
+
+--- page 201 (2048 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 1684 Part 3 2021 Residential timber-framed construction — B1D4, B1D5, H1D6 2.2.5, 4.2.13, 5.6.6, N/A
+Cyclonic areas F1D8 6.2.1, 6.3.6, 7.5.2,
+7.5.3, 7.5.4, 10.2.19,
+10.2.20
+AS 1684 Part 4 2010 Residential timber-framed construct
+
+--- page 202 (2060 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 2047 2014 Windows and external glazed doors in B1D4, F3V1, H1D8, H2V1 13.4.4 N/A
+buildings (incorporating amendments 1 and F3D4, J5D5
+2)(See Note 4)
+AS 2049 2002 Roof tiles (incorporating amendment 1) F3D2 H1D7 N/A N/A
+AS 2050 2
+
+--- page 203 (1868 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 2419 Part 1 2021 Fire hydrant installations — System design, C3D13, E1D2, N/A N/A B4D4
+installation and commissioning Spec 18, I3D9
+AS 2441 2005 Installation of fire hose reels (incorporating E1D3 N/A N/A B4D5
+amendment 1)
+AS 24
+
+--- page 204 (1888 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS/NZS 3500 Part 2021 Plumbing and drainage — Water services N/A N/A N/A B1D3, B1D5,
+1 B1D6, B3D3,
+B5V1, B5D2,
+B5D3, B5D4,
+Spec 41, B6D2,
+B6D3, B6D5,
+B7D3,
+AS/NZS 3500 Part 2021 Plumbing and drainage — Sanitary plumbing N/A N/A N/A
+

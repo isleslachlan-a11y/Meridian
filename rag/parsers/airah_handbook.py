@@ -222,6 +222,9 @@ class AIRAHHandbookParser(DocumentParser):
                     "text": combined_text,
                     "full_text": self._clean_text(full_text),
                     "tables": tables,
+                    "words": page.extract_words(),
+                    "width": float(page.width),
+                    "height": float(page.height),
                 })
 
         return result
@@ -527,6 +530,12 @@ class AIRAHHandbookParser(DocumentParser):
         topic_start_page = pages[0]["page_num"] if pages else self.PARSE_START_PAGE
         body_lines: list[str] = []
 
+        # Clause-header positional capture (Prompt 35)
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
         def _flush_topic():
             nonlocal body_lines
             body = "\n".join(body_lines).strip()
@@ -559,12 +568,16 @@ class AIRAHHandbookParser(DocumentParser):
                     is_appendix=False,
                     cross_refs=self._extract_cross_refs(full_text),
                     page_number=topic_start_page,
+                    bbox=pending_header_bbox,
                     source_file="",
                 )
             )
 
         for page in pages:
             page_num = page["page_num"]
+            _page_words = page.get("words", [])
+            _page_width = page.get("width", 1.0)
+            _page_height = page.get("height", 1.0)
 
             detected_section = self._detect_section_from_page(page_num, page["full_text"])
             if detected_section is not None and detected_section != current_section:
@@ -613,6 +626,10 @@ class AIRAHHandbookParser(DocumentParser):
                     continue
                 if self._is_topic_heading(line):
                     _flush_topic()
+                    first_token = line.split()[0] if line else ""
+                    pending_header_bbox = self._locate_header_bbox(
+                        first_token, _page_words, _page_width, _page_height
+                    )
                     current_topic = line
                     topic_start_page = page_num
                 else:

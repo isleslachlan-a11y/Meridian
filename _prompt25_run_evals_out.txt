@@ -1,0 +1,315 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 6058.14it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-22 17:00:27.205 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:430: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+
+======================================================================
+B1  [baseline_pass]
+What is the minimum effective outdoor airflow rate in AS 1668.2 Table A1?
+======================================================================
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 4660 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+[fast_path] document_id: AS 1668.2-2012
+resource module not available on Windows
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights:  93%|#########3| 98/105 [00:00<00:00, 974.71it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 1044.33it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 3571.44it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [fast_path] automerge_fusion[standards]: 12 nodes
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 2467.64it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-22 17:01:56.236 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:1202: UserWarning: No documents indexed for 'firm_knowledge'. The 'firm_knowledge_base' tool will not be available.
+  agent = build_agent(mode)
+Reranker loaded: cross-encoder/ms-marco-MiniLM-L-6-v2
+  [fast_path] table injection: 3 table candidates for 'AS 1668.2-2012'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=93.8s
+response: 'For operating rooms (health care), the minimum effective outdoor airflow rate is **20 L/s.person** [AS 1668.2-2012 Table A1]. For the majority of occupancy types, the standard rate is **10 L/s.person*'
+
+======================================================================
+B2  [baseline_pass]
+What face velocity does AS 1668.2 require for the capture device of a commercial kitchen exhaust hood?
+======================================================================
+[fast_path] document_id: AS 1668.2-2012
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS 1668.2-2012'
+route=fast_path (expected fast_path, confidence=0.92)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=10.2s
+response: 'For Type A effluent, the capture device inlet velocity shall be not less than **0.5 m/s** averaged across each opening in the capture device [AS 1668.2-2012 Cl. 3.3.2.2]. For non-grease-producing equi'
+
+======================================================================
+B3  [baseline_pass]
+What is the minimum residual pressure required at the furthest fixture under AS 3500.1?
+======================================================================
+[fast_path] document_id: AS/NZS 3500.1:2021
+  [custom retriever] BM25 over 304 nodes for 'AS/NZS 3500.1:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.1:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.1:2021'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=6.5s
+response: '50 kPa (5 m head) at the flow rate specified in [AS/NZS 3500.1:2021 Cl. 3.3.2 Table 3.2.1]. This applies at the furthermost or most disadvantaged fixture or outlet under flowing conditions.'
+
+======================================================================
+B4  [baseline_pass]
+What does AS/NZS 3500.4 require for hot water storage temperature?
+======================================================================
+[fast_path] document_id: AS/NZS 3500.4:2021
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.4:2021'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=7.4s
+response: 'The delivery temperature flowing from a water heater, bank of water heaters or a heated water storage vessel shall be not less than **60 °C**, and the return water temperature shall be not less than *'
+
+======================================================================
+B5  [baseline_pass]
+Under the NCC Queensland variations, what are the requirements for swimming pool water recirculation systems?
+======================================================================
+[fast_path] document_id: NCC 2022 Volume One
+  [custom retriever] BM25 over 1623 nodes for 'NCC 2022 Volume One' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'NCC 2022 Volume One'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'NCC 2022 Volume One'
+route=fast_path (expected fast_path, confidence=0.85)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=9.3s
+response: 'Under the Queensland variation, a swimming pool water recirculation system must incorporate safety measures to avoid entrapment of, or injury to, a person [NCC 2022 Volume One Cl. QLD::G1P2 p.727]. Th'
+
+======================================================================
+B6  [known_gap]
+For a Class 7a carpark building ventilated under AS 1668.2, what does NCC clause E2D12 require, and which AS 1668.2 airflow rate clause applies?
+======================================================================
+Agent [standard] built: model=claude-sonnet-4-6 agent_budget_s=150.0s max_tokens=2048
+  [agent:standard] calling agent.run(user_msg=..., max_iterations=3)
+[tick] add: AgentWorkflowStartEvent(user_msg='\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer:...', chat_history=None, memory=None, max_iterations=3, early_stopping_method=None)
+[init_run:0] started from AgentWorkflowStartEvent
+[init_run:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 319, 'output_tokens': 1076}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='standards_knowledge_base', tool_kwargs={'query': 'NCC E2D12 Class 7a carpark ventilation AS 1668.2'}, tool_id='004f18b4-076e-4b77-94f4-49788fa43c78')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 3333.70it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=6 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+HyDE disabled for index_storage\standards [standard] — using base engine
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='standards_knowledge_base', tool_kwargs={'query': 'NCC E2D12 Class 7a carpark ventilation AS 1668.2'}, tool_id='004f18b4-076e-4b77-94f4-49788fa43c78', tool_output=ToolOutpu...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1268, 'output_tokens': 271}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[result] StopEvent(result=AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1268, 'output_tokens': 271}, 'stop_reason': 'end_turn'}, bl...
+[parse_agent_output:0] complete with StopEvent
+  [agent:standard] completed — 61 streaming tokens
+route=agent (expected multi_doc, confidence=0.85)
+retrieval_hit=False  answer_hit=True  route_match=False  latency=42.4s
+response: '**Requirement:** NCC 2022 Volume One Cl. E2D12 requires that a Class 7a building (including basement carparks) provided with a mechanical ventilation system must comply with **AS 1668.1 Cl. 5.5** (fir'
+
+======================================================================
+B7  [baseline_pass]
+What does the AIRAH Technical Handbook say about using preliminary cooling load check figures?
+======================================================================
+[fast_path] document_id: AIRAH Technical Handbook 4th Edition
+  [custom retriever] BM25 over 1978 nodes for 'AIRAH Technical Handbook 4th Edition' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AIRAH Technical Handbook 4th Edition'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AIRAH Technical Handbook 4th Edition'
+route=fast_path (expected fast_path, confidence=0.85)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=10.8s
+response: 'The preliminary cooling load check figures are for preliminary estimates only — a detailed heat load estimate based on an accurate survey of the space to be air-conditioned must follow [ref — verify i'
+
+======================================================================
+B8  [baseline_pass]
+What is the minimum grade required for sanitary drainage pipes under AS/NZS 3500.2?
+======================================================================
+[fast_path] document_id: AS/NZS 3500.2:2021
+  [custom retriever] BM25 over 661 nodes for 'AS/NZS 3500.2:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.2:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.2:2021'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=10.5s
+response: 'For a DN 100 drain (the most common size), the minimum grade is **1.65%**, reducing to **1.25%** for DN 125, **1.00%** for DN 150, **0.65%** for DN 225, and **0.40%** for DN 300 [AS/NZS 3500.2:2021 Ta'
+
+======================================================================
+S5  [known_gap]
+What is the maximum outlet temperature for a thermostatic mixing valve under AS 3500.4?
+======================================================================
+[fast_path] document_id: AS/NZS 3500.4:2021
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.4:2021'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=False  answer_hit=False  route_match=True  latency=9.1s
+response: 'AS/NZS 3500.4:2021 is referenced as the standard that governs the required maximum delivery temperature achieved by temperature control devices [NCC 2022 Volume Three Cl. B2D6(3)], and the installatio'
+
+======================================================================
+S4  [known_gap]
+What is the minimum air change rate required for a carpark under AS 1668.2?
+======================================================================
+[fast_path] document_id: AS 1668.2-2012
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS 1668.2-2012'
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=False  route_match=True  latency=11.5s
+response: 'The retrieved excerpts reference car park ventilation under AS 1668.2-2012 (Table B1 notes a 100 L/s minimum for garages at 5 L/s.m², and Section 4 is cited for automotive vehicle exhaust) [AS 1668.2-'
+
+======================================================================
+A1  [known_gap]
+What does AS 3500.4 defer to for TMV outlet temperature, and what does that say?
+======================================================================
+  [agent:standard] calling agent.run(user_msg=..., max_iterations=3)
+[tick] add: AgentWorkflowStartEvent(user_msg='\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer:...', chat_history=None, memory=None, max_iterations=3, early_stopping_method=None)
+[init_run:0] started from AgentWorkflowStartEvent
+[init_run:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 295, 'output_tokens': 536}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(bl...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.4 TMV outlet temperature deferral'}, tool_id='d3fe0101-d481-4516-ba60-bca7818c6d19')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.4 TMV outlet temperature deferral'}, tool_id='d3fe0101-d481-4516-ba60-bca7818c6d19', tool_output=ToolOutput(block...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1392, 'output_tokens': 704}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='as3500_tmv_requirement', tool_kwargs={'supply_temp_c': 60, 'outlet_type': 'general_residential'}, tool_id='32e60fdf-698f-4317-bb1d-f4012b0caebd')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='as3500_tmv_requirement', tool_kwargs={'supply_temp_c': 60, 'outlet_type': 'general_residential'}, tool_id='32e60fdf-698f-4317-bb1d-f4012b0caebd', tool_output=ToolOutput(bl...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1808, 'output_tokens': 302}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[result] StopEvent(result=AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 296, 'output_tokens': 277}, 'stop_reason': 'end_turn'}, blo...
+[parse_agent_output:0] complete with StopEvent
+  [agent:standard] completed — 91 streaming tokens
+route=agent (expected agent, confidence=0.95)
+retrieval_hit=False  answer_hit=True  route_match=True  latency=45.8s
+response: '**AS 3500.4 defers to PCA B2D5 (NCC 2022 Volume Three) for outlet temperature limits.**\n\n**Deferral clause:** AS/NZS 3500.4 Cl. 1.11.1 points to PCA B2D5 as the source of maximum outlet temperatures —'
+
+Full run written to evals\runs\20260622T170500.json
+
+======================================================================
+Regression check vs evals\baseline.json
+======================================================================
+  B1: pass
+  B2: pass
+  B3: pass
+  B4: pass
+  B5: pass
+  B6: still failing (known gap)
+  B7: pass
+  B8: pass
+  S5: still failing (known gap)
+  S4: still failing (known gap)
+  A1: still failing (known gap)

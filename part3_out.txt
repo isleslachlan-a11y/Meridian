@@ -1,0 +1,42 @@
+C:\Users\Lachlan\AppData\Local\Programs\Python\Python310\lib\runpy.py:126: RuntimeWarning: 'rag.parsers.as3500' found in sys.modules after import of package 'rag.parsers', but prior to execution of 'rag.parsers.as3500'; this may result in unpredictable behaviour
+  warn(RuntimeWarning(msg))
+    [AS/NZS 3500.3:2021] garble-detected, re-extracted via PyMuPDF: 35 page(s) [28, 37, 38, 43, 45, 46, 47, 48, 96, 111, 112, 115, 129, 137, 140, 142, 145, 148, 149, 150, 151, 152, 153, 154, 155, 159, 163, 165, 171, 181, 183, 188, 189, 193, 200]
+
+=== AS/NZS 3500.3:2021 (Stormwater drainage) Parser Validation ===
+Total chunks: 407
+Normative clauses: 289
+Commentary clauses: 0
+Table chunks: 14
+Appendix chunks: 115
+
+--- Sample: Clause 1.1 ---
+clause_id: 1.1
+clause_title: Scope
+section_number: 1
+is_normative: True
+cross_refs: ['M']
+text preview: 1.1  Scope
+This document sets out the requirements for materials, design, installation and testing of roof drainage
+systems, surface drainage systems and subsoil drainage systems to a point of connection.
+Illustrations used in this Standard are diagrammatic only and have been chosen without prejudic
+
+--- Commentary sample ---
+No commentary clauses found (may be expected for this part)
+
+--- Appendix normative/informative breakdown ---
+Appendix A: Informative — Site-mixed concrete for minor works
+Appendix B: Informative — Scope
+Appendix C: Informative (uncertain) — Scope
+Appendix D: Normative — Scope
+Appendix E: Normative — Scope
+Appendix F: Informative — Scope
+Appendix G: Informative — Scope
+Appendix H: Normative — Box gutter systems — General method, design graphs and
+Appendix I: Informative (uncertain) — Scope
+Appendix J: Informative (uncertain) — Scope
+Appendix K: Informative — Example calculation — Pumped system
+Appendix L: Informative — Scope
+Appendix M: Informative — Scope
+Appendix N: Informative — General
+
+Tally: 3 normative, 8 informative, 3 uncertain (of 14 appendices)

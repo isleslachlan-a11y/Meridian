@@ -1,6 +1,7 @@
 streamlit>=1.32
 fastapi>=0.110
 uvicorn[standard]>=0.29
+email-validator
 anthropic
 python-dotenv
 llama-index>=0.10
@@ -22,3 +23,7 @@ faiss-cpu
 sentence-transformers
 openpyxl
 xlrd
+supabase>=2.0.0
+PyJWT[crypto]>=2.8.0
+psycopg2-binary>=2.9.9
+httpx>=0.27

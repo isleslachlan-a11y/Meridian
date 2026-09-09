@@ -1,0 +1,30 @@
+== corpus_id / registry ==
+OK — 'bse' is the sole registered corpus
+
+== status / validator ==
+OK — status=production validator=Lachlan
+
+== ref fields resolve to live objects ==
+OK — parser_registry_ref = 'rag.parsers:PARSER_REGISTRY' -> dict
+OK — standard_metadata_ref = 'rag.metadata_map:STANDARD_METADATA' -> dict
+OK — routing_config_ref = 'rag.router:classify_query' -> function
+OK — calculator_module_refs[0] = 'agent.tools:ALL_CALC_TOOLS' -> list
+
+== project_schema_ref resolves as a module ==
+OK — backend.app.projects_store has DISCIPLINES/JURISDICTIONS/BUILDING_CLASSIFICATIONS
+
+== index_spec paths exist on disk ==
+  category='standards' docs_dir_exists=True index_dir_exists=True
+  category='design_guides' docs_dir_exists=True index_dir_exists=True
+  category='firm_knowledge' docs_dir_exists=True index_dir_exists=False
+OK — index_spec roots exist
+
+== golden_set_path / baseline_path exist on disk ==
+OK — evals/golden_set.jsonl and evals/baseline.json both exist
+
+== resolve_ref raises loudly on a bad ref ==
+OK — ImportError raised for a nonexistent module
+OK — AttributeError raised for a nonexistent attribute
+OK — ValueError raised for a malformed ref string
+
+ALL CHECKS PASSED

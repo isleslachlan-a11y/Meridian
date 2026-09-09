@@ -1,6 +1,9 @@
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+It describes current-state architecture, commands, and hard constraints only. For the chronological
+build log of past feature work (migration phases, verification runs, superseded designs), see
+`CHANGELOG.md`.
 
 ---
 
@@ -9,10 +12,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Product name:** Meridian (codebase root: `Xpert/`)
 **Purpose:** A discipline-specialist AI assistant for building services engineers — answers compliance questions with clause citations, performs engineering calculations, and manages firm-specific knowledge.
 
-Three integrated capabilities served from a single Streamlit app:
+Three integrated capabilities. Capabilities 1-2 are served by a Next.js (`frontend/`) + FastAPI
+(`backend/`) stack — the system of record; capability 3 is still Streamlit-only (see `CHANGELOG.md`,
+"Prompt 27") pending its own port:
 1. **Standards Specialist** — RAG-powered agent on NCC, AS/NZS, CIBSE, BSRIA, AIRAH documents. Cites exact clauses. Never fabricates.
 2. **Calculator Library** — Python calculators for pipe sizing, ventilation, psychrometrics, drainage, heat load, refrigerant charge.
-3. **Knowledge Hub** — Browseable knowledge card library (Pinterest-style grid) plus document upload and vector index management. Cards stored in `knowledge_cards.json`.
+3. **Knowledge Hub** — Browseable knowledge card library (search-first masonry grid) plus document upload and vector index management. Cards live in tenant-scoped Postgres `public.knowledge_cards` (migrated from the flat `knowledge_cards.json`, which is now a backup only — see "Knowledge Hub" section below). Read-only browse is served by Next.js at `/knowledge`; upload/index management and card authoring (add/edit/delete) remain Streamlit-only.
+
+**Workspace** (`frontend/app/(app)/workspace/`) is the primary product surface tying 1-2 together: a
+project-scoped conversational UI where every conversation belongs to an engineering project
+(jurisdiction, building classification, location), answers stream in with an inspectable
+clause-level sources panel and inline calculator cards, and engineers can tag-and-search non-obvious
+calls via decision capture. See `CHANGELOG.md` ("Prompt 29") for the phase-by-phase build history —
+it is additive on top of 1-2's existing engine, not a fourth pipeline.
 
 ---
 
@@ -20,7 +32,10 @@ Three integrated capabilities served from a single Streamlit app:
 
 | Layer | Technology | Version |
 |---|---|---|
-| Frontend | Streamlit | ≥1.32 |
+| Frontend (Standards Specialist, Calculators) | Next.js | 16 (App Router), React 19, Tailwind v4 |
+| Frontend (Knowledge Hub browse) | Next.js | 16 (App Router), `/knowledge` |
+| Frontend (Knowledge Hub upload/manage/authoring) | Streamlit | ≥1.32, write-path only |
+| API layer | FastAPI | ≥0.110, served via uvicorn |
 | LLM (standard/detailed) | Anthropic Claude API | `claude-sonnet-4-6` |
 | LLM (concise fast path) | Anthropic Claude API | `claude-haiku-4-5-20251001` |
 | Agent framework | LlamaIndex ReActAgent | ≥0.10 |
@@ -30,6 +45,8 @@ Three integrated capabilities served from a single Streamlit app:
 | PDF processing | `rag/pdf_utils.py` (pdfminer + pymupdf) | Custom tiered extractor — do NOT use default pypdf |
 | Calculations | Pure Python | ≥3.11 |
 | Env management | python-dotenv | Current |
+| Auth / identity | Supabase | JWT Bearer (ES256/HS256 via JWKS) + Postgres entitlement tables |
+| Conversation persistence (tenant-scoped) | Supabase Postgres | `conversations`/`messages` tables — direct `psycopg2`, no ORM |
 
 **Why `bge-small-en-v1.5`:** Runs locally, no per-token cost. Index built once and reused.
 **Why mode-differentiated models:** Concise path uses Haiku for ~3-5s first-token latency; Sonnet for standard/detailed depth. Do not substitute or collapse to a single model.
@@ -53,9 +70,15 @@ python -c "from rag.indexer import rebuild_all_indexes; rebuild_all_indexes()"
 # Rebuild a specific index only
 python -c "from rag.indexer import rebuild_index; rebuild_index('documents/standards', 'index_storage/standards')"
 
-# Launch (run from the repo root — engine code (agent/, rag/, calculators/, utils/,
-# config.py) stays at the root; only the Streamlit presentation layer moved into
-# streamlit_app/ during the Prompt 27 FastAPI/Next.js migration)
+# Launch the CURRENT system of record (Standards Specialist + Calculators) -- two processes,
+# both run from meridian/ as cwd:
+uvicorn backend.app.main:app --reload --port 8000      # FastAPI backend
+cd frontend && npm run dev                              # Next.js frontend, http://localhost:3000
+
+# Launch Streamlit -- needed ONLY for Knowledge Hub now (see "Prompt 27" note below); its
+# Standards Specialist / Calculators pages still work but are no longer the system of record.
+# Engine code (agent/, rag/, calculators/, utils/, config.py) stays at the meridian/ root;
+# only the Streamlit presentation layer moved into streamlit_app/ during the Prompt 27 migration.
 streamlit run streamlit_app/app.py
 
 # LAN access
@@ -70,20 +93,74 @@ python verify.py
 # (Optional) Convert SimpleVectorStore indexes to FAISS IVF-PQ for near-instant cold start
 # Run once after building indexes; orchestrator auto-detects and uses FAISS when present
 python scripts/rebuild_indexes.py
-
-# FastAPI backend (Prompt 27 Phase 1) — also run from meridian/ as cwd, same reason as above.
-# No frontend yet (Phase 2) — exercise it directly, e.g. curl -N -X POST localhost:8000/query ...
-uvicorn backend.app.main:app --reload --port 8000
 ```
 
-**Required environment variable:**
+**Required environment variables** (see `.env.example`):
 ```
-ANTHROPIC_API_KEY=sk-ant-...
+ANTHROPIC_API_KEY=sk-ant-...                 # LLM calls
+NEXT_PUBLIC_SUPABASE_URL=https://...         # Supabase project URL (auth + DB)
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=eyJ...  # Supabase anon key (browser-safe)
+SUPABASE_SECRET_KEY=eyJ...                   # Supabase service role key (backend only, never browser)
+SUPABASE_DATABASE_PASSWORD=<password>        # Direct Postgres password for entitlement reads
 ```
+
+**Frontend commands** (run from `frontend/`):
+```bash
+npm run dev     # dev server, http://localhost:3000
+npm run build   # production build
+npm run lint    # ESLint
+npx tsc --noEmit  # TypeScript type-check (no dedicated npm script)
+```
+
+**Local dev port is pinned to 3000, deliberately — do not remove `-p 3000` from `dev`/`start` in
+`frontend/package.json`.** Next.js's dev server auto-retries on `port+1` (up to 10 times) when its
+port is occupied, *unless* the port was explicitly specified (via `-p`/`--port` or the `PORT` env
+var), in which case it fails loudly instead (`EADDRINUSE`, non-zero exit) — verified directly against
+`next/dist/cli/next-dev.js`'s `allowRetry = portSource === 'default'`. `backend/app/main.py`'s CORS
+`allow_origins` is a hardcoded `["http://localhost:3000", "http://127.0.0.1:3000"]` (dev-only; single
+origin is real via Caddy in production, so no cross-origin CORS is needed there — see "Auth &
+Entitlements" below). If port 3000 is already taken by something else and the dev server is allowed to
+silently drift to 3001, every API call CORS-fails, and the browser's `fetch()` throws
+`TypeError: Failed to fetch` — indistinguishable, from the frontend's own error surface, from the
+backend being down entirely. Confirmed live (Query history load failure fix): unpinned `next dev` with
+port 3000 occupied starts cleanly on 3001 with only a warning; a real CORS preflight from that origin
+against a running backend gets `400 Disallowed CORS origin`; pinning the port makes Next.js refuse to
+start at all instead, which is the correct failure mode — loud and immediate, at `npm run dev` time, not
+a cryptic network error minutes later in an unrelated part of the app. If you ever need a different
+port, change it explicitly in **both** `package.json`'s `-p` flag and `backend/app/main.py`'s
+`_DEV_ORIGINS` — never rely on Next.js's implicit fallback.
+
+**`NEXT_PUBLIC_API_BASE` configuration contract** (`frontend/lib/api.ts`): `API_BASE =
+process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000"`. This is a build-time env var baked into
+the client bundle — every request in the app is an absolute URL built from it (`${API_BASE}${path}`),
+never an implicit same-origin relative path. **The `?? "http://localhost:8000"` fallback is silent
+by design today, not yet hardened** — if the var is genuinely absent at build time, the app will not
+fail loudly; it will bundle `http://localhost:8000` and only surface as a confusing
+`TypeError: Failed to fetch` for whoever loads the built app somewhere that value doesn't resolve. This
+was investigated as a candidate root cause for the query-history load failure and ruled out for that
+specific incident (the actual cause was the port/CORS coupling above), but the fallback itself remains
+a known, un-hardened gap — flagged here rather than fixed speculatively, since Phase 1 of that fix was
+scoped to the confirmed cause only. Local dev: set explicitly in `frontend/.env.local` (gitignored, not
+committed) to `http://localhost:8000`, matching the backend command below.
+
+**Correction to the "Deployment" note directly below**: as of this writing, `Dockerfile.api`,
+`docker-compose.yml`, `Caddyfile`, `frontend/Dockerfile`, and `DEPLOY.md` exist **only on the unmerged
+`deploy/single-vps-tester-gate` branch** — none of them are on `main`. The paragraph below describes the
+intended/designed architecture; verify with `git show main:DEPLOY.md` (or equivalent) before assuming
+any of it is actually present in a given checkout.
 
 **Windows note:** launch via `venv\Scripts\python.exe -m streamlit run streamlit_app\app.py` rather than a bare `streamlit` shim — avoids an `openpyxl`/pandas import path issue seen with some venv installs. Always invoke from the repo root (`meridian/`) as the working directory, even though the entry script now lives one level deeper — `config.py`'s `DOCS_DIR`/`INDEX_DIR` and every `agent.*`/`rag.*`/`calculators.*` import resolve relative to cwd, not relative to `streamlit_app/app.py`'s own location.
 
 **`.streamlit/config.toml`** sets `fileWatcherType = "none"`. Required because `llama-index-embeddings-huggingface` pulls in `transformers`, whose vision submodules import `torchvision` at load time and trigger Streamlit's watcher into a flood of `ModuleNotFoundError` noise. Hot reload is not needed for this app — do not re-enable without addressing that first.
+
+### Deployment (single-VPS, tester gate)
+
+`Dockerfile.api`, `frontend/Dockerfile`, `docker-compose.yml`, `Caddyfile`, and `docker/api-entrypoint.sh`
+(repo root) containerize `api`+`web` behind Caddy (automatic HTTPS, single origin — no CORS). No `db`
+service: Postgres is Supabase-managed, reached over the network. `documents/`/`index_storage/` are
+mounted read-only volumes, populated on the host — never baked into the image. Full step-by-step runbook
+(VPS provisioning, `.env` population, build-off-box-vs-on-box tradeoff, DNS/TLS) is in `DEPLOY.md` —
+manual, human-run, nothing in it is executed by Claude Code.
 
 ---
 
@@ -109,16 +186,122 @@ meridian/                           # repo root = app root (still true post-Prom
 ├── backend/                        # FastAPI (Prompt 27 Phase 1) — imports agent/rag/calculators/utils
 │   └── app/                        # below unchanged; also run from meridian/ as cwd (uvicorn backend.app.main:app)
 │       ├── main.py                 # FastAPI app + lifespan (calls warm_up()); CORS for localhost:3000 dev only
-│       ├── query_logic.py          # process_query() — owns all three marker/escape mechanisms server-side
+│       ├── query_logic.py          # process_query() — owns all three marker/escape mechanisms server-side,
+│       │                           # plus the "sources"/"calculation" SSE events (Prompt 29 Phase 2/3)
 │       ├── dual_logging.py         # Writes both logs/query_log.jsonl AND usage_logs/sessions.jsonl + feedback.jsonl
 │       ├── sse.py                  # SSEEvent -> "event: x\ndata: {...}\n\n" formatting
-│       ├── context.py              # RequestContext stub (D1 — single-tenant)
+│       ├── context.py              # RequestContext — JWT-verified, Supabase-backed (Prompt 32 Phase 3).
+│       │                           # FastAPI Depends: verifies Bearer JWT → entitlement check via Postgres
+│       │                           # → corpus gate. Two headers: Authorization (required) and
+│       │                           # X-Meridian-Corpus-Id (optional, defaults to "bse"). All failures loud —
+│       │                           # no BSE fallback. Replaced the file-backed accounts.py layer (Prompt 31,
+│       │                           # now deleted).
+│       ├── jwt_verify.py           # verify_jwt() — Supabase JWT verification via JWKS (no per-request
+│       │                           # Supabase round-trip; key set cached 10 min). Raises AuthenticationError
+│       │                           # → 401. Reads NEXT_PUBLIC_SUPABASE_URL from env.
+│       ├── entitlements.py         # list_authorized_corpora(user_id) — direct psycopg2 connection to
+│       │                           # Supabase Postgres. Tables: public.app_users (user_id→tenant_id),
+│       │                           # public.tenant_corpora (tenant_id→corpus_id). Raises UnknownTenantError
+│       │                           # or EntitlementError → both map to 403. Replaced accounts.py (Prompt 31).
+│       ├── denial_logging.py       # log_denial() — appends to logs/corpus_denials.jsonl on any auth/
+│       │                           # entitlement failure (called from context.py where user/tenant context
+│       │                           # is available, before re-raising). Never raises.
 │       ├── calc_models.py          # Pydantic request models, one per calculators/*.py function
+│       ├── projects_store.py       # Engineering-project CRUD — flat projects.json (Prompt 29 Phase 1) — NEVER commit
+│       ├── decisions_store.py      # Decision-capture CRUD + substring search — flat decisions.json (Phase 3) — NEVER commit
+│       ├── conversations_store.py  # Project-scoped chat history — flat conversation_messages.json (Phase 4) — NEVER commit
+│       ├── pg_store.py             # Tenant-scoped conversation persistence in Supabase Postgres (Prompt 33) —
+│       │                           # assert_conversation_owner(), list_conversations(), get_conversation_with_messages(),
+│       │                           # persist_query(). Runs ALONGSIDE conversations_store.py, not instead of it — see
+│       │                           # "Prompt 33" below for why the two conversation stores are scoped differently.
+│       ├── demo_request_logging.py # Append-only logs/demo_requests.jsonl for the public /demo-request form (Prompt 28)
 │       └── routers/
 │           ├── health.py           # GET /health
+│           ├── me.py               # GET /me/corpora — list corpora the authenticated user's tenant can access
 │           ├── query.py            # POST /query (SSE)
 │           ├── feedback.py         # POST /feedback (both ID systems)
-│           └── calculators.py      # POST /calculators/* — 9 thin wrappers, one per ALL_CALC_TOOLS entry
+│           ├── citation_events.py  # POST /citation-click — fire-and-forget viewer-outcome telemetry (see "Prompt 36")
+│           ├── calculators.py      # POST /calculators/* (9 thin wrappers) + GET /calculators/meta — see calc_extraction.py
+│           │                       # below for a route-collision gotcha on POST /calculators/execute
+│           ├── calc_extraction.py  # POST /calculators/extract, POST /calculators/execute — see "Calculator extraction
+│           │                       # service" below; the /execute handler here is currently SHADOWED by calculators.py's
+│           │                       # own /execute (registered first in main.py) — do not assume this handler runs
+│           ├── projects.py         # GET/POST /projects, GET/PATCH /projects/{id}
+│           ├── decisions.py        # GET/POST /projects/{id}/decisions, GET /decisions/{id} (?q= substring search)
+│           ├── conversations.py    # GET/POST /projects/{id}/messages — project-scoped, client-driven (Phase 4)
+│           ├── conversations_pg.py # GET /conversations, GET /conversations/{id} — tenant-scoped, server-driven,
+│           │                       # backed by pg_store.py (Prompt 33); no frontend consumer yet
+│           ├── documents.py        # GET /documents/page?document_id=&page= — PDF page PNG server (Prompt 36)
+│           └── demo_request.py     # POST /demo-request — public marketing form, no auth/project scoping
+│
+├── frontend/                       # Next.js 16/React 19/Tailwind v4 (Prompt 27 Phase 2) — the
+│   │                               # system of record for Standards Specialist + Calculators as of
+│   │                               # Phase 3 sign-off. Run `npm run dev` from THIS directory
+│   │                               # (cd frontend first); reads NEXT_PUBLIC_API_BASE from .env.local.
+│   │                               # `AGENTS.md` (imported by frontend/CLAUDE.md) warns this Next.js major
+│   │                               # version has training-data-breaking API changes — check
+│   │                               # node_modules/next/dist/docs/ before assuming an API shape.
+│   ├── app/
+│   │   ├── layout.tsx               # Root shell — Cormorant/Inter/JetBrains Mono fonts
+│   │   ├── (app)/                   # Shared-header route group (Prompt 29) — chat/calculators/workspace
+│   │   │   ├── layout.tsx           # § header nav shared by this group
+│   │   │   ├── page.tsx             # Standards Specialist (renders components/Chat.tsx)
+│   │   │   ├── calculators/page.tsx # Calculator Library (renders components/CalculatorsTabs.tsx)
+│   │   │   ├── settings/page.tsx    # Account settings — shows authenticated user email + corpus list
+│   │   │   │                        # via GET /me/corpora; also has sign-out button
+│   │   │   └── workspace/                  # Workspace — project-scoped conversational UI
+│   │   │       ├── layout.tsx              # Renders ProjectRail.tsx once, shared by both routes
+│   │   │       │                           # below so switching projects never re-mounts the rail
+│   │   │       ├── page.tsx                # Empty/first-run state — no project selected yet
+│   │   │       └── [projectId]/page.tsx    # Per-project view: ProjectContextForm.tsx +
+│   │   │                                   # DecisionsList.tsx (sidebar) + WorkspaceConversation.tsx
+│   │   ├── (auth)/                  # Auth route group (Prompt 32) — invite-only, no sign-up affordance
+│   │   │   ├── layout.tsx           # Centred single-card shell, no app header
+│   │   │   ├── login/page.tsx       # Email + password login via Supabase signInWithPassword
+│   │   │   ├── forgot-password/page.tsx # Sends Supabase password-reset email
+│   │   │   └── set-password/page.tsx    # Handles the recovery link; sets new password
+│   │   ├── auth/confirm/route.ts    # Server route handler for Supabase auth callback (PKCE)
+│   │   └── (marketing)/demo/        # Public landing page route group (Prompt 28) — own nav/chrome,
+│   │       └── page.tsx             # no shared (app) header; no live backend calls except DemoRequestForm
+│   ├── components/
+│   │   ├── Chat.tsx                 # SSE streaming chat client; mode selector; RESPONSE_DISCLAIMER footer
+│   │   ├── MessageContent.tsx       # Citation (.clause-ref) + **bold** inline rendering
+│   │   ├── FeedbackButtons.tsx      # Thumbs up/down -> POST /feedback
+│   │   ├── CalculatorsTabs.tsx      # Tab switcher; fetches GET /calculators/meta once
+│   │   ├── CalculatorForm.tsx       # Generic schema-driven form (8 of 9 calculators) incl. the
+│   │   │                            # fixture_counts field type (pipe sizing's fixture schedule)
+│   │   ├── MultiZoneForm.tsx        # Special-cased repeating-zone-row form
+│   │   ├── ResultDisplay.tsx        # Generic recursive result-dict renderer
+│   │   ├── workspace/               # Prompt 29 — the project-scoped Workspace surface
+│   │   │   ├── ProjectRail.tsx          # Project list/switcher sidebar
+│   │   │   ├── ProjectCreateForm.tsx    # New-project form (name/client/discipline/jurisdiction/...)
+│   │   │   ├── ProjectContextForm.tsx   # Edit an existing project's context fields (PATCH /projects/{id})
+│   │   │   ├── WorkspaceConversation.tsx # Project-scoped chat — loads/persists via /projects/{id}/messages
+│   │   │   ├── SourcesPanel.tsx         # Renders the "sources" SSE event — clause/document/normativity,
+│   │   │   │                           # strictly from what retrieval returned (never asserts unconfirmed)
+│   │   │   ├── ClauseDetail.tsx         # Expanded single-source view (text_snippet, page_number, etc.)
+│   │   │   ├── CalculatorCard.tsx       # Inline calc card from the "calculation" SSE event — Edit/Save
+│   │   │   │                           # always round-trips through the real /calculators/* endpoint
+│   │   │   ├── DecisionCaptureButton.tsx # Opens DecisionCaptureForm for the current answer
+│   │   │   ├── DecisionCaptureForm.tsx   # POST /projects/{id}/decisions (title + rationale + citations)
+│   │   │   ├── DecisionsList.tsx        # GET /projects/{id}/decisions?q=... — substring search UI
+│   │   │   ├── PdfViewerPanel.tsx       # Prompt 36 — right-side split panel rendering a cited PDF page
+│   │   │   └── ExtractionCard.tsx       # Renders the "calc_extraction" SSE event — see "Calculator extraction service"
+│   │   └── marketing/               # Prompt 28 — /demo landing page sections (Hero, Nav, Footer,
+│   │       └── ...                  # CapabilityOverview, Showcase, CredibilityStrip, FAQSection,
+│   │                                # CtaBand, BuiltForMarquee, DemoRequestForm -> POST /demo-request)
+│   └── lib/
+│       ├── api.ts                   # streamQuery/postFeedback/postCalculator/getMeCorpora/postCitationClick/
+│       │                            # executeCalculator/getDocumentPage — API_BASE from env
+│       ├── sse.ts                   # streamSSE() — fetch+ReadableStream SSE-over-POST parser
+│       ├── types.ts                 # TS mirrors of backend Pydantic models, incl. CalcExtractionResult
+│       ├── calculators.ts           # CalculatorSchema[] — one entry per endpoint, field defs mirror calc_models.py
+│       ├── citations.ts             # Prompt 36 — parseCitationText()/resolveCitation() citation→PDF-region resolver
+│       ├── normativity.ts           # Maps a source's is_normative/normative_uncertain to display label/styling
+│       ├── followups.ts             # Suggested-follow-up-question heuristics for the Workspace conversation
+│       └── supabase/
+│           ├── browser.ts           # createClient() for client components — createBrowserClient from @supabase/ssr
+│           └── server.ts            # createClient() for server components/routes — createServerClient from @supabase/ssr
 │
 ├── config.py                       # Central config dataclass + retrieval profiles, loaded from .env
 ├── diagnose.py                     # Classify all PDFs and preview extracted text
@@ -133,7 +316,9 @@ meridian/                           # repo root = app root (still true post-Prom
 │                                    # NOT need to move into streamlit_app/ alongside app.py
 ├── logs/
 │   ├── retrieval_misses.log        # Queries matching MISS_PATTERNS — index coverage gaps
-│   └── timeout.log                 # Agent timeout events
+│   ├── timeout.log                 # Agent timeout events
+│   ├── corpus_denials.jsonl        # Auth/entitlement failure log (Prompt 32) — NEVER commit
+│   └── demo_requests.jsonl         # Demo form submissions (Prompt 28) — NEVER commit
 ├── scripts/
 │   ├── rebuild_indexes.py          # Convert SimpleVectorStore → FAISS IVF-PQ for mmap cold start
 │   ├── inspect_index.py            # Inspect index contents and metadata
@@ -153,6 +338,11 @@ meridian/                           # repo root = app root (still true post-Prom
 ├── evals/
 │   ├── golden_set.jsonl             # Curated regression cases — commit this (the regression contract)
 │   ├── baseline.json                # Pass/fail snapshot per case — commit this; updated by promoting known_gap cases
+│   ├── calc_extraction.jsonl        # Golden cases for services/calc_extraction.py — separate from golden_set.jsonl,
+│   │                                # which regression-tests retrieval/routing, not NL-to-calculator-params extraction
+│   ├── run_calc_extraction.py       # Runs calc_extraction.jsonl through services.calc_extraction.extract() in-process
+│   │                                # (not via HTTP — POST /calculators/extract has no other caller either; see
+│   │                                # "Calculator extraction service" below)
 │   └── runs/                        # Per-run output from scripts/run_evals.py — gitignored (real query/response data + API spend)
 │
 ├── agent/
@@ -194,6 +384,10 @@ meridian/                           # repo root = app root (still true post-Prom
 │   ├── psychrometrics.py           # AIRAH DA09 — Carrier Simplified Method (full ADP/ESHF)
 │   ├── as5149_refrigerant_charge_calculator.py  # AS 5149 — refrigerant charge limits
 │   ├── location_data.py            # AIRAH location design conditions DB (reads from data/)
+│   ├── registry.py                 # CalculatorSpec/ParamSpec self-describing schema layer over the functions
+│   │                                # above, for services/calc_extraction.py — see "Calculator extraction service"
+│   ├── units.py                    # convert()/UnitConversionError — server-side unit normalisation, used only by
+│   │                                # the extraction path; ALL_CALC_TOOLS callers still pass values pre-converted
 │   ├── "as3500_pipe_sizing_calculator (1).py"  # STRAY DUPLICATE — older/incomplete draft superseded by as3500_pipe_sizing_ht.py; unreferenced, safe to delete
 │   └── hvac_psych/                 # Standalone Tkinter psychrometric chart app — NOT part of Streamlit
 │       ├── main.py                 # Entry point: python calculators/hvac_psych/main.py
@@ -205,6 +399,13 @@ meridian/                           # repo root = app root (still true post-Prom
 │       ├── constants.py            # Physical constants and defaults
 │       └── utils.py                # Shared helpers
 │
+├── services/
+│   └── calc_extraction.py          # extract() — NL turn text → structured calculator params, no execution.
+│                                    # See "Calculator extraction service" below.
+├── supabase/
+│   ├── config.toml                 # Supabase CLI project config
+│   └── migrations/                 # 0001_entitlement_schema.sql (Prompt 32), 0002_conversations.sql (Prompt 33)
+│                                    # — applied directly via psycopg2 (_prompt33_phase1_apply.py), not `supabase db push`
 ├── data/                           # AIRAH design condition spreadsheets (3 vintage files)
 ├── documents/                      # Licensed PDFs — NEVER commit
 └── index_storage/                  # Auto-generated vector indexes — NEVER commit
@@ -216,50 +417,147 @@ Root-level `_promptN_*.py` files (currently spanning prompts 19c through 26, e.g
 pattern as `scripts/_prompt18*.py`/`_prompt19*.py` above, just run from the project root —
 safe to ignore or delete once the rollout they validated is merged.
 
-**Prompt 27 — Streamlit → Next.js/FastAPI migration (Phase 1 complete).** Transport-and-presentation
-migration only; the RAG/agent/calc engine is frozen and byte-for-byte unchanged (see the
-migration's own hard constraints for the full list). `streamlit_app/` (above) was step one —
-the existing flat app moved there intact, verified booting and all three pages rendering via a
-headless-browser pass. Phase 1 (`backend/` — FastAPI) is built: `backend/app/main.py` (lifespan
-calls the existing `warm_up()`), `routers/{health,query,feedback,calculators}.py`. `frontend/`
-(Next.js) is Phase 2, not yet started. `streamlit_app/` is kept running and is the system of
-record until Phase 3 parity sign-off.
+## Multi-Tenancy & Corpus Architecture
 
-`backend/app/query_logic.py` owns the three marker/escape mechanisms server-side (constraint #4).
-Live testing against the real agent route caught two real leak bugs that code review alone had
-missed — both fixed and re-verified live, see the module's own docstring/comments for the exact
-mechanism: (1) the page's own `_stream_answer()` only ever strips the *first* `Answer:` marker, so
-a ReAct self-correction (a second Thought:/Answer: cycle) leaks raw trace text — fixed by detecting
-a second cycle marker after streaming has begun and switching to silent buffering, emitting one
-`correction` SSE event with the clean final answer once the run completes, instead of relying on
-Streamlit's placeholder-repaint trick (which has no SSE equivalent); (2) a cycle marker word can
-arrive split across two streamed deltas (e.g. `"Thought"` then `":"` separately) — fixed by
-withholding the last 12 characters (`_MARKER_HOLDBACK`, longest marker length) during live
-streaming until they're confirmed not to be a marker-in-progress, flushed once on generator
-completion. `agent/response_extraction.py` (new) holds the shared `extract_final_answer()` logic —
-moved out of `streamlit_app/pages/01_Standards_Specialist.py` (pure move, no behaviour change) so
-both frontends use the exact same hedge-detection rather than risking drift between two copies.
+Two independent axes — never collapse them:
+- **Corpus** — a discipline body-of-knowledge (standards + validated parsers + golden set + calculators + routing config), signed off by a domain expert. Building services (BSE) is one corpus; a structural or conveyor discipline would be another. A corpus is not an enterprise.
+- **Tenant** — an enterprise/firm bound to one corpus, carrying its own private overlay (projects/decisions/conversations are tenant overlay, not corpus content).
 
-`calculators/hvac_psych/__init__.py` (new) is the constraint-#2-permitted additive boundary —
-internally does the same `sys.path` trick `pages/02_Calculators.py` already used, just packaged
-once so FastAPI gets a clean `from calculators.hvac_psych import ...`. Verified it does not collide
-with `calculators/psychrometrics.py` (different file, same basename, different `sys.modules` key —
-checked directly: `calculators.psychrometrics` and bare `psychrometrics` coexist fine).
+**`corpus.py`** (repo root, alongside `config.py`) — `CorpusManifest` (frozen dataclass: `corpus_id`, `version`, `status` — `CorpusStatus.DRAFT`/`VALIDATED`/`PRODUCTION` — `validator`, plus `index_spec`, `routing_config_ref`, `calculator_module_refs`, `parser_registry_ref`, `standard_metadata_ref`, `golden_set_path`, `baseline_path`, `project_schema_ref`) and `IndexMaterializationSpec`. Manifest fields are either plain data or `"module.path:object_name"` import-path strings; `resolve_ref()` dereferences one via `importlib`, raising loudly (`ImportError`/`AttributeError`/`ValueError`) on a stale ref. `BSE_CORPUS` is the only populated entry (`status: production`), registered into `CORPUS_REGISTRY` via `register_corpus()`; `get_corpus(corpus_id)` raises `KeyError` on an unknown id.
 
-`evals/phase1_latency_baseline.json` (new) — per-route first-token/total latency medians (3 samples
-each, distinct queries to avoid `run_query()`'s process-scoped cache producing a false near-0ms
-sample on a repeat query), captured via `scripts/_prompt27_latency_baseline.py`. This is the
-Phase 3 cutover regression bar constraint #5 asks for. Medians as captured 2026-06-24: concise
-first-token ~1.6s / total ~2.7s; fast_path ~6.3s / ~8.1s; multi_doc ~6.8s / ~24.7s; agent ~6.6s /
-~26.8s. `multi_doc` was verified live for the first time during this capture (previously only
-verified by code-reading, since it's structurally identical to `fast_path`) — zero ReAct-marker
-leakage confirmed across all samples on all four routes.
+`index_spec` is a **materialization spec, not a pointer to a shared singleton index** — a corpus names the parsers + standard set (the recipe); every tenant binding materializes its own index instance from its own licensed documents (copyright reasons — a corpus index must never be served as a shared parsed derivative across tenants). For BSE today this resolves to the pre-existing `config.py` `DOCS_DIR`/`INDEX_DIR` and `rag/indexer.py` `CATEGORIES` — one instance, identical to pre-corpus-abstraction behaviour.
 
-Known gaps deferred past Phase 1: `multi_doc`/`fast_path` escalation invariant was verified via a
-mocked `FastPathEscalate` (no live trigger occurred naturally in testing, but the underlying
-generators' contract is unmodified and unit-tested); `session_start`/`session_end` usage-log
-lifecycle events (frontend-lifecycle concepts — app open/close) are not wired from any backend
-route, deferred to Phase 2 when there's an actual frontend lifecycle to hook them to.
+`routing_config_ref`/`calculator_module_refs`/etc. are **named pointers only** — nothing in `rag/`, `agent/`, `calculators/`, or `backend/` reads from `CORPUS_REGISTRY` yet outside `corpus_gate`/`RequestContext`. Per-corpus index isolation, routing externalisation, and a calculator registry are not built — do not assume they exist because `corpus.py`/`corpus_gate.py` exist.
+
+**`corpus_gate.py`** (repo root) enforces the one safety property this abstraction exists for: **no production tenant is ever served from a non-production corpus.** All rules fail loudly via `CorpusBindingError` — never a silent fallback.
+- `BindingMode.PRODUCTION` — `bind_corpus(corpus_id, PRODUCTION)` raises unless `status == production`. Draft and validated are both rejected.
+- `BindingMode.VALIDATION` — permitted against any status (for a discipline tester validating a corpus). Deliberately not named "demo" — unrelated to the public `/demo` marketing page or `POST /demo-request`. Returns `CorpusBinding.watermark = True` whenever the bound corpus isn't yet `production` — every response served through it must be visibly marked as draft/unvalidated.
+- `promote_corpus(corpus_id, target_status, golden_set_evidence="")` advances status **one step at a time only** (`draft → validated → production`) — any non-adjacent transition raises unconditionally, including a direct `draft → production` jump regardless of evidence. Promoting to `validated` requires non-empty `golden_set_evidence`. This module does not itself invoke `scripts/run_evals.py` — `golden_set_evidence` is the caller's attestation that the harness already passed.
+
+**Prohibitions:**
+- Never reference the BSE corpus as a global — always go through `corpus_id` via `corpus.get_corpus()`.
+- Never model a corpus index as a shared singleton served across tenants.
+- Never allow `status` to transition `draft → production` without passing through `validated`.
+
+---
+
+## Auth & Entitlements
+
+Supabase JWT Bearer auth + direct Postgres entitlement reads (`psycopg2`, no ORM) gate every protected FastAPI route. There is no file-backed accounts layer — a prior `accounts.py`/`accounts.json` design was fully retired in favour of the below; do not recreate it.
+
+**Per-request flow** (`get_request_context()`, `backend/app/context.py` — a FastAPI `Depends` used by all protected routers):
+1. Reads `Authorization: Bearer <jwt>` and `X-Meridian-Corpus-Id` (default `"bse"`) headers.
+2. `verify_jwt()` (`backend/app/jwt_verify.py`) verifies the Supabase-issued JWT via JWKS (cached 10 min, no per-request Supabase round-trip). Raises `AuthenticationError` → 401.
+3. `list_authorized_corpora(user_id)` (`backend/app/entitlements.py`) does two Postgres queries: `public.app_users` (user_id → tenant_id) and `public.tenant_corpora` (tenant_id → corpus_ids). Raises `UnknownTenantError`/`EntitlementError` → both 403.
+4. `corpus_gate.bind_corpus()` enforces the status gate.
+5. Any failure is written to `logs/corpus_denials.jsonl` (`denial_logging.log_denial()`, never raises) before re-raising, while user/tenant context is still available.
+
+`RequestContext` carries `tenant_id`, `user_id`, `corpus_id`, `binding_mode` (`BindingMode`), `corpus_watermark` (bool) — all fully resolved on every call. `logs/query_log.jsonl` (`utils/query_logger.py`'s `QueryRecord`) carries the same four fields as plain strings/bool.
+
+**Supabase Postgres tables** (managed in the Supabase dashboard, not this repo): `public.app_users` (user_id → tenant_id), `public.tenant_corpora` (tenant_id → corpus_id, one row per authorized corpus).
+
+**Auth frontend** (`frontend/app/(auth)/`): login/forgot-password/set-password via `@supabase/ssr` `createBrowserClient`. Invite-only, no sign-up affordance. `/auth/confirm` handles the PKCE callback. `GET /me/corpora` lists the authenticated user's authorized corpora (used by `settings/page.tsx`).
+
+**Prohibitions:**
+- Never disable or bypass JWT verification — there is no dev mode that skips auth; use a real (even free-tier) Supabase project locally.
+- Never expose `SUPABASE_SECRET_KEY` or `SUPABASE_DATABASE_PASSWORD` to the browser — only `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon key) belongs in browser-visible env vars.
+- Never add per-user standard/calculator overrides to the Supabase tables or `RequestContext` — corpus content stays manifest-level, gated by `corpus_gate`; entitlement tables express only the commercial boundary.
+- The entitlement gate (`entitlements.py`, commercial boundary) and the status gate (`corpus_gate.py`, correctness boundary) are intentionally separate — never conflate or merge them.
+- `logs/corpus_denials.jsonl` must never be committed — contains real user_id/tenant_id.
+
+---
+
+## Conversation Persistence (two independent stores)
+
+| Store | Scope | Driven by | Endpoints |
+|---|---|---|---|
+| `backend/app/conversations_store.py` (flat `conversation_messages.json`) | Per-**project** | Client — POSTs each settled message after the fact | `GET/POST /projects/{id}/messages` |
+| `backend/app/pg_store.py` (Supabase Postgres) | Per-**tenant** | Server — `dual_logging.py`'s `log_completed_query()` calls `persist_query()` automatically after every `/query` stream completes | `GET /conversations`, `GET /conversations/{id}` |
+
+Both stay live — one is not a migration path for the other. Postgres schema: `public.conversations` (`id`, `tenant_id` FK, `title`, `primary_standard`, timestamps) and `public.messages` (`id`, `conversation_id` FK ON DELETE CASCADE, `role` CHECK IN `('user','assistant')`, `content`, `payload jsonb` — sources/calculations/route/route_confidence/detected_standards/binding_mode/corpus_watermark/query_id). An AFTER INSERT trigger bumps the parent conversation's `updated_at`. RLS is enabled with no policies — FastAPI reads via the service-role key (bypasses RLS), so this is defense-in-depth only; access control is still `RequestContext`/`corpus_gate`.
+
+`pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
+
+**Known gap:** `GET /conversations`/`GET /conversations/{id}` have no frontend consumer yet — this store is currently write-only in practice.
+
+---
+
+## PDF Source Viewer
+
+Clicking a citation `[Standard Cl. X.Y.Z]` in the Workspace conversation opens a right-side split panel showing the source PDF page as a PNG, with a highlight marker at the cited clause's position.
+
+- `GET /documents/page?document_id=<id>&page=<n>` (`backend/app/routers/documents.py`) — entitlement-gated PNG server, same `get_request_context()` chain as `/query`. Slices one page via PyMuPDF (`fitz`) at 2× scale. Applies a diagonal "UNVERIFIED CORPUS" watermark (`fitz.TextWriter + morph=(pivot, fitz.Matrix(45))` — `page.insert_text(rotate=45)` raises `ValueError`, only multiples of 90 are accepted) when `ctx.corpus_watermark` is True. Always `Cache-Control: no-store`. `_build_doc_file_map()` discovers files by scanning `documents/**/*.pdf` and reading `parser.document_id` — no hardcoded filenames.
+- `frontend/lib/citations.ts` — `parseCitationText()` splits a citation into `standard`/`clause_id`; `resolveCitation(citationText, sources)` looks up the matching `SourceItem` and returns `ok: true` with a `HighlightRegion`, or `ok: false` with reason `"not_in_sources"` or `"no_position"`.
+- `frontend/components/workspace/PdfViewerPanel.tsx` — fetches the page PNG as a blob URL (no pdfjs). Overlay geometry is computed in **pixels** from `bbox × rendered image size`, not CSS percentages (`height: auto` containers make % unreliable). `ResizeObserver` (40ms debounce) + `useLayoutEffect` scroll-to-highlight.
+- `POST /citation-click` (`backend/app/routers/citation_events.py`) — fire-and-forget telemetry per citation click, appended to `logs/query_log.jsonl` via `log_citation_click()`. Always returns `200 {ok: true}` — must never interrupt the click UX.
+
+**Two hard invariants — never collapse or bypass:**
+1. **Positioning comes from the structured `sources` SSE payload only** (`ParsedChunk.bbox` → `context_nodes` → `_build_sources_payload()` → `SourceItem.bbox` → `resolveCitation()`). Never parse the inline `[Standard Cl. X.Y.Z]` text for coordinates — it's LLM-generated and carries no positional data.
+2. **`not_in_sources` and `no_position` are distinct unavailable states, never collapsed.** `not_in_sources` → amber notice, no panel. `no_position` (`SourceItem` found, `bbox=null`) → panel opens to `page_number`, marker omitted, sky-blue notice. A generic merged "can't show source" message is prohibited.
+
+---
+
+## Eval Bbox Coverage Guard
+
+`scripts/run_evals.py` asserts that `context_nodes` for a fixed set of guarded golden-set cases carry the correct bbox state (non-null for text clause anchors, null for table chunk anchors) — an exit-code-1 invariant, not a one-time observation.
+
+`_BBOX_GUARDS` maps `case_id → (document_id, clause_id, expect_non_null)`. `check_bbox_guard()` checks the matching node in `context_nodes` (not `retrieved_chunks` — `context_nodes` is the final post-rerank/post-table-injection set the LLM actually saw). Fires only when the node IS present (absence is caught by the existing `retrieval_hit` check). Bbox validity: 4-tuple, all values in [0,1], x0<x1, top<bottom. Only `baseline_pass` cases contribute to `exit_code=1`, same convention as `route_guard`.
+
+| Case | `(document_id, clause_id)` | Parser | Expected |
+|------|---------------------------|--------|----------|
+| B2 | `("AS 1668.2-2012", "3.3.2.2")` | AS16682Parser | non-null |
+| B3 | `("AS/NZS 3500.1:2021", "3.3.2")` | AS35001Parser | non-null |
+| B4 | `("AS/NZS 3500.4:2021", "1.11.2")` | AS35004Parser | non-null |
+| V2-1 | `("NCC 2022 Volume Two", "H3D6")` | NCCVol2Parser | non-null |
+| B5 | `("NCC 2022 Volume One", "QLD::G1P2")` | NCCVol1Parser (state schedule) | non-null |
+| B8 | `("AS/NZS 3500.2:2021", "6.6.1")` | AS35002Parser | **null** (Table 6.6.1) |
+
+B7 (AIRAH) and B1 are excluded — see `scripts/run_evals.py` for why.
+
+**Do NOT modify parsers, the indexer, or the emit path in response to a guard failure.** A failure means the parser stopped emitting bbox for a clause it previously covered — investigate and fix the parser. Do not adjust the guard to match degraded output.
+
+---
+
+**Calculator extraction service (no prompt number found in source — `services/calc_extraction.py`
+has no dated docstring).** A second, parallel path to `ALL_CALC_TOOLS` (`agent/tools.py`) for
+turning a natural-language turn into calculator inputs. The two paths solve different problems —
+do not conflate them:
+
+| Path | Trigger | Who decides to call it | Executes? |
+|---|---|---|---|
+| `ALL_CALC_TOOLS` (`agent/tools.py`) | ReActAgent mid-reasoning, standard/detailed `agent` route | The agent, as one tool call among several | Yes — the tool call *is* the calculation |
+| `services/calc_extraction.py` `extract()` | `query_logic.py` classifies the turn as route `calc_imperative` | A single `claude-haiku-4-5-20251001` call, structured tool-schema output | **No — extraction and execution are separate steps** |
+
+`extract(turn_text, recent_history, binding) -> ExtractionResult` is read-only by design (see the
+module's own invariants): it never computes a result, never performs unit conversion itself (that's
+`calculators/units.py`'s `convert()`, applied server-side after extraction), and never
+auto-executes a calculator. Every extracted field carries `needs_confirmation=True` regardless of
+source, and missing required inputs are reported as missing rather than defaulted. `query_logic.py`
+emits the result as a `calc_extraction` SSE event; `frontend/components/workspace/ExtractionCard.tsx`
+renders it with an explicit confirm/edit step before anything is executed.
+
+`calculators/registry.py` (`CalculatorSpec`, `ParamSpec`, `available_specs(binding)`) is a
+self-describing schema layer wrapping the same nine calculator functions already in the "Calculator
+Standards Mapping" table below — it does not add new calculators, only tool-call metadata
+(units, allowed values, min/max) and entitlement gating via `CorpusBinding`.
+
+**Known bug — route shadowing on `POST /calculators/execute`.** `backend/app/routers/calc_extraction.py`
+defines its own `POST /calculators/execute` (expects `{calculator_id, confirmed_inputs, query_id}`),
+but `backend/app/routers/calculators.py` already defines `POST /calculators/execute` too (expects
+`{calculator_id, inputs}`) and is registered first in `main.py`. FastAPI matches routes in
+registration order, so `calculators.py`'s handler always wins — `calc_extraction.py`'s `/execute` is
+currently unreachable. The frontend's `executeCalculator()` (`lib/api.ts`) posts the
+`calculators.py`-shaped body, so this hasn't caused a visible failure, but the two handlers are not
+interchangeable (only one carries `query_id`-linked provenance back to the extraction). Fix before
+building anything that depends on `calc_extraction.py`'s `/execute` actually running — either mount
+it under a distinct path or remove the duplicate route from `calculators.py`.
+
+`POST /calculators/extract` has no route collision, but also currently has no frontend caller — the
+Workspace UI gets extraction results via the `/query` SSE stream (`calc_extraction` event), not this
+endpoint directly. It's exercised today only by `evals/run_calc_extraction.py`, which calls
+`services.calc_extraction.extract()` in-process (bypassing HTTP entirely), and `evals/calc_extraction.jsonl`
+(the golden set for this path — separate from `evals/golden_set.jsonl`, which regression-tests
+retrieval/routing, not NL-to-params extraction).
 
 ---
 
@@ -320,7 +618,9 @@ route, deferred to Phase 2 when there's an actual frontend lifecycle to hook the
 - `_clean_history()` in `orchestrator.py` — strips `RESPONSE_DISCLAIMER` blocks from assistant messages (so the API never sees them as conversation content) and enforces alternating user/assistant roles required by the Anthropic API. Used when building messages for both the concise path and `answer_fast_path()`.
 - `build_context_window()` in `agent/memory.py` — rolls older exchanges into a summary when `SUMMARY_THRESHOLD=6` is reached, keeping `MEMORY_WINDOW=4` verbatim at the tail.
 
-**Per-query instrumentation & logging** — `agent/orchestrator.py` keeps a module-level `_current_instrumentation` dict for the single in-flight query (`reset_query_instrumentation(model)` / `get_query_instrumentation()`), collecting `retrieved_chunks`, `tool_calls`, `agent_iterations`, `timings_ms` (retrieval/agent_loop/synthesis), and `token_counts` (input/output/cache_read/cache_write, extracted from `message_delta` SSE events via `_accumulate_token_usage()`). `_record_retrieval()` / `_record_tool_call()` populate it from both `run_query()` and `answer_fast_path()` — the latter calls `reset_query_instrumentation()` itself since it bypasses `run_query()`. After each query, `pages/01_Standards_Specialist.py` builds a `QueryRecord` (`utils/query_logger.py`) — including `route`/`route_confidence`/`route_reason` from the `RouteDecision` — and appends it to `logs/query_log.jsonl` via `log_query()`; logging failures go to stderr only and never break the response. `scripts/routing_report.py` and `scripts/timing_report.py` summarise this log (route distribution, fast-path escalation rate, latency percentiles, per-stage timings, cache hit rate).
+**Per-query instrumentation & logging** — `agent/orchestrator.py` keeps a module-level `_current_instrumentation` dict for the single in-flight query (`reset_query_instrumentation(model)` / `get_query_instrumentation()`), collecting `retrieved_chunks`, `context_nodes` (Prompt 29 — the exact final chunk set the LLM context was built from, vs. `retrieved_chunks`' raw retrieval hits), `calculations` (Prompt 29 — one entry per calc tool call: `{tool_name, inputs, result}`), `tool_calls`, `agent_iterations`, `timings_ms` (retrieval/agent_loop/synthesis), and `token_counts` (input/output/cache_read/cache_write, extracted from `message_delta` SSE events via `_accumulate_token_usage()`). `_record_retrieval()` / `_record_context_nodes()` / `_record_calculation()` / `_record_tool_call()` populate it from `run_query()`, `agent/direct_retriever.py` (`answer_fast_path()`/`answer_multi_doc()`), and `agent/tools.py`'s calc adapters — the direct-retriever paths call `reset_query_instrumentation()` themselves since they bypass `run_query()`. After each query, `pages/01_Standards_Specialist.py` (Streamlit) or `backend/app/query_logic.py` (FastAPI) builds a `QueryRecord` (`utils/query_logger.py`) — including `route`/`route_confidence`/`route_reason` from the `RouteDecision` — and appends it to `logs/query_log.jsonl` via `log_query()`; logging failures go to stderr only and never break the response. `scripts/routing_report.py` and `scripts/timing_report.py` summarise this log (route distribution, fast-path escalation rate, latency percentiles, per-stage timings, cache hit rate).
+
+**`/query` SSE event types** (`backend/app/query_logic.py` `process_query()`, formatted by `backend/app/sse.py`): `meta` (route/confidence/reason/detected_standards/is_calculation_request, emitted once up front), `token` (one per streamed response chunk), `correction` (ReAct self-correction — see below), `sources` and `calculation` (Prompt 29 — emitted once, after generation completes, built from `context_nodes`/`calculations` instrumentation), `error`, and `done` (always last — query_id/route/elapsed_ms/first_token_ms/error). `frontend/lib/sse.ts` parses these; `frontend/lib/types.ts` mirrors their payload shapes.
 
 **ReAct response extraction** — `extract_final_answer()` in `pages/01_Standards_Specialist.py` uses `rfind("Answer:")` to strip the ReAct reasoning trace, returning only the final answer block. Uses `rfind` (not `find`) so self-correction steps — where the agent produces an intermediate wrong answer then corrects it — return only the final corrected answer. `answer_fast_path()` output has no `Answer:` marker — its stream IS the final answer.
 
@@ -358,6 +658,263 @@ Do NOT revert to `SimpleDirectoryReader` without a `file_extractor` — it uses 
 - `diagnose.py` — classify all PDFs and preview extracted text; run after adding new documents
 - `verify.py` — test 5 queries after any index rebuild; confirms retrieval is working
 - `check_ncc.py` — ad-hoc scratch script for debugging `NCCVol1Parser` against `documents/standards/ncc_vol1.pdf` (hardcoded path, raw `pdfplumber` page dumps); not a general tool, edit in place when chasing a specific NCC parsing issue
+
+---
+
+## Composer & Mode Contract
+
+Response mode (`concise` / `standard` / `detailed` — see "Agent Architecture" above for what each one
+actually changes) is a fully explicit, end-to-end request parameter. This section is the canonical
+reference for its contract; the values, model mapping, and retrieval-depth differences are unchanged
+by anything documented here.
+
+**The three permitted values are `concise`, `standard`, `detailed` — never `simple`.** Worth recording
+explicitly: a prompt for the composer redesign specified `simple` as one of the three values. Phase 0
+of that work found no trace of `"simple"` anywhere in the codebase — frontend `ResponseMode` type,
+backend `QueryRequest.mode` Pydantic `Literal`, `agent/orchestrator.py`'s `_MODE_CONFIGS`,
+`config.py`'s `SIMILARITY_CUTOFF_CONCISE`, `scripts/run_evals.py`'s `--mode` choices, and this file's
+own extensive prior documentation all use `concise`. Confirmed via explicit sign-off before building
+anything: `"simple"` was the prompt's own shorthand for the existing fast tier, not a rename
+directive. If a future prompt uses "simple" again, treat it the same way — verify against the actual
+`ResponseMode`/`Literal` types before assuming a rename is wanted; do not silently invent a fourth
+value or silently rename the existing one.
+
+**Fail-loud is structural, not application code.** `backend/app/routers/query.py`'s
+`QueryRequest.mode: ResponseMode = DEFAULT_MODE` is a Pydantic `Literal["concise", "standard",
+"detailed"]` — any other value fails the request with an automatic 422 before the route handler ever
+runs. `DEFAULT_MODE = "standard"` is a named module-level constant (not an inline literal) applied
+whenever a request omits `mode` entirely — this is Pydantic's own default-value behaviour, not a
+fallback anything in this codebase computes. `backend/app/query_logic.py`'s `process_query()` takes
+the same three-value `Literal` as a plain parameter (duplicated, not imported from `routers/query.py`,
+since that module already imports `query_logic` — importing back would be circular) with no default
+of its own; by the time `mode` reaches it, `routers/query.py` has already resolved a concrete value.
+
+**Logged per query, already.** `utils/query_logger.py`'s `QueryRecord.response_mode` field, populated
+by `dual_logging.py`'s `log_completed_query(mode=...)` on every completed query — this predates the
+composer redesign; it's restated here as part of the one canonical mode contract, not introduced by
+it.
+
+**`scripts/run_evals.py` pins mode explicitly — never inherits a UI default.** `--mode` (default
+`"standard"`, `choices=["concise", "standard", "detailed"]`) is applied uniformly to every case in a
+run; this script has no code path that reads the frontend's own default or any per-request UI state.
+As of the composer redesign, the run output (`evals/runs/{timestamp}.json`) and `baseline.json` both
+record which mode produced them — previously a flat array/object with no run-level mode field at all,
+so two run files with different `--mode` values were indistinguishable without cross-referencing shell
+history. This flag's default (`"standard"`) is chosen to match `DEFAULT_MODE` above deliberately, but
+the two are independent, hand-maintained constants in separate files — this script never imports the
+app's default, so keeping them in sync is a convention, not an enforced coupling.
+
+**The composer owns every conversation-scoped control — mode selector, "sources in scope."** Per the
+App Shell Consolidation's own rule (see that section above): conversation-scoped controls belong in
+`Chat.tsx`'s composer, never the sidebar; account-scoped controls belong in the sidebar's pinned
+bottom region, never the composer. The mode `<select>` lives in the composer, resets to
+`DEFAULT_MODE`'s frontend mirror (`useState<ResponseMode>("standard")`) on every fresh conversation
+because `chat/[conversationId]/page.tsx` remounts `Chat.tsx` per `key={conversationId}` (Mode Control
+fix, unchanged by the composer redesign) — never persisted to a profile, never carried across
+conversations.
+
+**Composer redesign, additive to the above:** the hardcoded `SUGGESTED_QUESTIONS` example-question
+chips are deleted, not hidden (confirmed via grep: referenced nowhere else in the frontend — no
+tests, no onboarding). Replaced by a rotating placeholder (`lib/useRotatingPlaceholder.ts`) cycling
+three strings that describe the *shape* of what can be asked, typed/deleted character by character,
+respecting `prefers-reduced-motion` (shows the first string statically, no timer) and pausing/clearing
+the instant the field is focused or non-empty. `MeridianIdleCursor.tsx` (the § mark that used to sit
+left of the input) is deleted, not merely unmounted — it was its own sole remaining consumer once
+removed from here, so no orphaned component survives. The input is a `<textarea>` now (was a single-
+line `<input>`), auto-growing up to `COMPOSER_MAX_HEIGHT_PX` with internal scroll beyond that; Enter
+submits, Shift+Enter inserts a newline (`<textarea>` never submits its form on Enter by default, unlike
+the old `<input>`, so this is now handled explicitly). The send button is an arrow icon
+(`SendIcon`/`SendLoadingIcon`, both hand-rolled inline SVG — there is no icon package dependency
+anywhere in this project) with `aria-label` carrying the accessible name the icon itself doesn't.
+
+---
+
+## Answer Surface Chrome
+
+Cleans up per-answer chrome on the two Next.js conversational surfaces that render it —
+`Chat.tsx` (Standards Specialist) and `WorkspaceConversation.tsx` (Workspace), both duplicating the
+same three elements independently before this prompt. Streamlit's `01_Standards_Specialist.py` carries
+its own independent copy of all three and is deliberately untouched — legacy, not system-of-record,
+per its own designation elsewhere in this file.
+
+**Routing telemetry is logged regardless of UI visibility — this is structural, not a convention to
+remember.** `Detected: {standards} · route: {route}` is no longer rendered by default in either
+Chat.tsx or WorkspaceConversation.tsx; both gate it behind `NEXT_PUBLIC_DEBUG_ROUTING === "1"`
+(build-time env var, same convention as `NEXT_PUBLIC_API_BASE`) rather than deleting the render path
+outright. The persisted values (`logs/query_log.jsonl`'s `route`/`detected_standards` fields, read by
+`scripts/routing_report.py`) are written server-side by `query_logic.py`/`dual_logging.py` from
+`outcome.route`/`.detected_standards` — this happens independent of the `meta` SSE event's presence or
+of anything any frontend does with it. There is no code path by which hiding or showing the chip can
+affect the log. Confirmed live: `routing_report.py` runs unchanged against the existing 217-record log
+after this change, with `route` present on every `QueryRecord`-shaped line.
+
+**Corpus-trust signalling and generic legal notices are separate components with independent
+visibility conditions — never conflate them, never let one gate the other.** This distinction predates
+this prompt (see "Standards Specialist Theming"'s citation-resolution vs. corpus-trust colour axes)
+but is restated here because a plausible-sounding UI cleanup ("stop repeating the disclaimer on every
+answer") could easily have collapsed the wrong one:
+
+- **Signal A — corpus trust state** (`corpus_gate.bind_corpus()`'s `watermark` → `RequestContext.corpus_watermark`
+  → `binding_mode`). Its only present-day visible surfaces are `SourcesInScope.tsx`'s "Unverified" chip
+  (composer-adjacent, session-scoped via `GET /me`, always visible) and the backend-rendered PNG
+  watermark on cited PDF pages (`documents.py`). **Never hover-gated, never dismissible, never
+  behind a click-to-reveal affordance.** This prompt touched neither surface — confirmed via an empty
+  `git diff` on `SourcesInScope.tsx`. Known, pre-existing gap (not introduced or worsened here): neither
+  the `meta` nor `done` SSE event actually carries `corpus_watermark`, so there is still no true
+  per-answer trust indicator on the answer itself — only the session-level chip. If a future prompt
+  wants one, it must read the real per-request `corpus_watermark`, not infer it from `SourcesInScope`'s
+  once-per-session `GET /me` call, and it must keep the "never hover/dismiss" rule.
+- **Signal B — the generic verification obligation** ("Preliminary reference only…", `RESPONSE_DISCLAIMER`
+  in `frontend/lib/responseDisclaimer.ts`, the single source of truth replacing what were two
+  byte-identical hardcoded copies in Chat.tsx and WorkspaceConversation.tsx). Traced and confirmed via
+  Phase 0 recon: this string has never referenced `corpus_watermark`/`binding_mode`/any `corpus_gate`
+  output — its render condition was always `!m.streaming && !m.error && m.content`, unconditional. The
+  two signals were already structurally independent before this prompt; this work only removed Signal
+  B's per-answer repetition, never touched Signal A.
+
+Signal B now has two parts, both required, neither optional:
+1. **Sign-off gate** (`frontend/components/TermsGate.tsx`, mounted once in `(app)/layout.tsx`, wrapping
+   every authenticated page). Renders `children` unconditionally and immediately — no blank-screen flash
+   for the common case (already-accepted user) — with a blocking `role="dialog"` overlay appearing only
+   once `GET /me/profile` confirms `terms_accepted_version !== terms_current_version`. No dismiss
+   affordance other than "I understand and accept" (`POST /me/profile/accept-terms`). A failed profile
+   fetch does not block (matches every other `GET /me/profile` consumer's silent-failure posture,
+   e.g. `AccountFooterPopover.tsx`) — the next successful page load still catches a genuine outstanding
+   acceptance, this is not a bypass.
+2. **Persistent per-answer affordance** (`frontend/components/VerificationNoticeIcon.tsx`) — a small
+   `aria-label="Verification notice"` icon, top-right of each assistant answer, revealing
+   `RESPONSE_DISCLAIMER` on hover, focus, or click (click matters because hover doesn't exist on touch).
+   Replaces the old always-visible prose block; consumes no vertical space when closed.
+
+**Terms-acceptance schema and versioning contract.** `supabase/migrations/0008_terms_acceptance.sql`
+adds `terms_accepted_version text` and `terms_accepted_at timestamptz` to the existing
+`public.user_profiles` (not a new table — same "per-user, non-entitlement-critical" bucket that
+table's own `0007` migration already established; `corpus_gate`/`app_users`/`tenant_corpora` are
+untouched). No CHECK constraint on `terms_accepted_version` — versioning is enforced in application
+code (`backend/app/profile_store.py`'s `TERMS_VERSION` constant is the sole source of truth for
+"current"), not the schema, since a schema-level enum would need its own migration on every terms text
+change. `get_terms_acceptance(user_id)`/`record_terms_acceptance(user_id)` (`profile_store.py`) are the
+only read/write paths; `record_terms_acceptance()` always records the CURRENT version — there is no
+parameter to accept an older or arbitrary one. `GET /me/profile`'s `ProfileInfo` carries both
+`terms_accepted_version` (nullable — null means never accepted, the normal state for every user who
+existed before this migration) and `terms_current_version`, so the frontend compares them itself
+rather than trusting a server-computed boolean, and never hardcodes the current version string.
+`POST /me/profile/accept-terms` takes no body — there is nothing to accept except "the terms as they
+exist right now". Bumping `TERMS_VERSION` is the sole, sufficient mechanism to re-prompt every user
+regardless of what they previously accepted — confirmed live via a rollback-safe functional proof
+against a real `app_users` row (`get_terms_acceptance` → `None`, `record_terms_acceptance` →
+`get_terms_acceptance` returns the new version, prior state restored after the proof).
+
+**Feedback controls** (`FeedbackButtons.tsx`, shared by both surfaces) — emoji thumbs replaced with
+hand-rolled inline SVG (`ThumbUpIcon`/`ThumbDownIcon`, same convention as `SendIcon`/`PersonIcon`
+elsewhere; no icon package exists in this project to reuse). Pine green (`text-pine-700`) for
+active/rated, muted for rest. Unrated controls are `opacity-0`, revealed via Tailwind's
+`group-hover`/`group-focus-within` (the assistant message wrapper carries `group` — both Chat.tsx's
+and WorkspaceConversation.tsx's) plus `pointer-coarse:opacity-100` (Tailwind v4's built-in
+pointer-media variant, no config needed — same "no custom media query" convention already established
+for `motion-reduce:`) so touch, which has no hover, shows them permanently. Once a rating is given, the
+component switches to a dedicated always-visible branch (never opacity-gated) — a user must be able to
+see what they already rated without hovering. `aria-pressed` reflects state; native `<button>` elements
+are Tab-reachable and Enter/Space-activatable with no custom key handling needed. Persistence and
+destination of the feedback signal (`POST /feedback` → `log_feedback_both_schemas()` →
+`feedback.jsonl`, joined to `logs/query_log.jsonl` by `query_id`, feeding `scripts/feedback_to_eval.py`
+and `scripts/error_analysis.py`) is byte-for-byte unchanged — only the rendering changed.
+
+---
+
+## Response Animation (backed by real SSE stage events)
+
+Replaces the old time/state-based "Preparing your answer…"/"Thinking…" static strings with staged
+progress driven entirely by real pipeline transitions. The premise, restated because it governs every
+rule below: an in-progress indicator that isn't tied to real backend state is fabricated feedback —
+the same class of problem as an unresolved citation rendered as resolved. If the animation implies
+stages, the stages must be real, and must come from the backend, never invented client-side.
+
+**Stage enumeration** (`agent/stage_events.py`'s `STAGE_IDS`, closed set) — `routing`, `retrieval`,
+`reranking`, `calculation`, `synthesis`. Each is a real, traced pipeline transition, not a
+UI-convenience label:
+
+| Stage | Always present? | Source |
+|---|---|---|
+| `routing` | Conditional — standard/detailed only, skipped when `mode == "concise"` or `force_route == "agent"` | `query_logic.py`'s `process_query()`, wrapping the real `classify_query()` Haiku call directly (no engine change — this is the one stage that runs before any engine call resets the shared instrumentation dict) |
+| `retrieval` | Always present on any route that produces a real answer | `answer_fast_path()`/`answer_multi_doc()`'s explicit retrieval call; `_run_concise_direct()`'s own; the ReAct agent route's knowledge-base tool calls (once per iteration that calls one), via `_instrument_tool()` |
+| `reranking` | fast_path/multi_doc only — **concise mode never reranks** (confirmed against the pre-existing reranker documentation above); folded into `retrieval`'s timing for the agent route, since `make_knowledge_tool()` reranks inside the same tool call with no separately observable boundary | `answer_fast_path()`/`answer_multi_doc()`'s explicit `_rerank()` call |
+| `calculation` | Conditional — agent route only, when a calc tool is actually invoked (0–N times) | `_instrument_tool()`, same mechanism as `retrieval` for the agent route, distinguished by tool name (knowledge-base tools end in `_knowledge_base`; everything else wrapped by `_instrument_tool()` is one of `ALL_CALC_TOOLS`) |
+| `synthesis` | Present on every route that streams a real answer | fast_path/multi_doc/concise: the explicit Anthropic streaming call. Agent route: the ReAct loop's final cycle, detected via the SAME `Answer:` marker boundary `_stream_agent_or_concise()` already used for trace-suppression — no engine change needed for this one either |
+
+**Deliberately NOT represented as stages, and why** (Phase 0 findings, not oversights):
+- **`corpus_gate` resolution** — `bind_corpus()` runs in `backend/app/context.py`'s `get_request_context()`
+  FastAPI dependency, before `process_query()` (and hence the SSE stream) exists at all. Structurally
+  impossible to emit an in-stream event for.
+- **Citation resolution** — `build_sources_payload()` is in-memory dict-building over already-retrieved
+  nodes, negligible time, nothing real to animate. The PDF viewer's `resolveCitation()` is client-side,
+  happens later on a citation click, unrelated to this in-flight-query animation.
+- **`calc_imperative` extraction** — a real Haiku call, but out of this feature's scope: it's the
+  separate `calc_extraction` SSE event pathway with its own short deterministic ack text, not a token
+  stream this animation covers.
+
+**SSE event schema** — one new event type, additive to the existing stream (`meta`/`token`/`correction`/
+`sources`/`calculation`/`calc_extraction`/`calc_offer`/`precedent`/`error`/`done` are all unchanged):
+```
+event: stage
+data: {"stage": "retrieval", "transition": "started", "ts_ms": 342.1}
+```
+`transition` is `"started"` or `"completed"`. `ts_ms` is milliseconds since that request's own
+`process_query()` call began (`time.perf_counter()`-based) — one shared clock per query, not
+wall-clock. `agent/stage_events.py`'s `StageEvent` dataclass is the sole constructor for this shape —
+**fail loud, structurally, not by convention**: an unrecognised `stage` or `transition` raises
+`ValueError` at construction time, in the thread/call that produced it, before it can ever reach the
+SSE client. `frontend/lib/types.ts`'s `StageEventData` mirrors the wire shape; `stage` stays a plain
+`string` there rather than a hand-maintained literal union, since the Python side is already the
+single enforced source of truth for validity.
+
+**Mechanism — why this needed a queue/instrumentation bridge, not just more `yield` statements.**
+`answer_fast_path()`/`answer_multi_doc()`/`_run_concise_direct()` are plain synchronous generators —
+for these, `StageEvent` objects are yielded interleaved with `str` tokens directly in the same
+generator, and `query_logic.py`'s `_stream_direct()`/`_stream_agent_or_concise()` `isinstance()`-check
+each yielded item before treating it as text. The ReAct agent route is different: `build_agent()`
+caches and reuses one agent per mode across many queries, so `_instrument_tool()`'s tool-call wrapper
+(applied once, at agent-build time) has no reference to any single query's own SSE plumbing to push
+into directly. Solved by extending the SAME module-global per-query instrumentation dict
+(`agent/orchestrator.py`'s `_current_instrumentation`, already used for `retrieved_chunks`/`tool_calls`/
+`calculations`) with a `stage_events` list — `_instrument_tool()`'s wrapped calls append to it (thread-safe
+under the GIL, reset fresh every `run_query()` call, same as every other instrumentation field) and
+`run_query()`'s own worker-thread-draining loop polls it once per iteration (bounded by that loop's
+existing ~1s poll granularity, same bound every token already has) and yields any new entries as
+`StageEvent` objects alongside tokens.
+
+**Hard rule: progress indication is event-driven only.** Enforced on both sides, not merely convention:
+- **No timer-based advancement, anywhere.** `frontend/components/StageProgress.tsx` has no
+  `setInterval`/`setTimeout` driving what's rendered — every render is a pure function of the `stages`
+  prop, updated only when a real `"stage"` SSE event arrives (see the diagnostic-only timer exception
+  below, which affects a console warning, never what's displayed).
+- **No optimistic pre-rendering.** A stage is never shown before its own `"started"` event exists in
+  the received log — there is no fixed stage list ticked off as assumed-in-progress.
+- **A recurring stage is honest, not a regression.** The ReAct route can retrieve more than once across
+  iterations; `StageProgress.tsx`'s `deriveStatuses()` flips a stage from `"done"` back to `"active"` on
+  a repeat `"started"`, since the backend genuinely did start that stage again — never collapsed to a
+  single fixed row per stage id.
+- **Degrade honestly, loudly, once.** A query that finishes its pre-token phase having received zero
+  stage events (an older backend, or a route that emits none — `out_of_scope`, `calc_imperative`'s brief
+  ack) falls back to the same static `.meridian-cursor.is-loading` treatment the old code used, and
+  `StageProgress.tsx` logs one `console.warn` on unmount if that happened — a diagnostic signal only,
+  never rendered to the user and never altering what's shown.
+- **Recede without layout shift — a deliberate, narrower choice than a full cross-fade.** The caller
+  (`Chat.tsx`/`WorkspaceConversation.tsx`) keeps the exact same hard swap the old static string used
+  (`StageProgress` OR the streamed answer, never both mounted at once) rather than overlapping them for
+  a true cross-fade — mounting both simultaneously risks exactly the layout shift this prompt explicitly
+  prohibits if their natural heights differ even briefly. The "quiet transition" requirement is met
+  instead by each stage row's own entrance animation (`.stage-row`, a 250ms opacity/translateY reveal) —
+  the prompt's own stated alternative to a cross-fade. `prefers-reduced-motion` drops that animation
+  (and the active-stage pulse) to an instant state change, never removing the state change itself.
+
+**Per-stage latency in `query_log.jsonl`** — `QueryRecord.stage_timings_ms` (new field,
+`utils/query_logger.py`), populated by `compute_stage_timings_ms()` from the query's raw `stage_events`
+log. Sums duration across every occurrence of a stage id (not just the first — a stage repeating across
+ReAct iterations means real total time spent, not one sample), rounded to 0.1ms. A stage that never ran
+for a given query is **absent from the dict, never zero-filled** — `"reranking"` missing on a
+concise-mode query stays honestly distinguishable from a reranking stage that somehow completed in
+0ms. `dual_logging.py` wires this in at the same call site as every other `timings_ms`-adjacent field.
 
 ---
 
@@ -742,7 +1299,7 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 
 ## Hard Constraints
 
-- **Never commit** `.env`, `documents/`, `index_storage/`, `usage_logs/`, `training_data/`
+- **Never commit** `.env`, `documents/`, `index_storage/`, `usage_logs/`, `training_data/`, `projects.json`, `decisions.json`, `conversation_messages.json`, `logs/corpus_denials.jsonl`, `logs/demo_requests.jsonl`
 - **Never substitute models**: concise path must use `claude-haiku-4-5-20251001`; standard/detailed must use `claude-sonnet-4-6`. Do not collapse to a single model — latency budget depends on this split.
 - **Never increase** `chunk_size` above 512; current value is **384** — rebuild indexes after any change
 - **Never call** `build_agent()` from pages directly — call `run_query()` (ReActAgent/concise) or `answer_fast_path()` (`fast_path` route), which handle routing, caching, instrumentation, and agent lifecycle
@@ -752,7 +1309,913 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 - **Never display `full_query` in the chat UI** — always display only the clean user prompt
 - **Never use** `WidthType.PERCENTAGE` in docx output — breaks in Google Docs
 - **Never use** unicode bullet characters in docx — use `LevelFormat.BULLET`
-- **Never store** user data or project details permanently — Meridian is stateless per session
+- **Project/decision/conversation data (Prompt 29) is the one deliberate exception to statelessness** — `projects.json`/`decisions.json`/`conversation_messages.json` persist real client/project data by design (Workspace's whole point is project-scoped persistence) and must never be committed (see above). Outside of those three stores, still never persist user data or project details — the rest of Meridian (chat-only Standards Specialist, Calculator Library, usage/eval logs) remains stateless per session.
+- **Firm Precedent Register is additive + non-blocking** — the register (`public.decisions`, `precedent_store.py`, `routers/precedents.py`) must never alter, delay, reorder, or block the standards citation path. Any lookup failure or timeout: log loudly, emit nothing to the client — the standards answer must be provably unaffected either way. Never inject precedent into the token stream; it is a separate `precedent` SSE event emitted only after the answer stream completes.
+- **Precedent is tenant data, never corpus** — never touch `corpus_gate`, the corpus manifest, or the production status gate for anything precedent-related. No new binding modes. Precedent blocks must always be visually distinct from standard citations and carry a demo/unverified watermark — never render precedent in a way that implies it is verified firm practice.
+- **Manual precedent entry mints `status = 'demo'` only** — `POST /decisions` (precedent register) forces `status='demo'` server-side regardless of payload; there is no verification workflow. Never add one as a side effect of unrelated work. `clause_refs` are format-checked only, never validated against the corpus.
+- **No second FAISS index / no semantic retrieval for precedent** — matching is clause-ID exact join first (array overlap on `clause_refs`), keyword fallback over `decision_statement` only if zero clause matches. Do not add embeddings or a vector index for this table.
+- **Side-rail nav is chrome only (Prompt 32)** — `frontend/components/AppRail.tsx`/`ContextBar.tsx` and `backend/app/routers/me.py`'s `GET /me` must never gain logic that touches `corpus_gate`, retrieval, calculators, or binding — they only read the outputs those systems already produce (`RequestContext.binding_mode`, `tenant_name`), never decide anything. Never implement or alter conversation-persistence schema/endpoints as part of nav work. Never rename or delete `frontend/components/OldTopTabNav.tsx` — it is the pre-rail top-tab nav, deliberately retained-but-unmounted; removing it is a separate, explicit decision, not a nav-refactor side effect. The context bar carries context only, never navigation — do not add surface links to it. Never hardcode tenant/binding display values — always read them from `GET /me`/`RequestContext`, never fake a fallback.
+- **Knowledge Hub cards never render through the normative citation path** — `ClauseDetail.tsx`, `.clause-ref`, and the normative/guidance/uncertain badge are reserved for backend-verified `SourceItem`/`context_nodes` from real retrieval. A knowledge card's `source`/`source_page` is self-entered (typed into a Streamlit form) — it must always render as plain text, never through that component or class, in any current or future Knowledge Hub surface.
+- **`knowledge_cards.json` is a backup only** — Postgres `public.knowledge_cards` is the single source of truth as of the Knowledge Hub migration. Never reintroduce the JSON file as a write target for any code path, present or future.
+- **Never delete the Streamlit Knowledge Hub** — it remains the sole write-path (upload, index management, card add/edit/delete) until a dedicated write-path prompt lands for Next.js. Do not decommission or unlink it as a side effect of unrelated work.
+- **The Next.js Knowledge Hub (`/knowledge`) is read-only** — no add/edit/delete UI, no write endpoint. Do not add one without that being its own deliberate, separately-authorised prompt — see "Deferred" in the Knowledge Hub section below.
+- **Calc-chain clause resolution has exactly one resolver** — `rag/indexer.py`'s `resolve_clause(document_id, clause_id)` is the sole authority for whether a calc-chain input step's candidate clause reference is known to the corpus. `corpus_gate` is a *different* gate (whole-corpus servability, checked earlier in the request) — never conflate the two, and never add a second resolver or a "trust the typed text" fallback anywhere in `calc_chain_store.py` or its callers.
+- **A calc-chain step may never be persisted `trust_tier='normative'` without a resolved corpus binding with positional provenance** (`document_id`, `clause_id`, and `page` all non-null) — enforced structurally by the `calc_steps_normative_requires_binding` DB CHECK constraint (`supabase/migrations/0006_calc_chains.sql`), not merely by convention in `calc_chain_store.py`. An unresolved or fabricated clause reference must persist `trust_tier='precedent'` + `unverified_reference=true`, never rejected and never upgraded to normative by any later step.
+- **Compute steps invoke calculators only through the existing execute path** — `add_compute_step()` calls `calculators.registry.get_spec()` + `services.calc_extraction.normalise_confirmed_inputs()`, the same functions `POST /calculators/execute` uses, in-process. Never perform model arithmetic or a new/parallel compute path for calc-chain steps.
+- **Finalized calc chains are immutable — edits fork, never mutate.** Once `public.calc_chains.status='finalized'`, no code path may `UPDATE` that chain's own rows or its steps. `add_input_step()`/`add_compute_step()`/`add_decision_step()` must fork to a new `draft` version (`_fork_if_finalized()`) before inserting, setting the prior chain's `superseded_by` — this is the sole mechanism for progressing a finalized chain, never a re-finalize or in-place edit action.
+- **Semantic colour tokens are the only permitted colour reference in components.** No hex, `rgb()`, `hsl()`, or raw Tailwind colour utility (`amber-*`, `red-*`, `sky-*`, etc.) may appear in a component outside the exceptions named in "Colour Token System" below. `frontend/app/globals.css` is the single source of truth for every token, in both `:root` (light) and `[data-theme="dark"]`.
+- **Four independent colour axes exist — never conflate them.** *Corpus trust* (closed set of two: `--normative` pine/solid, `--precedent` amber/dashed — a third requires review, no generic `--info`/`--warning` slot exists by design); *citation resolution* (`--citation-resolved` has no token and renders as ordinary text, `--citation-no-position` sky, `--citation-unresolved` red); *field-provenance* (`--field-*`); *corpus/binding status* (`--corpus-status-*`). A component reaching for `--precedent` to express a corpus-status or field-provenance state is a category error, not a style choice.
+- **`--citation-unresolved` is red and must never be amber.** It is Meridian's hallucination signal — a citation the model produced that retrieval cannot account for. Rendering it in precedent-amber makes a fabricated citation visually indistinguishable from a legitimate firm precedent, which is the exact laundering the calc-chain schema CHECK constraints exist to prevent, arriving through the colour layer instead. Structural invariant, not a stylistic preference.
+- **Precedent surfaces are never flattened onto the normative plane.** `PrecedentPanel.tsx`/`PrecedentBadges.tsx` keep their own cordoned border/fill in every surface they appear on; the answer container they may sit beside/inside must never share their background.
+- **No status or progress string may be rendered that does not correspond to a stage the pipeline actually reports.** The SSE stream currently emits no in-progress stage events (see "Standards Specialist Theming" below) — a single honest static string is correct; a timer cycling through invented stage names is not, regardless of how plausible the copy reads.
+- **The Meridian cursor's animation is CSS-only, transform-based, and suppressed under `prefers-reduced-motion`.** The `§` glyph is never rotated (asymmetric side bearings make its ink box ≠ its em box, so rotation visibly wobbles it off-centre). No `requestAnimationFrame`, no JS-computed position, ever, in the token-delta path.
+- **No unused colour token.** A token with no call site is an attractor for scope-drift — the next component needing *some* similar colour will reach for it, and its meaning becomes whatever that component does. Delete it; add it back, named for what the new call site actually does, when a real one demands it.
+- **`--citation-unresolved` carries a border style distinct from both normative-solid and precedent-dashed** (currently dotted) — border style is a load-bearing channel in this grammar, not decoration; a hue change alone was judged insufficient to keep the hallucination signal distinguishable from precedent at a glance.
+- **`role="alert"` is reserved for stream failures.** A persistent, non-failure state of a piece of content (`not_in_sources`, future abstention states) is `role="status"` — it does not interrupt, because it is the product working, not the product breaking.
+- **Before using any colour token as text, check its contrast — a token existing and being audited for its *original* call site does not guarantee it clears 4.5:1 at a *new* one.** Two real failures were caught this way: `--color-accent` (2.02:1) and `--color-corpus-status-validated` (3.0:1) both fail as text despite being legitimately audited tokens; see "Standards Specialist Theming" below for the still-open resolution.
+
+---
+
+## Standards Specialist Theming (light/dark, colour tokens, Meridian cursor)
+
+Presentation-layer prompt: introduced a semantic colour-token layer (app-wide), light/dark themes,
+Standards Specialist surface unification (the streamed answer now sits directly in the reading
+field instead of inside a `bone` card), the `§` glyph promoted to an animated streaming cursor, and
+`Thinking...` replaced with an honest static status string. Additive to retrieval, `corpus_gate`,
+and the agent paths throughout — confirmed via `git diff --stat` (empty on `backend/app/query_logic.py`,
+`backend/app/sse.py`, `corpus_gate.py`, `rag/`, `agent/`, `calculators/`, `services/`) and, since that
+diff also carries substantial pre-existing uncommitted work from earlier sessions, cross-checked via
+file mtimes — none of those backend files carry this prompt's own session date.
+
+### Colour Token System
+
+Two-layer system in `frontend/app/globals.css`. **Primitives** (`--color-cream`, `--color-pine-900`,
+`--color-ink`, etc.) are the original Prompt-27 brand palette, unchanged, kept as raw values components
+should no longer reference directly. **Semantics** sit on top, naming a *role* — `--color-surface`,
+`--color-normative`, `--color-precedent-ink`, etc. — so `[data-theme="dark"]` can override the semantic
+layer alone, with zero call-site changes.
+
+**Four independent axes, governed separately — never conflate them.** Tokens on different axes may
+share a light-mode value by coincidence (several started life as the same stock Tailwind amber); they
+must never be aliased to each other, because dark mode moves them independently and they answer
+different questions:
+
+1. **Corpus trust** — where content comes from. Closed set of two: `--color-normative` (pine, solid
+   border/fill) and `--color-precedent`/`--color-precedent-subtle`/`--color-precedent-ink` (amber,
+   dashed). A third state requires review before being added.
+2. **Citation resolution** — whether a citation could be grounded, orthogonal to trust (a citation can
+   be normative-and-resolved, normative-and-unresolvable, precedent-and-resolved, etc.).
+   `--citation-resolved` has no token at all — a resolved citation is just ordinary `.clause-ref` text.
+   `--color-citation-no-position`/`-subtle`/`-ink` (sky) = the citation is verified, its position on the
+   page just couldn't be captured. `--color-citation-unresolved`/`-subtle`/`-ink` (red, **dotted
+   border**) = Meridian's hallucination signal — the model cited something retrieval never surfaced.
+   **This is a permanent, structural invariant, not a styling preference: it must never render in
+   amber, and must never be visually confusable with `--color-precedent` even at a fast glance.**
+   Rendering a fabricated citation in precedent-amber would make it indistinguishable from a
+   legitimate firm precedent — the same laundering the calc-chain schema CHECK constraints prevent,
+   arriving through the colour layer instead. Verified live, both themes: solid/dashed/**dotted** border
+   styles plus the red/amber hue split together make the two states distinguishable at a glance, not
+   just on inspection (see `WorkspaceConversation.tsx`'s `not_in_sources` notice).
+3. **Field-provenance** (`--color-field-stated`/`-default`/`-missing`/`-ambiguous`) — where a compute-step
+   or extraction-card form value came from. Adopted (`ExtractionCard.tsx`, `ComputeStepForm.tsx`).
+4. **Corpus/binding status** (`--color-corpus-status-production`/`-validated`/`-draft`/`-unknown`).
+   Adopted (`settings/page.tsx`) except `-validated` — see the contrast finding below.
+
+**Adopted** (both themes): surfaces/text, the full corpus-trust axis, `--color-citation-no-position`
+and `--color-citation-unresolved` (all three each), the field-provenance axis, three of the four
+corpus-status states, the app shell, every trust-tier call site, `--color-input-surface` (auth pages),
+and `--color-on-normative` — see below for the one pairing rule that matters when adopting it.
+
+**No unused tokens.** Every token defined in `globals.css` has at least one real call site as of this
+follow-on's completion (`--color-accent` is the sole partial exception — defined and structurally
+sound, but not usable as text/border at its two call sites; see below). A token with no call site is
+an attractor: the next component needing *some* similar colour will reach for it, and its meaning
+becomes whatever that component does. Don't add one speculatively.
+
+**Two real contrast findings, deliberately left unadopted, not silently patched:**
+- **`--color-corpus-status-validated` (amber-600) measures 3.0:1 against `--color-surface`** — the
+  identical under-the-floor value `--color-precedent` had *before* its own amber-600→700 fix earlier
+  in this feature. Fails as text (needs 4.5:1); the pre-existing raw amber-700 it would have replaced
+  already cleared that bar. Left on raw Tailwind at all three of its would-be call sites
+  (`settings/page.tsx`'s "Validated" badge and "Unverified" chip, `PdfViewerPanel.tsx`'s
+  corpus-watermark notice, `ContextBar.tsx`'s validation indicator) rather than shipping a contrast
+  regression. `production`/`draft`/`unknown` all measure 4.7–7.2:1 and are fully adopted — this is
+  isolated to `-validated` specifically.
+- **`--color-accent` (amber-500) measures 2.02:1** against both `--color-surface` and its own
+  `amber-50` hover fill — fails even the 3:1 UI-boundary threshold, let alone 4.5:1 for text. The
+  original code at both its call sites (`KnowledgeFacetRail.tsx`'s active-tag pill,
+  `MessageContent.tsx`'s citation hover/focus) used amber-500 for border and a *separately chosen*,
+  much darker amber-900 for text — a single-value token structurally can't reproduce that split.
+  Left unadopted at both.
+
+Both need one of: an `-ink` companion token (matching the `--color-precedent-ink` pattern), or the
+base value moving darker (matching `--color-precedent`'s own amber-600→700 precedent). Not decided
+here — flagged for the next round rather than guessed at.
+
+**A bug pattern hit three times across this feature and its follow-on, worth internalising before
+touching any of the above again**: adopting a container's background without *also* converting every
+text node inside it — including labels with **no colour class at all**, which silently inherit
+`body`'s theme-aware colour rather than staying pinned to their own still-unadopted card — produces
+text that's legible in light mode and nearly invisible in dark. Hit on `PrecedentPanel.tsx`'s
+decision-statement text, again on `/precedents`' own card list, and a third time as a genuinely
+pre-existing bug in `ExtractionCard.tsx`/`ComputeStepForm.tsx`'s field labels (present since `body{}`
+first became theme-aware, just never visually tested in dark until this follow-on). When adopting a
+surface, every text node inside it — explicitly coloured or not — moves with it in the same edit.
+A fourth variant: `--color-on-normative` is calibrated to pair with `--color-normative` specifically
+(which lifts in dark) — pairing it with the *static* `--color-pine-900` primitive instead (as the
+three auth-page submit buttons initially did) produces dark-on-dark once dark mode lifts one side of
+the pair and not the other. If a button's text moves to `--color-on-normative`, its background moves
+to `--color-normative`, together, not separately.
+
+### Dark Mode Mechanics
+
+- `[data-theme="dark"]` in `globals.css`, same semantic names as light, no new call sites anywhere.
+- `frontend/lib/theme.ts` — `ThemePreference` is `"system" | "light" | "dark"`; **"system" is
+  represented by the *absence* of the `meridian-theme` localStorage key**, never a stored literal, so
+  a stale value can never linger and diverge from actually following the OS.
+  `PRE_HYDRATION_THEME_SCRIPT` is inlined verbatim into `app/layout.tsx` via a `<script
+  dangerouslySetInnerHTML>` in `<head>` — runs before hydration, not in a `useEffect`, to avoid a
+  flash of the wrong theme. `<html>` carries `suppressHydrationWarning` for this specific, deliberate
+  reason (React will otherwise warn that server-rendered markup doesn't match the DOM at hydration
+  time — true and expected, since the script's whole purpose is to set `data-theme` in that gap).
+- `frontend/components/ThemeToggle.tsx` — three-state control (system/light/dark) in `ContextBar.tsx`,
+  not a binary switch, since a binary switch can't express "follow the OS." Listens for
+  `prefers-color-scheme` changes and re-applies only when the user is currently on "system" — an
+  explicit override is never silently clobbered by an OS-level change.
+- **`--color-surface-recessed` inverts its relationship to `--color-surface` between themes** — darker
+  than surface in light (chrome recedes), lighter than surface in dark (same "recessed" *reading*,
+  opposite *value* direction). `--color-input-surface` is a further, distinct step again — forms need
+  to read as raised/interactive, not just "a different flat colour."
+- **Dark values were re-derived, not inverted**, and required their own contrast audit — see the
+  session's Phase 1/Phase 2 reports for the full hand-computed WCAG ratio table. Two structural
+  findings worth preserving here:
+  - `--color-on-normative` is **not** cream in dark mode — it's `--color-surface` itself (deep
+    charcoal text on lifted pine). Cream-on-lifted-pine measures 2.76:1 and fails outright; this was
+    confirmed by computing it, not assumed.
+  - Sky (`--color-citation-no-position`) had to be pushed distinctly *blue*, not just *lighter*, in
+    dark mode — an earlier candidate value sat too close in luminance to lifted pine and risked the
+    teal-convergence failure mode the theming prompt's "Check B" existed to catch. Verified via a
+    dedicated swatch render (pine/amber/sky/red side by side in dark), not just the arithmetic.
+
+### The Meridian Cursor
+
+`frontend/components/MeridianMark.tsx` — the `§` glyph, one component replacing five previously
+hand-rolled occurrences (`Chat.tsx`, `AppRail.tsx`, `ContextBar.tsx`, `ChainReviewSheet.tsx`,
+`CalculatorsTabs.tsx`). No SVG asset exists or was created — this remains the literal Unicode
+section-sign character, set in Cormorant. Takes an optional `size`; never sets its own colour,
+relying on inheritance from whatever wraps it (every call site already carried the right colour on
+that wrapper).
+
+Two independent realisations of the same glyph, per the standing prohibition against JS-computed
+position in the token-delta path:
+
+- **`frontend/components/MeridianIdleCursor.tsx`** — a real, focusable `<button>` at the composer
+  (mounted only while no query is in flight), with a hover/keyboard-focus tooltip
+  ("Hi, I'm Meridian. How can I help?"), `Escape`-dismissible. The glyph itself is `aria-hidden`
+  (no semantic content); the button carries its own `aria-label="Meridian"` so a screen-reader user
+  tabbing through doesn't land on a silent, focusable dead stop — a deliberate reading of "the idle
+  mark is aria-hidden" as applying to the glyph, not the whole interactive control.
+- **`.meridian-cursor::after`** (`globals.css`) — the loading/streaming/settled states, a `::after`
+  pseudo-element, never an inline `<span>`. Confirmed live: selecting and copying a finished answer's
+  text yields no trailing `§` in either the DOM `Selection` or the system clipboard, and the glyph is
+  never announced by assistive tech, both because pseudo-element content is outside the accessibility
+  tree and outside text selection entirely — not a convention, a property of the mechanism. Applied
+  by `Chat.tsx` to the loading placeholder (`is-loading`, breathing pulse — opacity+scale,
+  transform-only, never rotated, since `§`'s asymmetric side bearings make rotation wobble it visibly
+  off-centre) and by `MessageContent.tsx` to its own answer `<p>` during streaming (`is-streaming`,
+  low-amplitude vertical bob, <2px). **Settled has no class of its own** — removing `is-streaming`
+  drops opacity back to the base rule's `0`, and only the base rule carries the `transition:
+  opacity 400ms ease-out`, so "fade out" and "never stays parked" both fall out of one CSS rule.
+  Caught and fixed live: an early version dropped the *entire* `meridian-cursor` class (not just
+  `is-streaming`) once a message finished, which deleted the transition along with it — the cursor
+  vanished instantly instead of fading. The base class must always stay present; only the state
+  class toggles.
+- `prefers-reduced-motion: reduce` — loading drops to `opacity: 0` (no static substitute; the status
+  text below communicates "something is happening" instead), streaming keeps the glyph visible but
+  drops the bob, and idle's blink is dropped too (a deliberate choice, not the only valid one — the
+  prompt allowed "blink, or nothing"; picked "nothing" since, unlike the pre-existing marquee which
+  pauses on hover, this animation runs continuously beside the primary input control).
+
+### Status Text
+
+`Thinking...` → **"Preparing your answer…"**, one fixed honest string, `role="status"` +
+`aria-live="polite"`. Not a per-query or per-route variant, and explicitly not a timer cycling through
+invented pipeline stages — confirmed during recon that the SSE stream emits no in-progress stage
+events at all (`meta` fires once, after routing has already resolved; nothing marks
+retrieval/clause-resolution/drafting as "happening now"). Mount/unmount condition itself was
+untouched — already correct before this prompt, since `query_logic.py` buffers the ReAct trace
+server-side and never emits a `token` event before its own `Answer:`-marker check passes, so
+"first token received" and "marker buffer flushed" are the same instant client-side.
+
+**Named, not solved**: the silent window between `meta` and first token is 30–120s on agent/detailed
+routes, and one static string plus a pulsing glyph is thin cover for a wait that long — exactly the
+window a user reads as hung. The honest fix is a backend prompt emitting real stage events; `meta`
+already carries `route` for free, so even a coarse route-derived line would be truthful without
+inventing anything. Not built here, by explicit instruction — flagged both in code (`Chat.tsx`, at
+the status-text call site) and here for whenever that prompt is scoped.
+
+**`role="alert"` is reserved for stream failures.** `Chat.tsx`'s `m.error` line and
+`WorkspaceConversation.tsx`'s history-load failure use it; nothing else should. A persistent state of
+a piece of content that isn't a failure — `WorkspaceConversation.tsx`'s `not_in_sources` notice, any
+future abstention/"I don't have enough to answer" state — is `role="status"` (or plain semantic
+markup), not `role="alert"`: it doesn't interrupt, because it isn't the product breaking, it's the
+product working. This anticipates the agent-exhaustion prompt in particular — whoever wires abstention
+there should not reflexively reuse the error region's role.
+
+---
+
+## Side-Rail Navigation Shell (Prompt 32) — SUPERSEDED
+
+**This entire section describes the three-region chrome (feature rail + separate query-history
+sidebar + top bar) that the App Shell Consolidation (below) replaced with a single sidebar and no
+top bar.** `ContextBar.tsx` and `QueryHistoryPanel.tsx` no longer exist; `AppRail.tsx` now owns all
+four shell regions. Kept below as historical record of how the rail arrived at its current shape —
+see "App Shell Consolidation" for the current, authoritative contract. Do not use anything below as
+a guide to current file structure without cross-checking it against that section first.
+
+Replaced the top-tab header (`frontend/app/(app)/layout.tsx`) with a collapsible left mode rail
+(`frontend/components/AppRail.tsx`) + a slim read-only context bar (`frontend/components/ContextBar.tsx`).
+Chrome only — no retrieval/corpus_gate/calculators/binding/conversation-persistence changes.
+
+**Rail surfaces — exactly three, on purpose:** Standards Specialist (`/`), Calculators (`/calculators`),
+Knowledge Hub (`/knowledge`, internal — retargeted from an external Streamlit link in the Knowledge Hub
+migration's Phase 4, see below). **Workspace is deliberately omitted** even though it's
+documented elsewhere as Meridian's primary product surface — omitted on explicit instruction, not
+oversight; there is currently no rail entry point into `/workspace`. Settings is not a rail item either —
+it folds into `ContextBar.tsx`'s account section (shows the signed-in email, links to `/settings`).
+
+**Knowledge Hub link (superseded)** — originally linked out to `NEXT_PUBLIC_KNOWLEDGE_HUB_URL`
+(Streamlit) since no Next.js route existed yet. Retargeted to the internal `/knowledge` route once one
+did; `KNOWLEDGE_HUB_URL` now lives in `lib/api.ts` and is used only by that page's own
+"Manage cards in Streamlit" links, not by the rail. See "Knowledge Hub" below.
+
+**Expand mechanics** — two independent triggers, both able to expand the rail from ~60px (icon-only) to
+~210px (icon+label):
+- Hover-to-peek, gated behind `window.matchMedia("(pointer: fine)")` — desktop pointers only; never
+  triggers from a touch tap.
+- Pin toggle at the rail foot, persisted to `localStorage` (`meridian.rail.pinned`) — the primary
+  interaction on touch, since touch has no hover. The pin control itself is always rendered (icon always
+  visible even when collapsed), so it's reachable without ever expanding the rail first.
+
+Accessibility floor: full keyboard tab order (brand → 3 surfaces → pin), `aria-current="page"` on the
+active surface link only (never set on the external Knowledge Hub link), visible `focus-visible` rings
+on every interactive rail element, and the width transition drops to `transition-property: none` under
+`prefers-reduced-motion: reduce` (Tailwind's `motion-reduce:` variant — no custom media query needed).
+
+**`GET /me`** (`backend/app/routers/me.py`, alongside the pre-existing `GET /me/corpora`) — added for the
+context bar's tenant · binding chip. Depends on the existing `get_request_context()` (unmodified),
+so `binding_mode`/`corpus_id` are read, never recomputed. `entitlements.get_tenant_name(tenant_id)`
+(new, read-only `SELECT name FROM public.tenants`) supplies the display name. Kept as a separate
+endpoint rather than folded into `/me/corpora` because that endpoint returns a bare `list[CorpusInfo]`
+with an existing consumer (`settings/page.tsx`) — changing its shape would be a breaking change for
+no reason.
+
+**Old top-tab nav** — `frontend/components/OldTopTabNav.tsx` is the pre-rail header, extracted verbatim
+out of `(app)/layout.tsx` rather than deleted (retained-but-unmounted, per instruction). Nothing imports
+it. Left for a manual decision on removal once the rail has been signed off.
+
+**Standards-only query-history panel (Phase 2)** — `frontend/components/QueryHistoryPanel.tsx`, mounted
+via `frontend/app/(app)/(standards)/layout.tsx`. This route group (adds no URL segment) wraps only
+`(standards)/page.tsx` ("/" — moved here from the old `(app)/page.tsx`) and the new
+`(standards)/chat/[conversationId]/page.tsx` — Calculators/Settings/Workspace/Drawing Library sit as
+route-group siblings, so the panel is structurally absent there, not conditionally hidden. Consumes the
+pre-existing `GET /conversations` (list, Today/Earlier grouped by `updated_at`) and
+`GET /conversations/{id}` (detail, loaded on selecting a row) via `frontend/lib/api.ts`'s
+`listConversations()`/`getConversation()` — both endpoints existed with no frontend consumer before this.
+`primary_standard` is always `null` today (the column is read everywhere but never written by
+`pg_store.persist_query()`) — the panel renders it conditionally and never fabricates a value.
+
+`components/Chat.tsx` gained an optional `initialConversationId` prop (set only by the `/chat/[id]`
+route): on mount it fetches that conversation's messages via `getConversation()` and reconstructs
+`DisplayMessage[]` from each message's `payload` (route/detected_standards/query_id — the same jsonb
+shape `dual_logging.py` already writes). It also now threads `conversation_id` through
+`QueryRequestBody` (backend `POST /query` already accepted this field, unused by any frontend caller
+until now) and captures the server-resolved id from the `"done"` SSE event's `conversation_id` field, so
+every turn after the first attaches to the same conversation instead of creating a new one each time.
+Since the first turn of a fresh "/" chat creates its conversation row without any navigation happening,
+`Chat.tsx` fires a `window` `"meridian:conversation-updated"` event the moment it learns the new id, which
+`QueryHistoryPanel.tsx` (a route-group sibling, not an ancestor/descendant) listens for to refetch —
+alongside its own per-navigation refetch keyed on `pathname`.
+
+**Known environment characteristic, not a bug:** `GET /me`, `GET /calculators/meta`, and
+`GET /conversations/{id}` have all been observed taking several seconds end-to-end in this sandboxed
+environment (Postgres round-trip latency), occasionally producing a transient 401 on the very first
+authenticated fetch right after a login redirect that self-resolves on the next request. Confirmed via
+direct reproduction that this is pre-existing environment/connection latency, not something introduced
+by the side-rail or history-panel work — do not "fix" it by adding request-level workarounds as part of
+chrome-only nav work.
+
+**Responsive (Phase 3), breakpoint = Tailwind `md` (768px):**
+- `AppRail.tsx` renders both the desktop `<aside>` (`hidden md:flex`) and a fixed bottom tab bar
+  (`md:hidden fixed bottom-0 inset-x-0`) with the same three surfaces, short labels, and
+  `aria-current` logic — no hover/pin state in the bottom-bar variant (always fully labelled, nothing
+  to expand). `(app)/layout.tsx`'s `<main>` carries `pb-14 md:pb-0` so content never renders underneath
+  the fixed bar.
+- `QueryHistoryPanel.tsx` renders three presentations from one component/one fetch state: the desktop
+  persistent column (`hidden md:flex`), a slim `md:hidden` trigger bar ("History" button + "+ New
+  query") that replaces the column in normal flow, and a full-screen backdrop + slide-in overlay
+  (`fixed inset-0`) opened by the trigger button — closes on backdrop tap or on any navigation within
+  the route group (a conversation selected, or "+ New query"). `(standards)/layout.tsx` is
+  `flex-col md:flex-row` so the trigger bar stacks above content on mobile instead of sitting beside it.
+- `ContextBar.tsx`'s tenant · binding chip is `hidden sm:flex` (640px) — confirmed via visual testing
+  that showing brand + surface + chip + account together overlaps at ~390px; tenant/binding is still
+  visible in full on `/settings`. The account email link truncates (`max-w-[45vw] sm:max-w-none`)
+  rather than pushing the row's width.
+
+---
+
+## App Shell Consolidation
+
+Collapses the three-region chrome above (feature rail + separate query-history sidebar + top bar)
+into **one sidebar, four regions, no top bar, no divider.** `frontend/components/AppRail.tsx` is now
+the entire app shell; `ContextBar.tsx` and `QueryHistoryPanel.tsx` are deleted, not hidden. Layout and
+information-architecture only — no retrieval/corpus_gate/calc-engine change.
+
+**The four regions, top to bottom, exactly one scroller:**
+
+1. **Brand mark** (§ + "Meridian") — fixed.
+2. **Primary navigation** — fixed. One list now (`NAV_ITEMS`), ending with Precedents — the old
+   `RAIL_ITEMS`/`PROVISIONAL_ITEMS` split (its own divider, muted styling for the "provisional" tier)
+   is gone; every entry reads the same way. No behavioural change to routing, just presentation.
+3. **Conversation history** (`HistorySection.tsx`) — **the only scroller.** `flex-1 min-h-0
+   overflow-y-auto` on this region only; regions 1/2/4 are `shrink-0`. The `<aside>` itself is
+   `h-screen` (a hard viewport bound, not `min-h-screen`) — required for region 3's `flex-1` to
+   actually constrain rather than let the whole column grow past the viewport, which is what "history
+   pushes the bottom region off-screen" would look like if this were wrong. **`(app)/layout.tsx`'s
+   own outer wrapper is deliberately left at `min-h-screen`, not `h-screen`** — a flex child with an
+   explicit height overrides the container's default `align-items: stretch` regardless of the
+   container's own height, so the sidebar stays pinned to the viewport independent of how tall any
+   given page's content is. Forcing the outer wrapper to `h-screen` too would flip every other page's
+   (Calculators, Knowledge, Precedents, Drawings, Workspace) normal document-level scroll into an
+   internal-scroll-container model — a materially bigger change than this consolidation's actual
+   scope, so left alone.
+4. **Pinned bottom region** — fixed. `AccountFooterPopover.tsx` + `SettingsFooterPopover.tsx` + the
+   pin control. Always visible regardless of region 3's scroll position, at any history length.
+
+**History is now global, not Standards-only.** The old `QueryHistoryPanel.tsx` was structurally
+scoped to `(standards)/layout.tsx` (present only on `/` and `/chat/[id]`). `HistorySection.tsx` is
+mounted inside the app-wide `AppRail.tsx`, so it fetches and renders on every route now — the
+literal, unambiguous reading of "one sidebar... history directly below Precedents," not a
+route-conditional region. Fetch/ordering/grouping logic is unchanged verbatim from
+`QueryHistoryPanel.tsx` — only where it renders changed.
+
+**`HistorySection.tsx` is deliberately presentational, not self-fetching.** It's rendered in two
+places at once — the persistent desktop column and the mobile drawer — and only one is ever visually
+relevant, but the desktop `<aside>` stays *mounted* (just CSS-hidden via `hidden md:flex`) even on a
+narrow viewport. Two independently-fetching instances would double the `GET /conversations` request
+rate for no reason. `AppRail.tsx` owns the fetch/state (mirroring how it already owns `pinned` /
+`drawerOpen`) and passes it down as a `data` prop to both render locations — one fetch, two render
+sites, reproducing the property the old single-component `QueryHistoryPanel` got for free from its
+own shared `listBody` variable. **`AccountFooterPopover`/`SettingsFooterPopover` do NOT get this same
+treatment** — each is still a self-fetching component rendered twice (desktop + mobile drawer), so
+opening the mobile drawer re-fetches profile/discipline-options data the (CSS-hidden) desktop
+instance already has. Left as a known, minor, accepted tradeoff — those components pre-date this
+consolidation and their fetch cost (one-time profile data, not a growing list) is much smaller than
+history's; revisit only if it becomes a real problem.
+
+**The old `historyCollapsed` mechanism (`StandardsLayoutContext`) is deleted, not preserved.** It let
+`Chat.tsx` ask `QueryHistoryPanel` to hide its desktop column to recover horizontal width for the PDF
+source viewer panel — needed because that panel was a *separate* ~256px column competing with
+`Chat.tsx`'s own content area for the same horizontal budget the PDF viewer also needed. Now that
+history lives inside the rail's own fixed 60–210px footprint (a vertical sub-region, not extra
+horizontal width), the content area's available width is `[viewport − rail width]` regardless of
+history's scroll state — there is nothing left to recover. Confirmed via this reasoning before
+deleting, not assumed.
+
+**Where conversation-scoped vs. account-scoped controls live — the rule that matters going forward:**
+- **Conversation-scoped** (mode selector, "sources in scope", anything about *this* answer) — belongs
+  in the **composer** (`Chat.tsx`), never the sidebar. `SourcesInScope.tsx` and the mode selector both
+  already live there and were left untouched by this consolidation.
+- **Account-scoped** (identity, discipline, appearance, sign-out) — belongs in the **sidebar's pinned
+  bottom region** (`AccountFooterPopover.tsx` / `SettingsFooterPopover.tsx`), never floating in the
+  content area.
+- **App-wide status** (which tenant/corpus binding this session is under) — folded into the existing
+  `AccountFooterPopover.tsx` rather than given a new standalone icon. It used to live in
+  `ContextBar.tsx`'s tenant · binding chip (`GET /me`'s `tenant_name`/`binding_mode`); that popover
+  already showed `organisation_name` (the same underlying identity), so `binding_mode` was added
+  alongside it — one consistent home, not a second one invented for a single field.
+
+**The real ThemeToggle moved back into `SettingsFooterPopover.tsx`, reversing a prior deliberate
+decision — flagged, not silent.** The Account & Settings Chrome Rework's Phase 5 put a disabled
+placeholder there on purpose ("dark mode will be specified separately"), since Phase 3 had duplicated
+the real control in both places and Phase 5 wanted exactly one working copy, in `ContextBar.tsx`.
+Deleting the top bar entirely would have deleted the app's *only* working theme control as a side
+effect of a prompt that explicitly promises no behavioural changes — confirmed as a real conflict at
+this consolidation's own Phase 0 gate, resolved by explicit confirmation before building it, not
+assumed. `frontend/lib/theme.ts` and the light/dark token system are unchanged; this only relocates
+the existing, already-functional control to its one remaining home.
+
+**Mobile:** one drawer pattern now, not two. The old bottom tab bar (`AppRail`, 3 items, no
+account/settings) and the old `QueryHistoryPanel` trigger-bar-and-overlay are both gone, replaced by
+a single small floating trigger (`fixed top-3 left-3`, `md:hidden`) opening a scrim + slide-in drawer
+containing all four regions at once. This also fixes a real, previously-undiscovered gap: mobile had
+*zero* account/settings access after the Account & Settings Chrome Rework's Phase 4 removed
+`ContextBar.tsx`'s account link (that phase's own comment claiming "mobile's account entry point
+remains ContextBar.tsx's top-right link" was already stale by the time this consolidation started) —
+found during this consolidation's Phase 0 recon, fixed as a natural byproduct of building region 4
+into the drawer correctly, not a deliberately separate fix.
+
+---
+
+## Firm Precedent Register (demo-tier)
+
+Tenant-scoped historical engineering decisions, surfaced alongside Standards Specialist answers via
+clause-ID join and independently browsable/searchable in their own view. **Demo-tier by design**:
+seeded example data + basic manual create only — no passive capture pipeline, no verification
+workflow, no validation harness. Purpose is to demonstrate breadth of capability, not to ship a
+verified feature (see Hard Constraints above for the non-negotiable behavioural rules this implies).
+
+**Conceptually this is the Knowledge Hub's future "decision records" card type**, given its own
+surfacing path only because the Knowledge Hub is still Streamlit-only and mid-migration (see
+"Prompt 27" in `CHANGELOG.md`). It is deliberately built self-contained — its own route, its own
+sidebar entry, no shared "knowledge base" shell in Next.js — so it can fold into the migrated Hub
+later without rework. Do not build a broader knowledge-base section around it in the meantime.
+
+**Naming collision — read before touching either system.** `public.decisions` (this feature) and the
+pre-existing project-scoped decision-capture feature (`decisions.json` / `backend/app/decisions_store.py`
+/ `GET·POST /projects/{id}/decisions` / `GET /decisions/{id}`, Prompt 29 D4 — see "Conversation
+Persistence" section's sibling concepts) share the word "decision" but are otherwise unrelated: one is a
+flat-JSON, per-project "tag this answer as a notable call" log; the other is a Postgres, tenant-wide firm
+precedent library independent of any project or conversation. To keep them apart in code, this feature's
+backend modules are named `precedent_store.py` / `routers/precedents.py`, never `decisions_store.py`/
+`decisions.py` (those names are taken). The route paths `GET·POST /decisions` (bare, this feature) do
+not collide with `GET /decisions/{id}` (existing feature) at the FastAPI routing level — different path
+shapes — but read both docstrings before assuming which "decisions" a given piece of code means.
+
+**Schema (`supabase/migrations/0004_decisions.sql`, applied via `_precedent_register_phase1_apply.py`,
+same direct-psycopg2-via-pooler pattern as prior migrations — not `supabase db push`):** `public.decisions`
+— UUID PK, `tenant_id` FK to `tenants` (cascade delete, tenant-axis only, never a `corpus_id` column),
+`project_name`/`building_type`/`jurisdiction`/`decision_date`/`decision_statement`/`rationale`/`author`
+(all `NOT NULL`), `equipment_spec` (nullable), `clause_refs text[]` (format: `"{document_id}::{clause_id}"`,
+e.g. `"AS 1668.2-2012::4.4.3"` — the same `"X::Y"` joining convention already used for NCC state-schedule
+clause IDs elsewhere in the corpus), `status` (`CHECK IN ('verified','superseded','demo')`, defaults
+`'demo'`), `superseded_by` (nullable self-referencing FK, `ON DELETE SET NULL`), `created_at`. Indexes:
+`decisions_tenant_idx` (btree) and `decisions_clause_refs_idx` (GIN on `clause_refs`, the Phase 2 exact-join
+hot path). RLS enabled, no policies — same service-role-bypasses-RLS defense-in-depth posture as every
+other tenant table.
+
+**`status` and `superseded_by` are independent dimensions — do not conflate them.** `status` models a
+future verification tier (`verified` vs `demo`) that this prompt does not build a workflow for — manual
+entry mints `status='demo'` unconditionally. `superseded_by IS NULL` is the actual "is this precedent
+current" signal used by the Phase 2 lookup (`non-superseded` = `superseded_by IS NULL`), independent of
+whatever `status` value a row carries. A row can in principle be `status='verified'` AND superseded by a
+newer verified row simultaneously once a verification workflow exists — this prompt just doesn't exercise
+that combination. Seed data keeps every row (including the demonstrated superseded/superseding pair) at
+`status='demo'`, wiring only `superseded_by` to show the model.
+
+**Seed data** (`evals/seed/demo_decisions.jsonl`, 10 rows, `_precedent_register_phase1_seed.py` —
+idempotent, dedups by `(tenant_id, project_name, decision_statement)` since there is no drawings-style
+seed-marker column here): clause_refs deliberately match clauses already exercised by
+`evals/golden_set.jsonl` and the demo query set — `AS 1668.2-2012::4.4.3`/`::3.3.2.2` (carpark, kitchen
+exhaust), `AS/NZS 3500.1:2021::3.3.2`/`::4.5` (residual pressure, backflow — the latter is the
+superseded/superseding pair), `AS/NZS 3500.4:2021::1.11.1`/`::1.11.2` (TMV, hot water storage),
+`AS/NZS 3500.2:2021::6.6.1` (grease arrestor), `NCC 2022 Volume One::E2D12` and
+`NCC 2022 Volume Three::B2D5` (carpark exemption, TMV outlet limit), `AIRAH Technical Handbook 4th
+Edition::9.4` (heat load). Seeded into both the real tenant (`isleslachlan`) and the `pw-verify-test`
+tenant used for Playwright verification (see the side-rail work above) — never into any tenant not
+explicitly named on the command line; the script exits loudly rather than guessing when more than one
+tenant exists and `--tenant-id` is omitted.
+
+**Backend lookup + endpoints (Phase 2):**
+- `backend/app/precedent_store.py` — `lookup_precedents(clause_refs, tenant_id, limit=5)` (clause-ID
+  array-overlap join first, `superseded_by IS NULL`; keyword fallback ILIKE over `decision_statement`
+  only, using the `document_id` portion of each `clause_ref` split on `"::"`, only if the exact join
+  returns zero rows), `search_precedents(...)` (the `GET /decisions` backing query — ILIKE across
+  `project_name`/`decision_statement`/`rationale` when `q` is given, exact-match `building_type`/
+  `jurisdiction` filters), `create_precedent(...)` (forces `status='demo'` unconditionally — the SQL
+  literal never reads a client-supplied status at all), `validate_clause_ref_format(...)` (regex format
+  check only, never a corpus existence check).
+- `backend/app/routers/precedents.py` — `GET /decisions` (search/list) and `POST /decisions` (manual
+  entry, 201, `PrecedentCreate` accepts and silently ignores a `status` field). Both depend on the
+  existing `get_request_context()` like every other tenant-scoped endpoint — this is reuse of the
+  standard auth dependency, not new corpus_gate involvement.
+- **Integration point**: `backend/app/query_logic.py`'s `process_query()` gained an optional
+  `tenant_id: str | None = None` parameter (threaded from `query.py`'s `ctx.tenant_id`; the only real
+  caller — confirmed via search). Right after the `sources`/`calculation` events and before `done`, if
+  `tenant_id` is set, `_build_precedent_clause_refs()` derives `"{document_id}::{clause_id}"` keys from
+  the SAME `sources_payload` already built for the `sources` event (no independent retrieval), calls
+  `lookup_precedents()`, and — only on a non-empty result — emits a separate `precedent` SSE event.
+  The entire block is one `try/except Exception`, logging to stderr and emitting nothing on any
+  failure. **Verified live**: a real query resolving to a seeded clause (`AS/NZS 3500.1:2021::3.3.2`,
+  residual pressure) correctly emitted the matching "Riverside Residences" precedent, immediately
+  followed by a normal `done` event; a query with no seeded match emitted no `precedent` event and
+  `done` fired cleanly either way.
+- **A real bug was caught and fixed here, worth knowing about**: the first live test emitted `sources`/
+  `calculation` correctly but then an `error` event instead of `precedent`+`done` — `created_at` came
+  back from Postgres as a native `datetime`, which isn't JSON-serializable, and that failure surfaced
+  one stack frame away from this block (at `format_sse()`'s `json.dumps()` call in `query.py`'s shared
+  event loop, which also formats `done`), so it was NOT caught by the try/except here and took `done`
+  down with it — the opposite of the required behaviour. Fixed two ways: (1) `created_at::text` added
+  to `_SELECT_COLUMNS` alongside the existing `decision_date::text`/`superseded_by::text` casts: (2)
+  defense-in-depth — the precedent block now does its own `json.dumps(event_data)` round-trip *inside*
+  its own try/except before yielding, so any future non-serializable field is caught here rather than
+  leaking into the shared SSE-formatting layer. Any future column added to this table's `SELECT` must
+  be JSON-primitive (text/number/bool/null/array-of-those) or explicitly cast — this is now enforced
+  structurally, not just by convention.
+
+**Frontend (Phase 3):**
+- `frontend/components/precedents/PrecedentBadges.tsx` — `DemoBadge`/`SupersededBadge`/
+  `SupersededNotice`/`ClauseRefChips`, deliberately reusing the exact dashed-amber-border +
+  amber-50-fill + clock-glyph visual grammar `components/drawings/TrustBadge.tsx` already
+  established for "unverified tenant precedent" — same kind of thing, same visual language, not a
+  new pattern. A row's `SupersededBadge` (muted grey, solid border) is intentionally the visual
+  opposite of `DemoBadge` (amber, dashed) so a superseded row never looks live.
+- `frontend/components/precedents/PrecedentPanel.tsx` — the "Firm Precedent" panel. Mounted by
+  `Chat.tsx` only when a message's `precedents` field is populated (set from the `precedent` SSE
+  event — absent otherwise, never an empty-state placeholder). Dismissible (local `useState`, resets
+  per page load — not persisted). Always carries the demo badge and an explicit "not a verified
+  standards citation" line; never rendered in a way that could imply verified firm practice.
+- `frontend/app/(app)/precedents/page.tsx` — standalone register view, built self-contained (its own
+  fetching, no shared "knowledge base" shell) per the prompt's information-architecture requirement.
+  Search box + `building_type`/`jurisdiction` `<select>` filters (options derived from one unfiltered
+  fetch on mount, so they don't shrink to nothing once a filter narrows the visible list) +
+  `PrecedentForm.tsx` ("+ New Decision", create-and-read only, no edit/delete UI, client-side
+  required-field + clause_ref-format checks mirroring the backend's, which remains the authority).
+- **Sidebar entry** — `frontend/components/AppRail.tsx`'s `PROVISIONAL_ITEMS` (`"Drawing Library"` →
+  `/drawings` and `"Precedents"` → `/precedents`), rendered in their own small `<nav>` block below a
+  visual divider, separate from `RAIL_ITEMS` and the mobile bottom bar. Deliberately NOT merged into
+  either — adding more peers to `RAIL_ITEMS` (Prompt 32's own literal 3-item scope) or to the bottom
+  bar would be exactly the "pre-empt/restructure the nav-rail layout" that prompt was told not to do.
+  Relocating or removing any one of these entries later (e.g. once Drawings/Precedents fold into the
+  migrated Knowledge Hub) is a one-array, one-block change. The Drawing Library entry was added
+  afterwards, on direct request, following this exact same established pattern — confirming it as the
+  precedent to follow for any future minimal sidebar addition, not a one-off.
+- **Verified live** (Playwright): sidebar entry present and navigable; a real query resolving to a
+  seeded clause renders the dashed-amber "Firm Precedent" panel with the demo badge, dismisses
+  cleanly; `/precedents` search and both filters narrow the list correctly; manual creation via the
+  form produces a new row carrying the demo badge regardless of input; the seeded superseded row
+  renders with a visually distinct solid/muted treatment and its warning notice, never the amber
+  "live precedent" styling.
+- **Known gap, not built**: precedents are NOT persisted into conversation history (`dual_logging.py`'s
+  payload shape was intentionally left untouched — out of this prompt's explicit scope) — reloading a
+  past conversation via `/chat/[id]` will never re-show a "Firm Precedent" panel for an earlier turn,
+  even if one appeared live when that turn first streamed.
+
+---
+
+## Knowledge Hub — Postgres migration (faithful, not the typed-card architecture)
+
+**This is NOT the typed-card / status-gate / `card_gate` / boards / "company-brain" architecture** —
+that stays deferred, behind standards proof-of-value. This migration is scoped narrowly: lift the
+*existing* flat-file card shape into tenant-scoped Postgres, nothing more, so the Hub stops being the
+lone flat-file holdout beside `conversations`/`drawings`/`decisions`. Streamlit remains the sole
+write-path; a read-only Next.js browse tab is a later, separate phase.
+
+**Schema (`supabase/migrations/0005_knowledge_cards.sql`, applied via
+`_knowledge_hub_phase2_apply.py`):** `public.knowledge_cards` — UUID PK, `tenant_id` FK→`tenants`
+(same cascade-delete pattern as every other tenant table), `title` (NOT NULL), `topic`/`discipline`/
+`summary`/`content`/`source`/`source_page` (NOT NULL, default `''`), `tags text[]` (GIN-indexed),
+`pinned`/`ai_generated` (bool, default `false`), `colour`/`icon` (nullable — always populated by
+`add_card()`'s `setdefault()` logic in practice, but the schema doesn't require it), `created_at`/
+`updated_at`. RLS enabled, no policies — same deny-by-default-for-direct-clients posture as every
+other table; `utils/knowledge_cards.py` connects with direct database credentials that bypass RLS.
+
+**`utils/knowledge_cards.py` is repointed from JSON to Postgres, contract preserved.** Every function
+keeps its exact original signature plus one new trailing optional `tenant_id: str | None = None` —
+`streamlit_app/pages/03_Knowledge_Hub.py` and `utils/seed_cards.py` call these functions with zero
+tenant args today and are completely unchanged. When `tenant_id` is omitted, `_resolve_tenant()`
+reads **`MERIDIAN_DEFAULT_TENANT_ID`** (required env var) — this fails loudly rather than falling back
+to "the sole tenant in `public.tenants`", because there is no longer a sole tenant (a second,
+`pw-verify-test`, tenant already exists from prior Playwright verification work). Set this env var to
+your real tenant's `tenant_id` before running Streamlit's Knowledge Hub.
+
+`search_cards()`'s free-text `query` scoring is deliberately **in-process, not SQL** — `tenant_id` and
+the `discipline`/`tags` filters are pushed to the `WHERE` clause (cheap, exact predicates), but the
+title=3/tag=2-each/summary=1/content=1 relevance scoring runs in Python over the already-scoped result
+set, reusing the exact original scoring code verbatim. Re-deriving that scoring in raw SQL risked
+subtle behavioural drift from what Streamlit has always shown; the known data volume (<500 cards per
+tenant) makes in-process scoring free in practice. **One pre-existing quirk, preserved deliberately
+rather than fixed**: `load_cards()`'s docstring says "pinned first, then `updated_at` descending", but
+the actual sort was always ascending overall on `(not pinned, updated_at)` — oldest-updated-first
+within each pin tier, not newest-first. The Postgres-backed version reproduces this exact (undocumented,
+real) behaviour rather than the docstring's stated intent.
+
+**A real bug was found and fixed via live verification, worth knowing about**: neither
+`streamlit_app/app.py` nor `03_Knowledge_Hub.py` imports `config.py` (the module that calls
+`load_dotenv()` for the rest of the app) — the JSON-backed card store never needed any env var, so
+this gap was invisible. Confirmed live: navigating straight to the Knowledge Hub page as the *first*
+page in a fresh Streamlit session raised `MERIDIAN_DEFAULT_TENANT_ID is not set` even with a correct
+`.env`, purely because `load_dotenv()` had never run yet in that process. Fixed by calling
+`load_dotenv()` directly at the top of `utils/knowledge_cards.py` itself (idempotent, safe regardless
+of what else has or hasn't already loaded it) — the module must not depend on some other page having
+been visited first in the same session.
+
+**Data migration** (`_knowledge_hub_phase2_migrate_data.py`, `--tenant-id` required, never guessed):
+upserts every row from `knowledge_cards.json` (17 cards) into Postgres, on conflict-by-`id` so re-runs
+are safe. **`knowledge_cards.json` is retained on disk as a backup only** — never read or written by
+`utils/knowledge_cards.py` anymore, and must not be reintroduced as a write target.
+
+**Verified live**: Streamlit's Knowledge Hub Browse mode renders all 17 migrated cards correctly from
+Postgres (titles, icons, discipline badges, tags, summaries all match the original JSON exactly);
+Manage mode's "+ Add Card" round-trips correctly through the real UI; `update_card()`/`delete_card()`
+round-trip correctly via direct function calls. `seed_knowledge_base()` (auto-invoked on every Hub
+page load) correctly no-ops once ≥5 cards exist, unaffected by the backend swap.
+
+**Backend read + facet endpoints (Phase 3):**
+- `backend/app/knowledge_hub_store.py` — a SEPARATE module from `utils/knowledge_cards.py`, not a
+  reuse of its `search_cards()`/`load_cards()`. That module's Streamlit contract (preserved exactly
+  in Phase 2) doesn't support the filter set (`topic`/`pinned`/`ai_generated`) or pagination this
+  read path needs, and growing new parameters onto a function built for a different caller risked
+  the drift Phase 2 was explicitly told to avoid. Same table, two independent focused read
+  implementations — the same split `precedent_store.py` already has from `decisions_store.py`.
+  `list_cards(...)` (paginated, `ORDER BY pinned DESC, updated_at DESC`) and
+  `get_facets(...)` (counts by discipline/topic/tag) share one `_build_where()` filter builder.
+- **Free-text search is plain ILIKE, not Postgres FTS** — `title`/`summary`/`content`/`tags` (via
+  `unnest`), matched via substring, not the weighted title=3/tag=2/summary=1/content=1 relevance
+  scoring `search_cards()` does for Streamlit. This is a new, independent read path built around
+  pagination; re-deriving the scoring here would mean fetch-everything-then-paginate-in-Python,
+  discarding the point of `LIMIT`/`OFFSET`. No `tsvector` column exists on this table (Phase 2 didn't
+  add one) and none was added here.
+- **Facet counts never self-filter by their own facet** — `get_facets()` is deliberately scoped by
+  `q`/`pinned`/`ai_generated` only, never by `discipline`/`topic`/`tags`. If a facet's own active
+  selection narrowed its own count query, every other option in that group would show zero
+  (the standard faceted-search self-elimination pitfall) — confirmed live: querying facets after
+  seeding 17 cards correctly returns both `mechanical: 9` and `hydraulic: 8` regardless of any
+  `discipline` filter applied to `GET /knowledge/cards` in the same request context.
+- `backend/app/routers/knowledge.py` — `GET /knowledge/cards` and `GET /knowledge/facets`, both via
+  the standard `get_request_context()` dependency (same auth every other tenant-scoped endpoint uses).
+  Returns the real card shape only — no `is_firm_overlay`, no `status`, no `clause_refs`.
+- **Verified live**: pagination, discipline filtering, and free-text search (`q=duct` correctly
+  isolates the one matching card) all confirmed against real seeded data; tenant scoping confirmed
+  by querying an empty tenant (`[]` / all-zero facets) before it had any cards.
+
+**Frontend (Phase 4):**
+- `frontend/app/(app)/knowledge/page.tsx` — search-first browse tab, single `page.tsx` with no
+  dedicated `layout.tsx`, mirroring `/precedents`' structure exactly (Phase 1 finding: inherits
+  `(app)/layout.tsx`'s rail + context bar directly). Masonry grid is plain CSS multi-column
+  (`columns-* + break-inside-avoid` per card) — no masonry library exists in this project and this
+  scope didn't warrant adding one.
+- `frontend/components/knowledge/KnowledgeCard.tsx` — one component over the real card shape
+  (title/summary/discipline+topic chips/tags/pinned indicator/`ai_generated` badge/colour+icon
+  accents). **Hard authority-separation boundary, enforced by a comment at the top of the file**:
+  never imports `ClauseDetail.tsx` or `lib/normativity.ts`, never applies `.clause-ref`, never
+  renders a normative/guidance/uncertain badge — a card's `source`/`source_page` is a self-entered
+  reference (typed into a Streamlit form), not backend-verified `context_nodes`, so it renders as
+  plain muted text. Confirmed via grep: the only occurrences of `ClauseDetail`/`normativity`/
+  `clause-ref` anywhere under `components/knowledge/` are in that boundary comment itself.
+- `frontend/components/knowledge/KnowledgeFacetRail.tsx` — Discipline as the primary facet group
+  (larger pills, always visible), Topic (`<select>`) and Tags (toggleable chips, capped to the 20
+  most common — this tenant alone has ~60 distinct tags) as secondary, plus a Pinned-only checkbox.
+  Facet counts are fetched independently of the card-list filters (see Phase 3's `get_facets()` —
+  scoped by `q`/`pinned` only) — **confirmed live**: filtering the card list to `hydraulic` still
+  shows `mechanical (9)` in the Discipline group with its correct count, not zero.
+- **Sidebar retarget** — `AppRail.tsx`'s `RAIL_ITEMS` "Knowledge Hub" entry now points at `/knowledge`
+  (internal `Link`) instead of the external Streamlit URL; `external: true` removed. Retarget only,
+  per instruction — `RAIL_ITEMS`'s shape, the mobile bottom bar, and `PROVISIONAL_ITEMS` are
+  untouched. `KNOWLEDGE_HUB_URL` moved to `lib/api.ts` (single source), now used only by the
+  `/knowledge` page itself for its "Manage cards in Streamlit" links (header + empty state) — Streamlit
+  remains the sole write-path.
+- **Empty state** — distinct from "this search matched nothing": triggers only when the tenant has
+  zero cards AND no filter/query is active (an unfiltered fetch returning `[]`), with an invitation
+  plus a link to Streamlit's Manage mode, per the "capture is out of scope, note where it happens
+  instead" instruction.
+- **Verified live** (Playwright): sidebar entry is internal and highlights as active; all 17 seeded
+  cards render correctly (icons, colour-coded discipline badges, topic/tag chips, plain-text source
+  lines); free-text search (`q=duct`) correctly isolates the one matching card; the `hydraulic`
+  discipline filter correctly narrows to 8 cards while the `mechanical (9)` facet option stays
+  visible with its real count.
+
+**Deferred (do not build without a dedicated, separately-authorised prompt):**
+- **Manual capture/authoring in Next.js** — `/knowledge` is read-only end to end (no route, component,
+  or endpoint here writes). Card creation/edit/delete stays in Streamlit's Manage mode until a
+  dedicated write-path prompt lands.
+- **The typed-card / status-gate / `card_gate` / boards / "company-brain" architecture** — type
+  discriminators (`decision_record`/`clause_annotation`/etc.), a `draft→validated→firm_endorsed`
+  status gate, and tenant-scoped boards were the subject of an earlier prompt whose premise didn't
+  match this codebase (nothing of that architecture ever existed here — see the Phase 1 ground-truth
+  report for that prompt). It remains a possible *later*, *additive* schema evolution on top of
+  `public.knowledge_cards` once standards proof-of-value is solid — not started, not scaffolded, and
+  this migration does not lean toward it beyond leaving a normal Postgres table it could evolve from.
+- **Streamlit Manage-mode decommission** — no plan to retire it exists; it remains the sole write-path
+  indefinitely until something explicitly replaces it.
+
+---
+
+## Calculation Chain (`calc_snapshot` — authored, trust-tiered, reviewable)
+
+An ordered sequence of typed steps (`input`/`compute`/`decision`) capturing *why* each figure was
+used at decision time, so a peer reviewer can interrogate the reasoning against authoritative
+sources. Full prohibition list + regression guard land in a later phase of this same prompt — this
+section tracks current build state only.
+
+**A key premise correction, made explicit before any code was written**: clause references do **not**
+resolve through `corpus_gate` — that module has no clause-level lookup capability and never did (its
+entire API is `bind_corpus()`/`promote_corpus()`, both operating at the whole-corpus status level).
+Clause resolution is `rag/indexer.py`'s new `resolve_clause(document_id, clause_id)` — the one exact-
+match resolver in this codebase, scanning `_custom_node_cache[document_id]` for a node whose
+`clause_id` metadata matches exactly. `corpus_gate.bind_corpus()` still runs, just earlier and for a
+different reason — it's the standard servability gate every `get_request_context()` call already
+performs, deciding whether the tenant/corpus combination may be served at all, before any clause
+lookup happens. Never conflate the two: `corpus_gate` = is this corpus servable; `resolve_clause()` =
+does this clause exist, and where.
+
+`resolve_clause()` prefers a non-table match when a clause_id has more than one node (confirmed live:
+`AS/NZS 3500.2:2021::6.6.1` has both a text-anchor chunk and its Table 6.6.1 chunk sharing that
+clause_id) — a bare clause reference most naturally names the clause's own text, not incidentally one
+of its tables. Falls back to a table match only if no text-anchor match exists for that clause_id.
+
+**`_custom_node_cache` is process-global, not tenant-scoped** — keyed by `document_id` only, shared by
+every tenant. This is not a new risk `resolve_clause()` introduces: every existing retrieval path
+(`get_custom_retriever()`, used by `answer_fast_path()`) already reads from this same cache for all
+tenants, because there is currently exactly one corpus materialization (BSE) — true per-tenant
+materialization is stated future intent (see "Multi-Tenancy & Corpus Architecture" above), not built.
+If that ever changes, `resolve_clause()` is one of the places that will need revisiting.
+
+**Schema (`supabase/migrations/0006_calc_chains.sql`, applied via `_calc_chains_phase1_apply.py`):**
+`public.calc_chains` (UUID PK, `tenant_id` FK→`tenants`, `corpus_id` plain text — not a FK, corpora
+are `corpus.py`'s in-process registry, not a table — `title`, `status` `draft|finalized`, `version`,
+`superseded_by` self-FK matching `decisions.superseded_by`'s versioning shape) and `public.calc_steps`
+(UUID PK, `chain_id` FK→`calc_chains`, `ordinal`, `step_type` `input|compute|decision`, `trust_tier`
+`normative|precedent`, `value`/`unit`/`narrative`, binding columns `document_id`/`clause_id`/`page`/
+`bbox`, `unverified_reference` bool, `calculator_id`/`execution_id`/`execution_result`).
+**`calc_steps` has no `tenant_id` of its own** — scoped via `chain_id`, the same pattern
+`public.messages` uses via `conversation_id` rather than duplicating `tenant_id` (0002).
+
+**Two CHECK constraints, both proven live (not just written) via a rollback-only transaction:**
+```sql
+CONSTRAINT calc_steps_normative_requires_binding
+    CHECK (NOT (trust_tier = 'normative' AND (document_id IS NULL OR clause_id IS NULL OR page IS NULL)))
+CONSTRAINT calc_steps_decision_not_normative
+    CHECK (NOT (step_type = 'decision' AND trust_tier = 'normative'))
+```
+`bbox` is deliberately **excluded** from the anti-laundering CHECK even for normative rows — the Eval
+Bbox Coverage Guard's B8 case (`AS/NZS 3500.2:2021::6.6.1`, a Table chunk) already establishes that a
+legitimately normative, verified citation can have `bbox=NULL`; `page` never is. Requiring bbox here
+would reject normative table citations the rest of the app already accepts. Confirmed live: a
+normative row with `page` set and `bbox=NULL` inserts successfully; an unbound normative row and a
+normative decision row both correctly raise `CheckViolation`.
+
+**Backend (Phase 2):** `backend/app/calc_chain_store.py` + `backend/app/routers/calc_chains.py` —
+`POST /chains`, `GET /chains/{id}`, `POST /chains/{id}/steps`. Fully additive: does not touch
+`POST /calculators/extract` or `POST /calculators/execute`. Compute steps call the **exact same**
+functions those routes use (`calculators.registry.get_spec()`, `services.calc_extraction.
+normalise_confirmed_inputs()`) in-process — same deterministic path, no model arithmetic anywhere in
+this module.
+
+- **Input steps never reject** — an unresolved clause reference persists `trust_tier='precedent'` +
+  `unverified_reference=true`, never an error. Confirmed live: a real clause
+  (`AS 1668.2-2012::4.4.3`) resolved to `trust_tier='normative'`, `page=45`; a fabricated clause
+  (`AS 1668.2-2012::99.99.99`) correctly landed `trust_tier='precedent'`, `page=null`,
+  `unverified_reference=true` — both `201`, neither rejected.
+- **Compute steps persist `{calculator_id, inputs, result}`, not just a result** — a reviewer asking
+  "what did you feed the fan-sizing calc?" needs the inputs, not only the output. `execution_id` is
+  minted by this module as the step's own internal identity — `POST /calculators/execute` has no such
+  concept to borrow from (confirmed: it returns a bare result dict, nothing else). An unknown
+  `calculator_id` fails loud (404), confirmed live. Compute steps are always `trust_tier='precedent'`
+  by construction — a deterministic calculation is not a corpus citation.
+- **Decision steps** are narrative-only, always `trust_tier='precedent'` — enforced both in the store
+  function and, independently, by the DB CHECK constraint (belt-and-braces, not single-point).
+
+**Finalize + versioning (Phase 3):** `POST /chains/{id}/finalize` — validates ordinal continuity
+(`calc_chain_store._validate_ordinal_continuity()`: the chain's step ordinals must be an unbroken
+`1..N` sequence with no gaps and no empty chain), then sets `status='finalized'`. Does **not** write
+into `public.knowledge_cards` — see the scope correction below. `finalize()` is deliberately **not
+idempotent**: calling it again on an already-finalized chain is `409`, not a silent no-op (confirmed
+live — a real accidental double-call during testing produced exactly this).
+
+**Immutability is fork-on-write, not a soft rule.** `add_input_step()`/`add_compute_step()`/
+`add_decision_step()` each call `_fork_if_finalized()` before inserting: if the target chain is
+already `finalized`, a new `draft` chain (`version+1`) is created, every existing step is copied into
+it verbatim (fresh step ids, identical content), the prior chain's `superseded_by` is set to the new
+chain's id, and the new step lands on the new chain instead — the caller finds out via the returned
+step's own `chain_id`, which differs from the one they posted to. **Confirmed live, not just
+designed**: added a 4th step to a finalized 3-step chain; the response's `chain_id` was a different
+UUID (v2). Fetched v1 directly afterward — `status` still `finalized`, `version` still `1`,
+`superseded_by` now pointing at v2, and its three step **ids were byte-identical** to before the
+fork (nothing UPDATEd or DELETEd). Fetched v2 — `status='draft'`, `version=2`, 4 steps (3 fresh-id
+copies with matching content + the new one), `superseded_by=null`. A finalized chain's own rows are
+never mutated by anything in this module, ever — the fork *is* the immutability guarantee, not a
+convention layered on top of one.
+
+**Scope correction on finalize, applied before this phase started (per direct instruction):** the
+original prompt described finalize as materialising a `calc_snapshot`-shaped record directly into
+`public.knowledge_cards`. That's deferred to the separate Knowledge-Hub-fold follow-on, where it
+belongs alongside `card_gate` and retrieval-exclusion, verified as one unit — not here. Reason: the
+moment a finalized chain drops a `draft`-status card into the Hub's card table, correctness depends on
+the retrieval path actually filtering on that status to keep firm-authored calc reasoning out of the
+normative answer stream. That's a laundering-adjacent risk of exactly the kind this feature exists to
+prevent structurally, not by trusting a filter that isn't in scope yet. Phase 3 finalizes into
+`calc_chains`/`calc_steps` only; Phase 5's review render reads from those tables directly, so nothing
+in this prompt's own scope is lost by deferring the card write.
+
+**Phase 4 — authoring UI, built and verified live.** `frontend/components/calcChains/` —
+`ChainBuilder.tsx` (orchestrator: create/load a chain, step-type picker, step list, finalize),
+`InputStepForm.tsx`, `ComputeStepForm.tsx`, `DecisionStepForm.tsx`, `CalcChainBadges.tsx`
+(`NormativeBadge`/`PrecedentBadge`/`UnverifiedReferenceNotice` — same solid-pine/dashed-amber
+grammar as `TrustBadge.tsx`/`PrecedentBadges.tsx`, a new component not an import of either), and
+`CalcStepClauseViewer.tsx` (a fixed-position overlay composing the existing `PdfViewerPanel.tsx`
+verbatim — no new PDF viewer). Mounted into `frontend/components/CalculatorsTabs.tsx` behind a new
+"Single Calculator" / "Calculation Chain" mode toggle, sitting alongside the pre-existing calculator
+tab-picker rather than replacing it.
+
+`ComputeStepForm.tsx` is the one genuinely new interaction pattern: it mirrors
+`ExtractionCard.tsx`'s stated/default/missing confirmation-quiz visual language (green/amber/red
+badges, a per-field "confirm" checkbox for amber fields) but is NOT a reuse of that component and
+involves no LLM call anywhere — field metadata comes from `GET /chains/calculator-specs`
+(`inspect.signature()` introspection, see Phase 2 above), so "default" here means the calculator
+function's own Python default, not an extraction guess. Dimensional fields (`unit` set on the
+`ParamSpec`) post as `{value, unit}`; unitless fields (e.g. `n1`) post as a plain scalar — same
+distinction confirmed live in Phase 2's backend testing.
+
+`ChainBuilder.tsx` has to handle fork-on-write explicitly: `addChainStep()` returns only the new
+*step*, not the chain, so when the returned step's `chain_id` differs from the chain on screen (i.e.
+a step was just added to an already-finalized chain, forking it), the component re-fetches the full
+chain by the new id rather than appending in place. The Finalize button is disabled (label
+"Finalized") once `status==="finalized"` — there is no re-finalize action; the only way to progress a
+finalized chain is adding a step, which forks a new draft version automatically.
+
+**Verified live** (Playwright, `pw-verify@meridian.test` / `pw-verify-test` tenant): created a chain;
+added a resolved input step (`AS 1668.2-2012::4.4.3`) → rendered with the solid-pine "Normative" badge
+and a working "View clause" link; added an unresolved input step (a fabricated clause id) → rendered
+with the dashed-amber "Precedent" badge and the amber "Unverified reference" notice, no clause link
+(matches `canView = document_id && clause_id && page !== null`); added a compute step
+(`as1668_carpark_ventilation`, filled via the stated/default/missing UI) → executed server-side and
+rendered its result inline, correctly precedent-tier (a compute step carries no clause binding of its
+own, so it can never be normative — structural, not a UI choice); added a decision step → rendered
+precedent-tier with its narrative; clicked "View clause" → `CalcStepClauseViewer` opened
+`PdfViewerPanel.tsx` showing the resolved page — and incidentally exercised the `no_position` sky-blue
+state for real (this clause's node has `bbox=null`), confirming the reused component's two-invariant
+handling (see "PDF Source Viewer" above) works correctly through the new wrapper, not just visually;
+finalized the chain → status flipped to `FINALIZED`, Finalize button correctly disabled. `npx tsc
+--noEmit` and `npm run lint` both clean on every new/changed Phase 4 file (three pre-existing
+`react-hooks/set-state-in-effect` lint errors seen in `AppRail.tsx`/`PdfViewerPanel.tsx` are unrelated
+prior findings, not introduced here).
+
+**Phase 5 — review render + clause click-through, built and verified live.**
+`frontend/components/calcChains/ChainReviewSheet.tsx`, mounted at
+`frontend/app/(app)/calculators/chains/[chainId]/page.tsx` (`useParams`, same pattern as
+`workspace/[projectId]/page.tsx` — a plain client component doing its own fetch/loading/error
+handling, not a server component reading `params` as a promise). Read-only: no add-step
+affordances, no finalize button. Reuses `CalcChainBadges.tsx` and `CalcStepClauseViewer.tsx`
+verbatim from Phase 4 — no new viewer, no new badge component. `ChainBuilder.tsx` gained a "View
+review sheet" link (opens in a new tab, `target="_blank"`) next to the status badge, so the two
+surfaces are actually reachable from each other.
+
+Unlike `ChainBuilder.tsx`'s `StepRow` (which truncates a compute step's result to 3 entries for
+the compact authoring view), `ChainReviewSheet.tsx`'s `ReviewStepDetail` renders a compute step's
+**full** `execution_result` — every entry in both `inputs` and `result`, not a summary — since a
+reviewer interrogating the reasoning needs the complete picture, not a preview.
+
+**Superseded-version handling**: when `chain.superseded_by` is set, the sheet shows an amber notice
+("This version has been superseded") linking to `/calculators/chains/{superseded_by}` — the same
+fork-on-write versioning Phase 3/4 established. A non-finalized (`draft`) chain is still viewable
+(the review sheet is reachable by chain id regardless of status) but shows a neutral "still in
+draft" notice instead of pretending it's a finalized record.
+
+**Verified live** (Playwright, `pw-verify@meridian.test`): loaded a finalized chain's review sheet
+— correct trust-tier badges throughout, full compute-step `Inputs`/`Result` breakdown (all ~10
+result fields shown, not truncated), working "View clause" click-through into the same
+`PdfViewerPanel.tsx` reused in Phase 4. Then, from `ChainBuilder.tsx`, loaded that same finalized
+chain by id and added a decision step — confirmed this forks a new chain id (per Phase 3/4's
+fork-on-write). Reloaded the ORIGINAL chain's review sheet — now shows the superseded notice
+correctly, and following its link lands on the new (forked) chain's review sheet, which in turn
+shows NO superseded notice and the neutral draft notice instead (since only a step was added, not
+re-finalized) — confirming the two states are mutually exclusive and correctly wired end to end,
+not just individually correct in isolation. `npx tsc --noEmit` and `npm run lint` both clean on
+every new/changed Phase 5 file.
+
+**Phase 6 — CLAUDE.md prohibitions + regression guard, built and verified.** Four items added to
+the "Hard Constraints" list (see above): the single-resolver rule for clause resolution, the
+normative-requires-positional-provenance rule, the compute-steps-route-through-the-execute-engine
+rule, and the finalized-chains-are-immutable/fork-only rule — extending the existing list, not
+rewriting it.
+
+**Regression guard**: `scripts/run_evals.py`'s `check_calc_chain_resolution_guard()` is a
+structural guard on `rag.indexer.resolve_clause()` — confirmed by reading `add_input_step()`
+directly that `resolve_clause()`'s return value is the *sole* determinant of `trust_tier`
+(`'normative'` iff it returns non-None), so verifying the resolver's own behaviour is sufficient
+to guarantee the persisted property without a live Postgres insert into `calc_chains`/`calc_steps`
+on every eval run. Unlike the Eval Bbox Coverage Guard above (which piggybacks on a real NL query
+case's own instrumentation), there is no natural-language query that exercises "resolve this exact
+`(document_id, clause_id)` pair" — so it is wired in as its own golden-set case (`CC1`,
+`guard_type: "calc_chain_resolution"`) that `run_one()`/`score_case()` special-case to call the
+guard function directly instead of the router/LLM pipeline, costing zero additional Anthropic API
+calls beyond whatever the same run already spent loading the standards index for other cases.
+Positive anchor: `AS 1668.2-2012` Cl. `4.4.3` must resolve with a non-null page. Negative anchor: a
+fabricated clause id (`99.99.99-not-a-real-clause`) must resolve to `None` — if this ever started
+"resolving," a fabricated calc-chain input-step reference could launder into `trust_tier='normative'`,
+which is exactly the property `calc_steps_normative_requires_binding` exists to prevent. A third
+state, `skipped` (the local standards corpus isn't present at all, e.g. a bare CI checkout with no
+`documents/`/`index_storage/`), is reported distinctly and never scored as a regression either way.
+
+**Confirmed passing via a standalone in-process check** (`resolve_clause()` called directly against
+the real local corpus, no golden-set harness invocation, no API spend, 2026-07-08) — both anchors
+behave correctly, and a further sanity pass against a *different* document
+(`AS/NZS 3500.1:2021` Cl. `3.3.2` resolves; the same fabricated-style id against it does not; an
+entirely unknown document name returns `None`) confirmed the check isn't a tautology. **Left as
+`status: "known_gap"` in `evals/golden_set.jsonl`, not `baseline_pass`** — promotion follows this
+repo's established convention (see `V2-1`..`V2-5`, `S5`) of requiring an actual
+`scripts/run_evals.py` invocation before promoting, and none has been run since this case was
+added; the next real (paid) run should show it passing and can promote it then.
+
+Calculation Chain (`calc_snapshot`) is now complete end to end: schema (Phase 1) → step binding +
+endpoints (Phase 2) → finalize/versioning (Phase 3) → authoring UI (Phase 4) → review render (Phase
+5) → prohibitions + regression guard (Phase 6). Two follow-ons remain deliberately out of scope,
+not started, and not scaffolded by anything built here: the Knowledge-Hub-fold (finalize
+materialising into `public.knowledge_cards`, gated by `card_gate` — see the Phase 3 scope
+correction above for why) and extraction-assisted authoring (paste-working → Haiku proposes typed
+steps as a starting point for the author to confirm/edit, never auto-execute) — the latter was
+explicitly excluded from this prompt's scope from the outset and nothing above assumes it exists.
 
 ---
 

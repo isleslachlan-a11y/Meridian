@@ -1,0 +1,204 @@
+{
+  "multi_doc_candidates": [
+    {
+      "query": "Compare the outdoor-air requirement in AS 1668.2 with the equivalent requirement in the NCC for the same space type.",
+      "route": "multi_doc",
+      "escalated": false,
+      "confidence": 0.9,
+      "target_documents": [
+        "AS 1668.2-2012",
+        "NCC 2022 Volume One"
+      ],
+      "route_reason": "Two documents named up front; each outdoor-air requirement can be retrieved independently and compared once.",
+      "first_token_s": 103.3,
+      "total_s": 142.7,
+      "per_document_chunks": {
+        "AS 1668.2-2012": 22,
+        "NCC 2022 Volume One": 14,
+        "AIRAH Technical Handbook 4th Edition": 12
+      },
+      "response_preview": "## Comparison: Outdoor Air Requirements — AS 1668.2-2012 vs NCC 2022 Volume One\n\n---\n\n### 1. What AS 1668.2-2012 Requires\n\nAS 1668.2-2012 sets **minimum effective outdoor air rates** for occupied spaces. The core framewo"
+    },
+    {
+      "query": "What does AS 1668.2 and AS 1668.4 each say about ventilation arrangements for a Class 2 building -- mechanical vs natural?",
+      "route": "multi_doc",
+      "escalated": false,
+      "confidence": 0.92,
+      "target_documents": [
+        "AS 1668.2-2012",
+        "AS 1668.4-2012"
+      ],
+      "route_reason": "Two standards named up front; each document's requirements for Class 2 ventilation can be retrieved independently and compared.",
+      "first_token_s": 7.4,
+      "total_s": 28.8,
+      "per_document_chunks": {
+        "AS 1668.4-2012": 12,
+        "AS 1668.2-2012": 21,
+        "AIRAH Technical Handbook 4th Edition": 12
+      },
+      "response_preview": "# Ventilation Arrangements for Class 2 Buildings: AS 1668.2 vs AS 1668.4\n\n## What AS 1668.2-2012 Says\n\nAS 1668.2-2012 governs **mechanical ventilation** systems. Its scope explicitly states it sets out \"design requiremen"
+    },
+    {
+      "query": "What does AS 1668.2, AS 3500.1, and the NCC each require regarding mechanical services penetrations through fire-rated construction?",
+      "route": "multi_doc",
+      "escalated": false,
+      "confidence": 0.9,
+      "target_documents": [
+        "AS 1668.2-2012",
+        "AS/NZS 3500.1:2021",
+        "NCC 2022 Volume One"
+      ],
+      "route_reason": "Three documents named up front; each requirement can be retrieved independently and compared once — no sequential dependency.",
+      "first_token_s": 13.2,
+      "total_s": 37.5,
+      "per_document_chunks": {
+        "AS 1668.2-2012": 13,
+        "AS/NZS 3500.1:2021": 12,
+        "NCC 2022 Volume One": 22,
+        "AIRAH Technical Handbook 4th Edition": 12,
+        "NCC 2022 Volume Three": 1
+      },
+      "response_preview": "## Mechanical Services Penetrations Through Fire-Rated Construction\n\n### 1. NCC 2022 Volume One — Primary Requirement\n\nThe NCC is the governing document for fire-rated penetration requirements. **NCC 2022 Volume One Cl. "
+    },
+    {
+      "query": "What grade does AS/NZS 3500.2 require for sanitary drainage pipes, and separately what residual pressure does AS/NZS 3500.1 require at the furthest fixture?",
+      "route": "multi_doc",
+      "escalated": false,
+      "confidence": 0.92,
+      "target_documents": [
+        "AS/NZS 3500.2:2021",
+        "AS/NZS 3500.1:2021"
+      ],
+      "route_reason": "Two distinct standards named up front; each query is a single-value lookup within its respective document, retrievable independently and in parallel.",
+      "first_token_s": 7.2,
+      "total_s": 27.0,
+      "per_document_chunks": {
+        "AS/NZS 3500.1:2021": 12,
+        "AS/NZS 3500.2:2021": 24,
+        "AIRAH Technical Handbook 4th Edition": 12
+      },
+      "response_preview": "## Grading Requirements — AS/NZS 3500.2:2021\n\nAS/NZS 3500.2:2021 provides grading requirements in two separate tables depending on the application context:\n\n### Standard Minimum Grades (Discharge Pipes)\n\n**AS/NZS 3500.2:"
+    },
+    {
+      "query": "What does AS/NZS 3500.4 require for hot water storage temperature, and separately what does the NCC require for accessible sanitary facilities?",
+      "route": "multi_doc",
+      "escalated": false,
+      "confidence": 0.92,
+      "target_documents": [
+        "AS/NZS 3500.4:2021",
+        "NCC 2022 Volume One"
+      ],
+      "route_reason": "Two distinct documents named up front; each requirement can be retrieved independently (hot water storage temperature from AS/NZS 3500.4, accessible sanitary facilities from NCC) and reported separately without sequential dependency.",
+      "first_token_s": 8.7,
+      "total_s": 24.2,
+      "per_document_chunks": {
+        "AS/NZS 3500.4:2021": 22,
+        "NCC 2022 Volume One": 12,
+        "AIRAH Technical Handbook 4th Edition": 12,
+        "NCC 2022 Volume Three": 2
+      },
+      "response_preview": "## AS/NZS 3500.4:2021 — Hot Water Storage Temperature\n\nThe retrieved excerpts from AS/NZS 3500.4:2021 provide only **partial** information on this topic:\n\n- **AS/NZS 3500.4:2021 Cl. 10.3.2 (Notes)** states: *\"A water hea"
+    }
+  ],
+  "deferral_chain": {
+    "query": "What does AS 3500.4 defer to for TMV outlet temperature, and what does that say?",
+    "route": "agent",
+    "escalated": false,
+    "confidence": 0.95,
+    "target_documents": [],
+    "route_reason": "Sequential dependency — must retrieve AS 3500.4's deferral clause first to identify the target document, then retrieve and synthesise that document's requirement. Cannot be parallelised.",
+    "first_token_s": 1.5,
+    "total_s": 50.1,
+    "per_document_chunks": {
+      "AS/NZS 3500.4:2021": 4
+    },
+    "response_preview": "Thought: I need to look up AS 3500.4 TMV outlet temperature deferral in the standards knowledge base.\nAction: standards_knowledge_base\nAction Input: {\"query\": \"AS 3500.4 TMV outlet temperature deferral\"}\n\nObservation: AS"
+  },
+  "borderline": {
+    "query": "AS 1668.2 and the NCC both deal with carpark ventilation -- which one actually governs, and how do I reconcile them if they conflict?",
+    "route": "agent",
+    "escalated": false,
+    "confidence": 0.85,
+    "target_documents": [],
+    "route_reason": "Two documents are named, but the question asks about precedence and conflict reconciliation between them — that requires reasoning about their relationship and regulatory hierarchy, not two independent lookups.",
+    "first_token_s": 1.7,
+    "total_s": 23.3,
+    "per_document_chunks": {
+      "NCC 2022 Volume One": 4
+    },
+    "response_preview": "Thought: I need to search the standards knowledge base for carpark ventilation governance under AS 1668.2 and NCC.\nAction: standards_knowledge_base\nAction Input: {\"query\": \"carpark ventilation AS 1668.2 NCC which standar"
+  },
+  "fast_path_regression": [
+    {
+      "query": "What is the minimum residual pressure required at the furthest fixture under AS 3500.1?",
+      "route": "fast_path",
+      "escalated": false,
+      "confidence": 0.95,
+      "target_documents": [
+        "AS/NZS 3500.1:2021"
+      ],
+      "route_reason": "Single-value lookup within one standard (AS/NZS 3500.1:2021).",
+      "first_token_s": 3.5,
+      "total_s": 4.2,
+      "per_document_chunks": {
+        "AS/NZS 3500.1:2021": 17,
+        "AIRAH Technical Handbook 4th Edition": 12,
+        "AS/NZS 3500.4:2021": 1,
+        "AS/NZS 3500.3:2021": 3,
+        "AS/NZS 3500.2:2021": 2,
+        "AS 1668.2-2012": 1
+      },
+      "response_preview": "50 kPa (5 m head) at the flow rate specified in [AS/NZS 3500.1:2021 Cl. 3.3.2 Table 3.2.1]. This applies at the furthermost or most disadvantaged fixture or outlet under design flow conditions."
+    },
+    {
+      "query": "What face velocity does AS 1668.2 require for the capture device of a commercial kitchen exhaust hood?",
+      "route": "fast_path",
+      "escalated": false,
+      "confidence": 0.92,
+      "target_documents": [
+        "AS 1668.2-2012"
+      ],
+      "route_reason": "Single-value lookup within one standard — direct question about a specific capture device requirement in AS 1668.2.",
+      "first_token_s": 5.0,
+      "total_s": 7.5,
+      "per_document_chunks": {
+        "AS 1668.2-2012": 24,
+        "AIRAH Technical Handbook 4th Edition": 12
+      },
+      "response_preview": "For Type A effluent, the air velocity entering the capture device shall be not less than **0.5 m/s** averaged across each opening in the capture device [AS 1668.2-2012 Cl. 3.3.2.2]. For hoods serving non-grease-producing"
+    },
+    {
+      "query": "What does AS/NZS 3500.4 require for hot water storage temperature?",
+      "route": "fast_path",
+      "escalated": false,
+      "confidence": 0.95,
+      "target_documents": [
+        "AS/NZS 3500.4:2021"
+      ],
+      "route_reason": "Single-value lookup within one standard — direct question about a specific requirement.",
+      "first_token_s": 2.7,
+      "total_s": 3.6,
+      "per_document_chunks": {
+        "AS/NZS 3500.4:2021": 23,
+        "AIRAH Technical Handbook 4th Edition": 12,
+        "NCC 2022 Volume Three": 1
+      },
+      "response_preview": "The delivery temperature flowing from a water heater, bank of water heaters or a heated water storage vessel shall be **not less than 60 °C** [AS/NZS 3500.4:2021 Cl. 10.2]. The return water temperature to a water heater,"
+    }
+  ],
+  "agent_regression": {
+    "query": "Size a copper cold water pipe for 12 private WCs and 12 basins, then confirm the velocity complies with AS 3500.1.",
+    "route": "agent",
+    "escalated": false,
+    "confidence": 0.95,
+    "target_documents": [],
+    "route_reason": "Calculation (pipe sizing) combined with a compliance check against a standard — requires tool use and document retrieval in sequence.",
+    "first_token_s": 1.6,
+    "total_s": 50.2,
+    "per_document_chunks": {
+      "AS/NZS 3500.4:2021": 2,
+      "AS/NZS 3500.1:2021": 2
+    },
+    "response_preview": "Thought: I need to run the pipe sizing tool for the fixture counts, then check velocity compliance.\nAction: as3500_pipe_sizing_ht\nAction Input: {\"fixture_counts\": {\"water_closet\": 12, \"basin_standard\": 12}, \"hm\": 20, \"hs"
+  }
+}

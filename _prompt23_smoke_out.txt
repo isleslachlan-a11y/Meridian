@@ -1,0 +1,70 @@
+
+--- Registry ---
+  PASS  NCC_vol2.pdf -> NCCVol2Parser
+  PASS  ncc_2022_volume_2.pdf -> Vol Two (not Vol One)
+  PASS  unrelated ncc_2022 filename still resolves to Vol One
+
+--- Cross-match guard ---
+  PASS  NCC_CLAUSE_RE does NOT match a spec sub-clause heading (S2C7)
+  PASS  SPEC_CLAUSE_RE does NOT match a governing-requirement heading (A7G1)
+  PASS  NCC_CLAUSE_RE matches the governing-requirement heading itself
+  PASS  SPEC_CLAUSE_RE matches the spec sub-clause heading itself
+  PASS  SCHEDULE_HEADING_RE matches 'Schedule 1  Definitions'
+  PASS  SCHEDULE_HEADING_RE does NOT match a governing-requirement heading
+
+--- Main body parsing ---
+  PASS  A7G1 emitted
+  PASS  A7G2 emitted
+  PASS  H1O1 emitted
+  PASS  S2C1 emitted
+  PASS  S2C7 emitted
+  PASS  Schedule1::main emitted
+
+--- Governing-requirement clause (A7G1) ---
+  PASS  A7G1 is_normative=True
+  PASS  A7G1 clause_title='United buildings'
+  PASS  A7G1 provenance_2019='New for 2022'
+
+--- Specification sub-clause (S2C7) ---
+  PASS  S2C7 is_normative=True
+  PASS  S2C7 clause_title='Plaster reinforcement'
+  PASS  S2C7 ncc_part='S2' (associated with parent Specification 2)
+  PASS  S2C1 ncc_part='S2' (same parent specification)
+  PASS  S2C7 provenance_2019='2019: Sch. 5: 7' (full bracket content kept)
+
+--- Informative clause (H1O1 Objective) ---
+  PASS  H1O1 is_normative=False
+  PASS  H1O1 provenance_2019='3.12.0' (bare bracket form, no '2019:' prefix)
+
+--- Explanatory Information (inline colon-subtitle form) ---
+  PASS  A7G2 informative_subtype='explanatory'
+  PASS  A7G2 is_normative=True even though it has an explanatory sub-block (type letter G still governs; subtype is an annotation, not an override)
+  PASS  A7G2 body contains 'fire hazard' (explanatory text retained)
+
+--- Main-body Schedule (Schedule 1 Definitions) ---
+  PASS  Schedule1::main schedule_id='1'
+  PASS  Schedule1::main is_normative=True
+  PASS  Schedule1::main body contains 'Backflow prevention device'
+  PASS  Schedule1::main metadata has 'schedule_id' key
+
+--- Normativity invariant (across all parsed chunks) ---
+  PASS  Every is_normative=True chunk has an identifiable normative form
+
+--- State departure (QLD) ---
+  PASS  At least two QLD state chunks (H1P2 replace + H1P3 new-clause)
+  PASS  QLD H1P2 departure chunk found (replace_full form)
+  PASS  QLD H1P2 modification_type='replace_full'
+  PASS  QLD H1P3 departure chunk found (Vol Two new-clause-insert form)
+  PASS  QLD H1P3 is_state_schedule=True
+  PASS  QLD H1P3 modification_type='new_clause'
+  PASS  QLD H1P3 clause_id='QLD::H1P3'
+  PASS  QLD H1P3 is NCCVol2ParsedChunk
+  PASS  QLD H1P3 metadata jurisdiction='QLD'
+  PASS  QLD H1P3 metadata varies_clause_id='H1P3'
+  PASS  QLD H1P3 text mentions 'Queensland'
+  PASS  QLD H1P3 text mentions 'termite' (body retained)
+  PASS  MOD_INSERT_NEW_CLAUSE_RE matches 'Insert QLD H1P3 as follows:'
+
+==================================================
+Results: 46/46 passed
+All tests passed.

@@ -319,7 +319,14 @@ class AS3500Parser(DocumentParser):
                             garbled_pages.append(i + 1)
 
                     tables = self._extract_tables_from_page(page, i + 1, tables_found)
-                    result.append({"page_num": i + 1, "text": text, "tables": tables})
+                    result.append({
+                        "page_num": i + 1,
+                        "text": text,
+                        "tables": tables,
+                        "words": page.extract_words(),
+                        "width": float(page.width),
+                        "height": float(page.height),
+                    })
         finally:
             fitz_doc.close()
 
@@ -640,6 +647,14 @@ class AS3500Parser(DocumentParser):
         # Multi-page table accumulator: base_table_id → table dict
         table_accum: dict[str, dict] = {}
 
+        # Clause-header positional capture (Prompt 35) — buffered at
+        # header-detection time, consumed by _emit_clause.
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
         # ── Helpers ───────────────────────────────────────────────────────────
 
         def _current_context() -> dict:
@@ -713,6 +728,8 @@ class AS3500Parser(DocumentParser):
                             current_appendix_normative_uncertain if current_appendix else False
                         ),
                         cross_refs=self._extract_cross_refs(chunk_text),
+                        page_number=pending_header_page,
+                        bbox=pending_header_bbox,
                         source_file=source_file,
                     )
                 )
@@ -747,6 +764,13 @@ class AS3500Parser(DocumentParser):
                 "context": None,
             }
 
+        def _capture_header_bbox(first_token: str, page_num: int) -> None:
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = page_num
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
+
         def _extend_table(base_id: str, rows: list):
             """Append data rows from a continuation page, skipping all leading header rows."""
             if not rows:
@@ -767,6 +791,9 @@ class AS3500Parser(DocumentParser):
             page_num = page_data["page_num"]
             raw_text = page_data["text"]
             page_tables = page_data["tables"]
+            _page_words = page_data.get("words", [])
+            _page_width = page_data.get("width", 1.0)
+            _page_height = page_data.get("height", 1.0)
 
             # Register pdfplumber tables before processing text so context is current
             for tbl in page_tables:
@@ -812,6 +839,7 @@ class AS3500Parser(DocumentParser):
                     # state — _emit_clause() reads current_section, in_commentary
                     # etc. at call time, so it must see the OLD section's values.
                     _emit_clause()
+                    _capture_header_bbox(line.strip().split()[0], page_num)
                     current_appendix = ""
                     in_commentary = False
                     current_section = m.group(1)
@@ -831,6 +859,7 @@ class AS3500Parser(DocumentParser):
                 m = APPENDIX_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(line.strip().split()[0], page_num)
                     # Do NOT flush tables here — multi-page tables may span into appendices
                     current_appendix = m.group(1).upper()
                     rest = m.group(2).strip()
@@ -965,6 +994,7 @@ class AS3500Parser(DocumentParser):
                 m = COMMENTARY_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(line.strip().split()[0], page_num)
                     in_commentary = True
                     current_clause_id = m.group(1)
                     current_clause_title = m.group(2).strip()
@@ -983,6 +1013,7 @@ class AS3500Parser(DocumentParser):
                 m = CLAUSE_RE.match(line) if not current_appendix else None
                 if m:
                     _emit_clause()
+                    _capture_header_bbox(m.group(1), page_num)
                     in_commentary = False
                     current_clause_id = m.group(1)
                     current_clause_title = m.group(2).strip()
@@ -995,6 +1026,7 @@ class AS3500Parser(DocumentParser):
                     m = APPENDIX_PARA_RE.match(line)
                     if m and m.group(1) == current_appendix:
                         _emit_clause()
+                        _capture_header_bbox(line.strip().split()[0], page_num)
                         in_commentary = False
                         para_num = m.group(2)
                         current_clause_id = f"{current_appendix}::{current_appendix}.{para_num}"

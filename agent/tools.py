@@ -57,6 +57,21 @@ from calculators.heat_load import (
 # terms, not engineering-library terms.
 
 
+def _record_calc(tool_name: str, inputs: dict, result: dict) -> None:
+    """Side-channel for the client's inline calculator card (Prompt 29 Phase
+    3) -- local import to avoid a circular import with agent/orchestrator.py
+    (which imports ALL_CALC_TOOLS from this module), matching the existing
+    pattern in agent/direct_retriever.py for _record_retrieval()/
+    _record_context_nodes(). Never raises -- a logging side-channel must
+    never break a calculation.
+    """
+    try:
+        from agent.orchestrator import _record_calculation
+        _record_calculation(tool_name, inputs, result)
+    except Exception:
+        pass
+
+
 def _tool_error(tool_name: str, exc: Exception) -> str:
     """Return a structured error string the agent can relay to the user."""
     return (
@@ -92,6 +107,7 @@ def as1668_multi_zone_ventilation(zones: list) -> str:
     """
     try:
         result = calculate_multi_zone(zones=zones)
+        _record_calc("as1668_multi_zone_ventilation", {"zones": zones}, result)
         return format_ventilation_result(result)
     except Exception as exc:
         return _tool_error("as1668_multi_zone_ventilation", exc)
@@ -152,6 +168,14 @@ def as1668_carpark_ventilation(
             special_vehicle_population=special_vehicle_population,
             attendant_parking=attendant_parking,
         )
+        _record_calc("as1668_carpark_ventilation", {
+            "n1": n1,
+            "floor_area_m2": floor_area_m2,
+            "parking_usage_factor_p": parking_usage_factor_p,
+            "usage_category": usage_category,
+            "special_vehicle_population": special_vehicle_population,
+            "attendant_parking": attendant_parking,
+        }, result)
         return format_ventilation_result(result)
     except Exception as exc:
         return _tool_error("as1668_carpark_ventilation", exc)
@@ -186,6 +210,10 @@ def as3500_hot_water_storage(
             occupancy_type=occupancy_type,
             num_persons=num_persons,
         )
+        _record_calc("as3500_hot_water_storage", {
+            "occupancy_type": occupancy_type,
+            "num_persons": num_persons,
+        }, result)
         return format_hot_water_result(result)
     except Exception as exc:
         return _tool_error("as3500_hot_water_storage", exc)
@@ -226,6 +254,10 @@ def as3500_tmv_requirement(
             supply_temp_c=supply_temp_c,
             outlet_type=outlet_type,
         )
+        _record_calc("as3500_tmv_requirement", {
+            "supply_temp_c": supply_temp_c,
+            "outlet_type": outlet_type,
+        }, result)
         return format_hot_water_result(result)
     except Exception as exc:
         return _tool_error("as3500_tmv_requirement", exc)
@@ -265,6 +297,12 @@ def as3500_stormwater_flow(
             aep_percent=aep_percent,
             time_of_concentration_min=time_of_concentration_min,
         )
+        _record_calc("as3500_stormwater_flow", {
+            "catchment_area_m2": catchment_area_m2,
+            "surface_type": surface_type,
+            "aep_percent": aep_percent,
+            "time_of_concentration_min": time_of_concentration_min,
+        }, result)
         return format_stormwater_result(result)
     except Exception as exc:
         return _tool_error("as3500_stormwater_flow", exc)
@@ -299,6 +337,11 @@ def as3500_stormwater_pipe_sizing(
             grade_percent=grade_percent,
             material=material,
         )
+        _record_calc("as3500_stormwater_pipe_sizing", {
+            "design_flow_ls": design_flow_ls,
+            "grade_percent": grade_percent,
+            "material": material,
+        }, result)
         return format_stormwater_result(result)
     except Exception as exc:
         return _tool_error("as3500_stormwater_pipe_sizing", exc)
@@ -377,6 +420,13 @@ def pipe_ht_tool_fn(
             hx=hx,
             index_length_m=index_length_m,
         )
+        _record_calc("as3500_pipe_sizing_ht", {
+            "fixture_counts": fixture_counts,
+            "hm": hm,
+            "hs": hs,
+            "hx": hx,
+            "index_length_m": index_length_m,
+        }, result)
         return format_pipe_ht_result(result)
     except Exception as exc:
         return _tool_error("as3500_pipe_sizing_ht", exc)
@@ -441,6 +491,20 @@ def refrigerant_tool_fn(
             is_sealed_absorption=is_sealed_absorption,
             emergency_exits_available=emergency_exits_available,
         )
+        _record_calc("as5149_refrigerant_charge", {
+            "actual_charge_kg": actual_charge_kg,
+            "refrigerant": refrigerant,
+            "toxicity_class": toxicity_class,
+            "flammability_class": flammability_class,
+            "location_class": location_class,
+            "occupancy_variant_a1": occupancy_variant_a1,
+            "occupancy_variant_a2": occupancy_variant_a2,
+            "room_volume_m3": room_volume_m3,
+            "floor_area_m2": floor_area_m2,
+            "h0_location": h0_location,
+            "is_sealed_absorption": is_sealed_absorption,
+            "emergency_exits_available": emergency_exits_available,
+        }, result)
         return format_refrigerant_result(result)
     except Exception as exc:
         return _tool_error("as5149_refrigerant_charge", exc)
@@ -528,6 +592,29 @@ def heat_load_tool_fn(
             internal_setpoint=internal_setpoint,
             t_off_coil=t_off_coil,
         )
+        _record_calc("heat_load_calculator", {
+            "area": area,
+            "height": height,
+            "n_people": n_people,
+            "activity_type": activity_type,
+            "fresh_air_per_person": fresh_air_per_person,
+            "orientation": orientation,
+            "glazing_area": glazing_area,
+            "u_window": u_window,
+            "shgc": shgc,
+            "net_wall_area": net_wall_area,
+            "u_wall": u_wall,
+            "roof_area": roof_area,
+            "u_roof_down": u_roof_down,
+            "u_roof_up": u_roof_up,
+            "ach": ach,
+            "equipment_w_per_person": equipment_w_per_person,
+            "lighting_w_m2": lighting_w_m2,
+            "summer_db": summer_db,
+            "winter_db": winter_db,
+            "internal_setpoint": internal_setpoint,
+            "t_off_coil": t_off_coil,
+        }, result)
         return format_heat_load_result(result)
     except Exception as exc:
         return _tool_error("heat_load_calculator", exc)

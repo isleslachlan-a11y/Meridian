@@ -1,0 +1,811 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 4909.86it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+  Removing existing index at 'index_storage/standards' ...
+  Building new index from 'documents/standards' ...
+  Processing: AS1668.2-2012.pdf
+    [specific] AS16682Parser -> AS1668.2-2012.pdf
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.6::0 -> AS 1668.2-2012::3.6::0::dup1
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.6::0 -> AS 1668.2-2012::3.6::0::dup2
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.6::0 -> AS 1668.2-2012::3.6::0::dup3
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::1.2.2::10 -> AS 1668.2-2012::1.2.2::10::dup9
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::1.2.2::10 -> AS 1668.2-2012::1.2.2::10::dup10
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::C1.2.2::0 -> AS 1668.2-2012::C1.2.2::0::dup12
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::2.8.2::0 -> AS 1668.2-2012::2.8.2::0::dup78
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::C2.9.3::0 -> AS 1668.2-2012::C2.9.3::0::dup98
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::C3.1::0 -> AS 1668.2-2012::C3.1::0::dup102
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.3.1::0 -> AS 1668.2-2012::3.3.1::0::dup109
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.4.3::0 -> AS 1668.2-2012::3.4.3::0::dup122
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.4.6::0 -> AS 1668.2-2012::3.4.6::0::dup127
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.4.6::0 -> AS 1668.2-2012::3.4.6::0::dup128
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.4.6::0 -> AS 1668.2-2012::3.4.6::0::dup129
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.6::0 -> AS 1668.2-2012::3.6::0::dup130
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.8.1::0 -> AS 1668.2-2012::3.8.1::0::dup135
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::C3.9::0 -> AS 1668.2-2012::C3.9::0::dup144
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.10.2::0 -> AS 1668.2-2012::3.10.2::0::dup147
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.10.3::0 -> AS 1668.2-2012::3.10.3::0::dup149
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::3.10.3::0 -> AS 1668.2-2012::3.10.3::0::dup150
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.1::0 -> AS 1668.2-2012::4.1::0::dup154
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.3.1::0 -> AS 1668.2-2012::4.3.1::0::dup161
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.3.1::0 -> AS 1668.2-2012::4.3.1::0::dup162
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.4.2::0 -> AS 1668.2-2012::4.4.2::0::dup167
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.4.2::0 -> AS 1668.2-2012::4.4.2::0::dup168
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.4.3::0 -> AS 1668.2-2012::4.4.3::0::dup170
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.4.4.2::0 -> AS 1668.2-2012::4.4.4.2::0::dup174
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::4.11.2::0 -> AS 1668.2-2012::4.11.2::0::dup198
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::5.2::0 -> AS 1668.2-2012::5.2::0::dup215
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup253
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup254
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup255
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup256
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup257
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup258
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::A::0 -> AS 1668.2-2012::A::0::dup259
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::B::B2::0 -> AS 1668.2-2012::B::B2::0::dup263
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::B::B2::0 -> AS 1668.2-2012::B::B2::0::dup264
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::B::B2::0 -> AS 1668.2-2012::B::B2::0::dup265
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::B::B2::0 -> AS 1668.2-2012::B::B2::0::dup266
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D1::0 -> AS 1668.2-2012::D::D1::0::dup269
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D2::0 -> AS 1668.2-2012::D::D2::0::dup271
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D3::0 -> AS 1668.2-2012::D::D3::0::dup273
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D4::0 -> AS 1668.2-2012::D::D4::0::dup276
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D4::0 -> AS 1668.2-2012::D::D4::0::dup277
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D4::0 -> AS 1668.2-2012::D::D4::0::dup278
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D4::0 -> AS 1668.2-2012::D::D4::0::dup279
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup283
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup284
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup285
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup286
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup287
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::D::D7::0 -> AS 1668.2-2012::D::D7::0::dup288
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E3::0 -> AS 1668.2-2012::E::E3::0::dup292
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E3::0 -> AS 1668.2-2012::E::E3::0::dup293
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E5::0 -> AS 1668.2-2012::E::E5::0::dup296
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E8::0 -> AS 1668.2-2012::E::E8::0::dup302
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E8::0 -> AS 1668.2-2012::E::E8::0::dup303
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::91 -> AS 1668.2-2012::E::E9::91::dup305
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::92 -> AS 1668.2-2012::E::E9::92::dup307
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::93 -> AS 1668.2-2012::E::E9::93::dup309
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::94 -> AS 1668.2-2012::E::E9::94::dup311
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::95 -> AS 1668.2-2012::E::E9::95::dup313
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::E::E9::0 -> AS 1668.2-2012::E::E9::0::dup315
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F2::0 -> AS 1668.2-2012::F::F2::0::dup319
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F2::0 -> AS 1668.2-2012::F::F2::0::dup320
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F2::0 -> AS 1668.2-2012::F::F2::0::dup321
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F4::0 -> AS 1668.2-2012::F::F4::0::dup324
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F6::0 -> AS 1668.2-2012::F::F6::0::dup327
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::F::F6::0 -> AS 1668.2-2012::F::F6::0::dup328
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::G::G1::0 -> AS 1668.2-2012::G::G1::0::dup332
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::G::G2::0 -> AS 1668.2-2012::G::G2::0::dup335
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::H::H3::0 -> AS 1668.2-2012::H::H3::0::dup339
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::N::N5::0 -> AS 1668.2-2012::N::N5::0::dup369
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::N::N5::0 -> AS 1668.2-2012::N::N5::0::dup370
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::O::0 -> AS 1668.2-2012::O::0::dup372
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::O::0 -> AS 1668.2-2012::O::0::dup373
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::O::0 -> AS 1668.2-2012::O::0::dup374
+    WARNING: duplicate node ID reassigned: AS 1668.2-2012::O::0 -> AS 1668.2-2012::O::0::dup375
+    Specific parser produced 377 nodes
+  Processing: AS1668.4-2012.pdf
+    [specific] AS16684Parser -> AS1668.4-2012.pdf
+    WARNING: duplicate node ID reassigned: AS 1668.4-2012::3.1::0 -> AS 1668.4-2012::3.1::0::dup3
+    WARNING: duplicate node ID reassigned: AS 1668.4-2012::3.1::0 -> AS 1668.4-2012::3.1::0::dup4
+    Specific parser produced 9 nodes
+  Processing: AS3500.1-2021.pdf
+    [specific] AS35001Parser -> AS3500.1-2021.pdf
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::5.5.2.1::0 -> AS/NZS 3500.1:2021::5.5.2.1::0::dup101
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::5.5.2.1::0 -> AS/NZS 3500.1:2021::5.5.2.1::0::dup102
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::8.4.4.1::0 -> AS/NZS 3500.1:2021::8.4.4.1::0::dup175
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::C::C.1::0 -> AS/NZS 3500.1:2021::C::C.1::0::dup280
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::C::C.3::0 -> AS/NZS 3500.1:2021::C::C.3::0::dup283
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.1:2021::H::H.5::0 -> AS/NZS 3500.1:2021::H::H.5::0::dup302
+    Specific parser produced 304 nodes
+  Processing: AS3500.2-2021.pdf
+    [specific] AS35002Parser -> AS3500.2-2021.pdf
+    [AS/NZS 3500.2:2021] garble-detected, re-extracted via PyMuPDF: 11 page(s) [98, 125, 193, 209, 211, 220, 221, 222, 224, 227, 234]
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::3.8.2::0 -> AS/NZS 3500.2:2021::3.8.2::0::dup80
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::3.9.3.1::37 -> AS/NZS 3500.2:2021::3.9.3.1::37::dup93
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::1.5::0 -> AS/NZS 3500.2:2021::1.5::0::dup98
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::F::0 -> AS/NZS 3500.2:2021::F::0::dup113
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::F::0 -> AS/NZS 3500.2:2021::F::0::dup114
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::F::0 -> AS/NZS 3500.2:2021::F::0::dup115
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::F::0 -> AS/NZS 3500.2:2021::F::0::dup116
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::F::0 -> AS/NZS 3500.2:2021::F::0::dup117
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::4.6.6.5::0 -> AS/NZS 3500.2:2021::4.6.6.5::0::dup155
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::1.5::0 -> AS/NZS 3500.2:2021::1.5::0::dup195
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::6.10.2::0 -> AS/NZS 3500.2:2021::6.10.2::0::dup269
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::6.10.4::0 -> AS/NZS 3500.2:2021::6.10.4::0::dup273
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::2.5::0 -> AS/NZS 3500.2:2021::2.5::0::dup336
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::2.5::0 -> AS/NZS 3500.2:2021::2.5::0::dup338
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::1.5::0 -> AS/NZS 3500.2:2021::1.5::0::dup384
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::2.5::0 -> AS/NZS 3500.2:2021::2.5::0::dup390
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::2.5::0 -> AS/NZS 3500.2:2021::2.5::0::dup489
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::16.10.4::0 -> AS/NZS 3500.2:2021::16.10.4::0::dup618
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::B::0 -> AS/NZS 3500.2:2021::B::0::dup642
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::G::G.2::0 -> AS/NZS 3500.2:2021::G::G.2::0::dup652
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::G::G.5::0 -> AS/NZS 3500.2:2021::G::G.5::0::dup656
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::G::G.6::0 -> AS/NZS 3500.2:2021::G::G.6::0::dup658
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.2:2021::G::G.6::0 -> AS/NZS 3500.2:2021::G::G.6::0::dup659
+    Specific parser produced 661 nodes
+  Processing: AS3500.3-2021.pdf
+    [specific] AS35003Parser -> AS3500.3-2021.pdf
+    [AS/NZS 3500.3:2021] garble-detected, re-extracted via PyMuPDF: 35 page(s) [28, 37, 38, 43, 45, 46, 47, 48, 96, 111, 112, 115, 129, 137, 140, 142, 145, 148, 149, 150, 151, 152, 153, 154, 155, 159, 163, 165, 171, 181, 183, 188, 189, 193, 200]
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::1.6.1::0 -> AS/NZS 3500.3:2021::1.6.1::0::dup8
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::1.6.1::0 -> AS/NZS 3500.3:2021::1.6.1::0::dup9
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.4.2::0 -> AS/NZS 3500.3:2021::3.4.2::0::dup73
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.5.4::0 -> AS/NZS 3500.3:2021::3.5.4::0::dup88
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.5.4::0 -> AS/NZS 3500.3:2021::3.5.4::0::dup89
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.5.2::35 -> AS/NZS 3500.3:2021::3.5.2::35::dup90
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.7.4::0 -> AS/NZS 3500.3:2021::3.7.4::0::dup100
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.7.4::0 -> AS/NZS 3500.3:2021::3.7.4::0::dup101
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.7.4::0 -> AS/NZS 3500.3:2021::3.7.4::0::dup102
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.7.4::0 -> AS/NZS 3500.3:2021::3.7.4::0::dup103
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::3.7.4::0 -> AS/NZS 3500.3:2021::3.7.4::0::dup104
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::5.4.8::0 -> AS/NZS 3500.3:2021::5.4.8::0::dup165
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::5.4.9::0 -> AS/NZS 3500.3:2021::5.4.9::0::dup168
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::5.4.11.2::0 -> AS/NZS 3500.3:2021::5.4.11.2::0::dup176
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::6.2.8::0 -> AS/NZS 3500.3:2021::6.2.8::0::dup193
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::D.2::0 -> AS/NZS 3500.3:2021::D::D.2::0::dup303
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::E::E.2::0 -> AS/NZS 3500.3:2021::E::E.2::0::dup306
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.2.1::0 -> AS/NZS 3500.3:2021::G::G.2.2.1::0::dup313
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.2.1::0 -> AS/NZS 3500.3:2021::G::G.2.2.1::0::dup314
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.2.1::0 -> AS/NZS 3500.3:2021::G::G.2.2.1::0::dup315
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.3.1::0 -> AS/NZS 3500.3:2021::G::G.2.3.1::0::dup318
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.3.1::0 -> AS/NZS 3500.3:2021::G::G.2.3.1::0::dup319
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.3.1::0 -> AS/NZS 3500.3:2021::G::G.2.3.1::0::dup320
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::G::G.2.3.1::0 -> AS/NZS 3500.3:2021::G::G.2.3.1::0::dup321
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::H::0 -> AS/NZS 3500.3:2021::H::0::dup324
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::H::0 -> AS/NZS 3500.3:2021::H::0::dup325
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::H::0 -> AS/NZS 3500.3:2021::H::0::dup326
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::H::0 -> AS/NZS 3500.3:2021::H::0::dup327
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup331
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup332
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup333
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup334
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup335
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup336
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup337
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup338
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup339
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup340
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup341
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::D::0 -> AS/NZS 3500.3:2021::D::0::dup342
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.2.2.2::0 -> AS/NZS 3500.3:2021::J::J.2.2.2::0::dup347
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.3.3.2::0 -> AS/NZS 3500.3:2021::J::J.3.3.2::0::dup352
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.3.3.2::0 -> AS/NZS 3500.3:2021::J::J.3.3.2::0::dup353
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.3.3.2::0 -> AS/NZS 3500.3:2021::J::J.3.3.2::0::dup354
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.3.3.2::0 -> AS/NZS 3500.3:2021::J::J.3.3.2::0::dup355
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::J::J.4.3.2::0 -> AS/NZS 3500.3:2021::J::J.4.3.2::0::dup359
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.3:2021::N::N.2.7.2::0 -> AS/NZS 3500.3:2021::N::N.2.7.2::0::dup405
+    Specific parser produced 407 nodes
+  Processing: AS3500.4-2021.pdf
+    [specific] AS35004Parser -> AS3500.4-2021.pdf
+    [AS/NZS 3500.4:2021] garble-detected, re-extracted via PyMuPDF: 16 page(s) [32, 50, 101, 102, 104, 107, 108, 110, 113, 118, 130, 133, 136, 137, 142, 152]
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::4.6.1.1::0 -> AS/NZS 3500.4:2021::4.6.1.1::0::dup71
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::4.6.1.1::0 -> AS/NZS 3500.4:2021::4.6.1.1::0::dup72
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::6.5.1.3::0 -> AS/NZS 3500.4:2021::6.5.1.3::0::dup188
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::C::0 -> AS/NZS 3500.4:2021::C::0::dup259
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::J::0 -> AS/NZS 3500.4:2021::J::0::dup277
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::H::H.1::0 -> AS/NZS 3500.4:2021::H::H.1::0::dup279
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::H::H.2::0 -> AS/NZS 3500.4:2021::H::H.2::0::dup281
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::I::0 -> AS/NZS 3500.4:2021::I::0::dup284
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::I::0 -> AS/NZS 3500.4:2021::I::0::dup285
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::I::0 -> AS/NZS 3500.4:2021::I::0::dup286
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::I::0 -> AS/NZS 3500.4:2021::I::0::dup287
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::J::0 -> AS/NZS 3500.4:2021::J::0::dup288
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::J::0 -> AS/NZS 3500.4:2021::J::0::dup289
+    WARNING: duplicate node ID reassigned: AS/NZS 3500.4:2021::Q::Q.3::0 -> AS/NZS 3500.4:2021::Q::Q.3::0::dup317
+    Specific parser produced 319 nodes
+  Processing: NCC_vol1.pdf
+    [specific] NCCVol1Parser -> NCC_vol1.pdf
+  [NCC state] NSW: 193 chunks
+  [NCC state] NT: 40 chunks
+  [NCC state] QLD: 8 chunks
+  [NCC state] SA: 67 chunks
+  [NCC state] TAS: 162 chunks
+  [NCC state] VIC: 65 chunks
+  [NCC state] WA: 16 chunks
+  [NCC] Total: 1623 chunks (1072 main body, 551 state schedule)
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A4G1::0 -> NCC 2022 Volume One::A4G1::0::dup14
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A4G2::0 -> NCC 2022 Volume One::A4G2::0::dup16
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A4G3::0 -> NCC 2022 Volume One::A4G3::0::dup18
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A4G3::0 -> NCC 2022 Volume One::A4G3::0::dup19
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A5G1::0 -> NCC 2022 Volume One::A5G1::0::dup22
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A5G1::0 -> NCC 2022 Volume One::A5G1::0::dup23
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A5G3::0 -> NCC 2022 Volume One::A5G3::0::dup26
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A5G3::0 -> NCC 2022 Volume One::A5G3::0::dup27
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::A5G3::0 -> NCC 2022 Volume One::A5G3::0::dup28
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::73 -> NCC 2022 Volume One::S1::73::dup53
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::73 -> NCC 2022 Volume One::S1::73::dup54
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::73 -> NCC 2022 Volume One::S1::73::dup55
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::74 -> NCC 2022 Volume One::S1::74::dup57
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::74 -> NCC 2022 Volume One::S1::74::dup58
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::75 -> NCC 2022 Volume One::S1::75::dup60
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::75 -> NCC 2022 Volume One::S1::75::dup61
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::75 -> NCC 2022 Volume One::S1::75::dup62
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::0 -> NCC 2022 Volume One::S1::0::dup65
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::0 -> NCC 2022 Volume One::S1::0::dup66
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::0 -> NCC 2022 Volume One::S1::0::dup67
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S1::76 -> NCC 2022 Volume One::S1::76::dup69
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup72
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup73
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup74
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup75
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup76
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::0 -> NCC 2022 Volume One::S2::0::dup77
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::B1P4::0 -> NCC 2022 Volume One::B1P4::0::dup88
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S2::82 -> NCC 2022 Volume One::S2::82::dup89
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::B1D3::92 -> NCC 2022 Volume One::B1D3::92::dup98
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::B1D4::0 -> NCC 2022 Volume One::B1D4::0::dup100
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S4::0 -> NCC 2022 Volume One::S4::0::dup104
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::C1P3::0 -> NCC 2022 Volume One::C1P3::0::dup120
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::C2D9::0 -> NCC 2022 Volume One::C2D9::0::dup143
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::C2D14::0 -> NCC 2022 Volume One::C2D14::0::dup149
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::C3D8::0 -> NCC 2022 Volume One::C3D8::0::dup162
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::136 -> NCC 2022 Volume One::S5::136::dup193
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::136 -> NCC 2022 Volume One::S5::136::dup194
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::136 -> NCC 2022 Volume One::S5::136::dup195
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::136 -> NCC 2022 Volume One::S5::136::dup196
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::142 -> NCC 2022 Volume One::S5::142::dup199
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::142 -> NCC 2022 Volume One::S5::142::dup200
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::143 -> NCC 2022 Volume One::S5::143::dup202
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::143 -> NCC 2022 Volume One::S5::143::dup203
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::143 -> NCC 2022 Volume One::S5::143::dup204
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup206
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup207
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup208
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup209
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup210
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup211
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup212
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup213
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup214
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup215
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup216
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup217
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup218
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup219
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup220
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::0 -> NCC 2022 Volume One::S5::0::dup221
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S5::146 -> NCC 2022 Volume One::S5::146::dup222
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::147 -> NCC 2022 Volume One::S6::147::dup224
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup225
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup226
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::147 -> NCC 2022 Volume One::S6::147::dup227
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup228
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup229
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup230
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup231
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup232
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S6::0 -> NCC 2022 Volume One::S6::0::dup233
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S7::154 -> NCC 2022 Volume One::S7::154::dup236
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S7::0 -> NCC 2022 Volume One::S7::0::dup237
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S7::0 -> NCC 2022 Volume One::S7::0::dup238
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S8::0 -> NCC 2022 Volume One::S8::0::dup240
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S8::0 -> NCC 2022 Volume One::S8::0::dup241
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S8::0 -> NCC 2022 Volume One::S8::0::dup242
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S9::0 -> NCC 2022 Volume One::S9::0::dup244
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S10::0 -> NCC 2022 Volume One::S10::0::dup245
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S10::0 -> NCC 2022 Volume One::S10::0::dup246
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S10::0 -> NCC 2022 Volume One::S10::0::dup247
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S10::0 -> NCC 2022 Volume One::S10::0::dup248
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S10::0 -> NCC 2022 Volume One::S10::0::dup249
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S12::0 -> NCC 2022 Volume One::S12::0::dup250
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S12::0 -> NCC 2022 Volume One::S12::0::dup251
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S13::0 -> NCC 2022 Volume One::S13::0::dup252
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S13::0 -> NCC 2022 Volume One::S13::0::dup253
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S13::0 -> NCC 2022 Volume One::S13::0::dup254
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D1F2::0 -> NCC 2022 Volume One::D1F2::0::dup262
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D1P8::0 -> NCC 2022 Volume One::D1P8::0::dup271
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D1P9::0 -> NCC 2022 Volume One::D1P9::0::dup273
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D1V3::0 -> NCC 2022 Volume One::D1V3::0::dup278
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D3D15::0 -> NCC 2022 Volume One::D3D15::0::dup323
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D3D21::205 -> NCC 2022 Volume One::D3D21::205::dup344
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::D4D2::214 -> NCC 2022 Volume One::D4D2::214::dup353
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S14::0 -> NCC 2022 Volume One::S14::0::dup359
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S14::0 -> NCC 2022 Volume One::S14::0::dup360
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S15::0 -> NCC 2022 Volume One::S15::0::dup361
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S15::0 -> NCC 2022 Volume One::S15::0::dup362
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S15::0 -> NCC 2022 Volume One::S15::0::dup363
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S16::0 -> NCC 2022 Volume One::S16::0::dup364
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S16::0 -> NCC 2022 Volume One::S16::0::dup365
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S16::0 -> NCC 2022 Volume One::S16::0::dup366
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup375
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E1D10::0 -> NCC 2022 Volume One::E1D10::0::dup403
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2F1::0 -> NCC 2022 Volume One::E2F1::0::dup413
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2D5::0 -> NCC 2022 Volume One::E2D5::0::dup421
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2D8::0 -> NCC 2022 Volume One::E2D8::0::dup424
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2D14::0 -> NCC 2022 Volume One::E2D14::0::dup430
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2D15::0 -> NCC 2022 Volume One::E2D15::0::dup431
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E2D19::0 -> NCC 2022 Volume One::E2D19::0::dup435
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E3F2::0 -> NCC 2022 Volume One::E3F2::0::dup442
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E3F3::0 -> NCC 2022 Volume One::E3F3::0::dup443
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E3P2::0 -> NCC 2022 Volume One::E3P2::0::dup446
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::E4D5::0 -> NCC 2022 Volume One::E4D5::0::dup477
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup480
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup481
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup482
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup483
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup484
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup485
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S18::0 -> NCC 2022 Volume One::S18::0::dup486
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S19::0 -> NCC 2022 Volume One::S19::0::dup487
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S19::0 -> NCC 2022 Volume One::S19::0::dup488
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S19::0 -> NCC 2022 Volume One::S19::0::dup489
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S19::0 -> NCC 2022 Volume One::S19::0::dup490
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S19::0 -> NCC 2022 Volume One::S19::0::dup491
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S20::0 -> NCC 2022 Volume One::S20::0::dup492
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S20::0 -> NCC 2022 Volume One::S20::0::dup493
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup494
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup495
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup496
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup497
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup498
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup499
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup500
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S17::0 -> NCC 2022 Volume One::S17::0::dup501
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S21::0 -> NCC 2022 Volume One::S21::0::dup502
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S21::0 -> NCC 2022 Volume One::S21::0::dup503
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S21::0 -> NCC 2022 Volume One::S21::0::dup504
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S21::0 -> NCC 2022 Volume One::S21::0::dup505
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S22::0 -> NCC 2022 Volume One::S22::0::dup506
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S23::0 -> NCC 2022 Volume One::S23::0::dup507
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S23::0 -> NCC 2022 Volume One::S23::0::dup508
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S23::0 -> NCC 2022 Volume One::S23::0::dup509
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S23::0 -> NCC 2022 Volume One::S23::0::dup510
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S23::0 -> NCC 2022 Volume One::S23::0::dup511
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S24::0 -> NCC 2022 Volume One::S24::0::dup512
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S24::0 -> NCC 2022 Volume One::S24::0::dup513
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S25::0 -> NCC 2022 Volume One::S25::0::dup514
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F1P2::0 -> NCC 2022 Volume One::F1P2::0::dup526
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F1P4::0 -> NCC 2022 Volume One::F1P4::0::dup529
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F3F1::0 -> NCC 2022 Volume One::F3F1::0::dup552
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F3P1::0 -> NCC 2022 Volume One::F3P1::0::dup554
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F3D2::0 -> NCC 2022 Volume One::F3D2::0::dup560
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4F2::0 -> NCC 2022 Volume One::F4F2::0::dup568
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4F3::0 -> NCC 2022 Volume One::F4F3::0::dup570
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4P2::0 -> NCC 2022 Volume One::F4P2::0::dup574
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4P3::0 -> NCC 2022 Volume One::F4P3::0::dup576
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4P6::0 -> NCC 2022 Volume One::F4P6::0::dup580
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::318 -> NCC 2022 Volume One::F4D4::318::dup587
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::319 -> NCC 2022 Volume One::F4D4::319::dup589
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::320 -> NCC 2022 Volume One::F4D4::320::dup591
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::321 -> NCC 2022 Volume One::F4D4::321::dup593
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::322 -> NCC 2022 Volume One::F4D4::322::dup595
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F5F1::0 -> NCC 2022 Volume One::F5F1::0::dup608
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F4D4::323 -> NCC 2022 Volume One::F4D4::323::dup618
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F6V3::0 -> NCC 2022 Volume One::F6V3::0::dup628
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F6::intro::0 -> NCC 2022 Volume One::F6::intro::0::dup669
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F8D5::0 -> NCC 2022 Volume One::F8D5::0::dup672
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F8D5::0 -> NCC 2022 Volume One::F8D5::0::dup673
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F8D5::0 -> NCC 2022 Volume One::F8D5::0::dup674
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup675
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup676
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup677
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup678
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup679
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup680
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup681
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup682
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S27::0 -> NCC 2022 Volume One::S27::0::dup683
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup684
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup685
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup686
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup687
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup688
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup689
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup690
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S28::0 -> NCC 2022 Volume One::S28::0::dup691
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S29::0 -> NCC 2022 Volume One::S29::0::dup692
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G4P4::0 -> NCC 2022 Volume One::G4P4::0::dup737
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G5P1::0 -> NCC 2022 Volume One::G5P1::0::dup751
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G5P2::0 -> NCC 2022 Volume One::G5P2::0::dup753
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G5P2::0 -> NCC 2022 Volume One::G5P2::0::dup754
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G5V1::0 -> NCC 2022 Volume One::G5V1::0::dup757
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G7::intro::0 -> NCC 2022 Volume One::G7::intro::0::dup774
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::G7F1::0 -> NCC 2022 Volume One::G7F1::0::dup777
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup781
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup782
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup783
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup784
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup785
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup786
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup787
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup788
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup789
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup790
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S30::0 -> NCC 2022 Volume One::S30::0::dup791
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S43::0 -> NCC 2022 Volume One::S43::0::dup792
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::I2::intro::0 -> NCC 2022 Volume One::I2::intro::0::dup804
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F5D2::0 -> NCC 2022 Volume One::F5D2::0::dup835
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S32::0 -> NCC 2022 Volume One::S32::0::dup837
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S32::0 -> NCC 2022 Volume One::S32::0::dup838
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J1::intro::0 -> NCC 2022 Volume One::J1::intro::0::dup861
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J1P2::0 -> NCC 2022 Volume One::J1P2::0::dup865
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J2::intro::0 -> NCC 2022 Volume One::J2::intro::0::dup874
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J2::intro::0 -> NCC 2022 Volume One::J2::intro::0::dup875
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J2D2::0 -> NCC 2022 Volume One::J2D2::0::dup878
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D3::0 -> NCC 2022 Volume One::J3D3::0::dup882
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D5::0 -> NCC 2022 Volume One::J3D5::0::dup884
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D6::0 -> NCC 2022 Volume One::J3D6::0::dup885
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::445 -> NCC 2022 Volume One::J3D7::445::dup889
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::446 -> NCC 2022 Volume One::J3D7::446::dup891
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::446 -> NCC 2022 Volume One::J3D7::446::dup892
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::447 -> NCC 2022 Volume One::J3D7::447::dup894
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::448 -> NCC 2022 Volume One::J3D7::448::dup896
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::448 -> NCC 2022 Volume One::J3D7::448::dup897
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::449 -> NCC 2022 Volume One::J3D7::449::dup899
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::449 -> NCC 2022 Volume One::J3D7::449::dup900
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::450 -> NCC 2022 Volume One::J3D7::450::dup902
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::450 -> NCC 2022 Volume One::J3D7::450::dup903
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::451 -> NCC 2022 Volume One::J3D7::451::dup905
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::452 -> NCC 2022 Volume One::J3D7::452::dup907
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::452 -> NCC 2022 Volume One::J3D7::452::dup908
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D7::0 -> NCC 2022 Volume One::J3D7::0::dup910
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D8::456 -> NCC 2022 Volume One::J3D8::456::dup914
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D9::0 -> NCC 2022 Volume One::J3D9::0::dup915
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::459 -> NCC 2022 Volume One::J3D11::459::dup920
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::459 -> NCC 2022 Volume One::J3D11::459::dup921
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::460 -> NCC 2022 Volume One::J3D11::460::dup923
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::460 -> NCC 2022 Volume One::J3D11::460::dup924
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::461 -> NCC 2022 Volume One::J3D11::461::dup926
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::461 -> NCC 2022 Volume One::J3D11::461::dup927
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::462 -> NCC 2022 Volume One::J3D11::462::dup929
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::462 -> NCC 2022 Volume One::J3D11::462::dup930
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::462 -> NCC 2022 Volume One::J3D11::462::dup931
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::462 -> NCC 2022 Volume One::J3D11::462::dup932
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::463 -> NCC 2022 Volume One::J3D11::463::dup934
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::463 -> NCC 2022 Volume One::J3D11::463::dup935
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::463 -> NCC 2022 Volume One::J3D11::463::dup936
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::463 -> NCC 2022 Volume One::J3D11::463::dup937
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D11::0 -> NCC 2022 Volume One::J3D11::0::dup938
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::465 -> NCC 2022 Volume One::J3D12::465::dup941
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::465 -> NCC 2022 Volume One::J3D12::465::dup942
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::466 -> NCC 2022 Volume One::J3D12::466::dup944
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::466 -> NCC 2022 Volume One::J3D12::466::dup945
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::467 -> NCC 2022 Volume One::J3D12::467::dup947
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D12::0 -> NCC 2022 Volume One::J3D12::0::dup948
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D14::0 -> NCC 2022 Volume One::J3D14::0::dup952
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J3D15::0 -> NCC 2022 Volume One::J3D15::0::dup953
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J4::intro::0 -> NCC 2022 Volume One::J4::intro::0::dup955
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J4::intro::0 -> NCC 2022 Volume One::J4::intro::0::dup956
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J4D6::474 -> NCC 2022 Volume One::J4D6::474::dup965
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J4D6::474 -> NCC 2022 Volume One::J4D6::474::dup966
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J5::intro::0 -> NCC 2022 Volume One::J5::intro::0::dup970
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J5::intro::0 -> NCC 2022 Volume One::J5::intro::0::dup971
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6::intro::0 -> NCC 2022 Volume One::J6::intro::0::dup981
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6::intro::0 -> NCC 2022 Volume One::J6::intro::0::dup982
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::F6::intro::0 -> NCC 2022 Volume One::F6::intro::0::dup989
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D5::484 -> NCC 2022 Volume One::J6D5::484::dup992
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D5::484 -> NCC 2022 Volume One::J6D5::484::dup993
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D5::484 -> NCC 2022 Volume One::J6D5::484::dup994
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D6::486 -> NCC 2022 Volume One::J6D6::486::dup1000
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D8::487 -> NCC 2022 Volume One::J6D8::487::dup1002
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D11::489 -> NCC 2022 Volume One::J6D11::489::dup1008
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D10::490 -> NCC 2022 Volume One::J6D10::490::dup1011
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J6D11::0 -> NCC 2022 Volume One::J6D11::0::dup1012
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J7::intro::0 -> NCC 2022 Volume One::J7::intro::0::dup1017
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J7::intro::0 -> NCC 2022 Volume One::J7::intro::0::dup1018
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J8::intro::0 -> NCC 2022 Volume One::J8::intro::0::dup1034
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J8::intro::0 -> NCC 2022 Volume One::J8::intro::0::dup1035
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J9::intro::0 -> NCC 2022 Volume One::J9::intro::0::dup1041
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J9::intro::0 -> NCC 2022 Volume One::J9::intro::0::dup1042
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::J7D6::500 -> NCC 2022 Volume One::J7D6::500::dup1046
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S33::0 -> NCC 2022 Volume One::S33::0::dup1049
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S34::0 -> NCC 2022 Volume One::S34::0::dup1050
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S34::0 -> NCC 2022 Volume One::S34::0::dup1051
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S34::0 -> NCC 2022 Volume One::S34::0::dup1052
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S35::0 -> NCC 2022 Volume One::S35::0::dup1053
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S35::0 -> NCC 2022 Volume One::S35::0::dup1054
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S36::0 -> NCC 2022 Volume One::S36::0::dup1055
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S36::0 -> NCC 2022 Volume One::S36::0::dup1056
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S36::0 -> NCC 2022 Volume One::S36::0::dup1057
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S37::0 -> NCC 2022 Volume One::S37::0::dup1058
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S37::0 -> NCC 2022 Volume One::S37::0::dup1059
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S37::0 -> NCC 2022 Volume One::S37::0::dup1060
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S37::0 -> NCC 2022 Volume One::S37::0::dup1061
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S38::0 -> NCC 2022 Volume One::S38::0::dup1062
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S38::0 -> NCC 2022 Volume One::S38::0::dup1063
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S39::0 -> NCC 2022 Volume One::S39::0::dup1064
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S40::0 -> NCC 2022 Volume One::S40::0::dup1065
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S40::0 -> NCC 2022 Volume One::S40::0::dup1066
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S40::0 -> NCC 2022 Volume One::S40::0::dup1067
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S40::0 -> NCC 2022 Volume One::S40::0::dup1068
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S45::0 -> NCC 2022 Volume One::S45::0::dup1069
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::S45::0 -> NCC 2022 Volume One::S45::0::dup1070
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::G5P1::653 -> NCC 2022 Volume One::NSW::G5P1::653::dup1105
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::G5P2::654 -> NCC 2022 Volume One::NSW::G5P2::654::dup1107
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::G5P2::654 -> NCC 2022 Volume One::NSW::G5P2::654::dup1108
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::I4D6::658 -> NCC 2022 Volume One::NSW::I4D6::658::dup1123
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::I4D11::658 -> NCC 2022 Volume One::NSW::I4D11::658::dup1129
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::I4D18::660 -> NCC 2022 Volume One::NSW::I4D18::660::dup1137
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::I4D27::662 -> NCC 2022 Volume One::NSW::I4D27::662::dup1147
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::I4D40::664 -> NCC 2022 Volume One::NSW::I4D40::664::dup1161
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::Part I5::669 -> NCC 2022 Volume One::NSW::Part I5::669::dup1185
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::Part I6::673 -> NCC 2022 Volume One::NSW::Part I6::673::dup1206
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::J8D3::684 -> NCC 2022 Volume One::NSW::J8D3::684::dup1247
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::J1P1::687 -> NCC 2022 Volume One::NSW::J1P1::687::dup1254
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::J1P6::688 -> NCC 2022 Volume One::NSW::J1P6::688::dup1258
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NSW::J1P7::688 -> NCC 2022 Volume One::NSW::J1P7::688::dup1260
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NT::F7P1::712 -> NCC 2022 Volume One::NT::F7P1::712::dup1276
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NT::F7P2::712 -> NCC 2022 Volume One::NT::F7P2::712::dup1278
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NT::F7P3::712 -> NCC 2022 Volume One::NT::F7P3::712::dup1280
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NT::F7P4::713 -> NCC 2022 Volume One::NT::F7P4::713::dup1282
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::NT::G1P2::716 -> NCC 2022 Volume One::NT::G1P2::716::dup1294
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::QLD::G1P2::727 -> NCC 2022 Volume One::QLD::G1P2::727::dup1309
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::SA::C2D2::738 -> NCC 2022 Volume One::SA::C2D2::738::dup1318
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::SA::E1D2::745 -> NCC 2022 Volume One::SA::E1D2::745::dup1337
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::SA::E1D14::746 -> NCC 2022 Volume One::SA::E1D14::746::dup1341
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::SA::G1P2::753 -> NCC 2022 Volume One::SA::G1P2::753::dup1359
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::SA::G8D3::756 -> NCC 2022 Volume One::SA::G8D3::756::dup1371
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::A5G4::775 -> NCC 2022 Volume One::TAS::A5G4::775::dup1383
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::A5G4::775 -> NCC 2022 Volume One::TAS::A5G4::775::dup1384
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::G1P6::780 -> NCC 2022 Volume One::TAS::G1P6::780::dup1399
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::I16P1::813 -> NCC 2022 Volume One::TAS::I16P1::813::dup1508
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::I16P2::814 -> NCC 2022 Volume One::TAS::I16P2::814::dup1510
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::I16P3::814 -> NCC 2022 Volume One::TAS::I16P3::814::dup1512
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::TAS::I18P2::815 -> NCC 2022 Volume One::TAS::I18P2::815::dup1517
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::G5P1::843 -> NCC 2022 Volume One::VIC::G5P1::843::dup1569
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::G5P2::844 -> NCC 2022 Volume One::VIC::G5P2::844::dup1572
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I4P1::846 -> NCC 2022 Volume One::VIC::I4P1::846::dup1577
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I4P2::846 -> NCC 2022 Volume One::VIC::I4P2::846::dup1579
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::Part I5::848 -> NCC 2022 Volume One::VIC::Part I5::848::dup1588
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I5P1::848 -> NCC 2022 Volume One::VIC::I5P1::848::dup1590
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I5P2::848 -> NCC 2022 Volume One::VIC::I5P2::848::dup1592
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I5P3::848 -> NCC 2022 Volume One::VIC::I5P3::848::dup1594
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::Part I6::851 -> NCC 2022 Volume One::VIC::Part I6::851::dup1601
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::VIC::I6P1::851 -> NCC 2022 Volume One::VIC::I6P1::851::dup1603
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume One::WA::Part I4::877 -> NCC 2022 Volume One::WA::Part I4::877::dup1615
+    Specific parser produced 1623 nodes
+  Processing: NCC_vol2.pdf
+    [specific] NCCVol2Parser -> NCC_vol2.pdf
+  [NCC state] NSW: 20 chunks
+  [NCC state] NT: 14 chunks
+  [NCC state] QLD: 8 chunks
+  [NCC state] SA: 41 chunks
+  [NCC state] TAS: 12 chunks
+  [NCC state] VIC: 5 chunks
+  [NCC state] WA: 14 chunks
+  [NCC Vol2] Total: 492 chunks (410 normative, 51 informative, 31 tables, 114 state schedule, 48 main-body schedule)
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A1G4::0 -> NCC 2022 Volume Two::A1G4::0::dup5
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A1G4::0 -> NCC 2022 Volume Two::A1G4::0::dup6
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A1G4::0 -> NCC 2022 Volume Two::A1G4::0::dup7
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A2G2::0 -> NCC 2022 Volume Two::A2G2::0::dup11
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A2G4::0 -> NCC 2022 Volume Two::A2G4::0::dup14
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A2G4::0 -> NCC 2022 Volume Two::A2G4::0::dup15
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A3G1::0 -> NCC 2022 Volume Two::A3G1::0::dup18
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A4G1::0 -> NCC 2022 Volume Two::A4G1::0::dup21
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A4G2::0 -> NCC 2022 Volume Two::A4G2::0::dup23
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A4G3::0 -> NCC 2022 Volume Two::A4G3::0::dup25
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule2::main::0 -> NCC 2022 Volume Two::Schedule2::main::0::dup27
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A4G3::0 -> NCC 2022 Volume Two::A4G3::0::dup28
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G1::0 -> NCC 2022 Volume Two::A5G1::0::dup31
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G1::0 -> NCC 2022 Volume Two::A5G1::0::dup32
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G3::0 -> NCC 2022 Volume Two::A5G3::0::dup35
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G3::0 -> NCC 2022 Volume Two::A5G3::0::dup36
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G3::0 -> NCC 2022 Volume Two::A5G3::0::dup37
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G3::0 -> NCC 2022 Volume Two::A5G3::0::dup38
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G3::0 -> NCC 2022 Volume Two::A5G3::0::dup39
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G4::0 -> NCC 2022 Volume Two::A5G4::0::dup41
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G4::0 -> NCC 2022 Volume Two::A5G4::0::dup42
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G4::0 -> NCC 2022 Volume Two::A5G4::0::dup43
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A5G4::0 -> NCC 2022 Volume Two::A5G4::0::dup44
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G1::0 -> NCC 2022 Volume Two::A6G1::0::dup52
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G1::0 -> NCC 2022 Volume Two::A6G1::0::dup53
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G2::0 -> NCC 2022 Volume Two::A6G2::0::dup55
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G2::0 -> NCC 2022 Volume Two::A6G2::0::dup56
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G4::0 -> NCC 2022 Volume Two::A6G4::0::dup59
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G10::0 -> NCC 2022 Volume Two::A6G10::0::dup66
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G11::0 -> NCC 2022 Volume Two::A6G11::0::dup68
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G12::0 -> NCC 2022 Volume Two::A6G12::0::dup70
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G12::0 -> NCC 2022 Volume Two::A6G12::0::dup71
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A6G12::0 -> NCC 2022 Volume Two::A6G12::0::dup72
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A7G2::0 -> NCC 2022 Volume Two::A7G2::0::dup76
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::A7G2::0 -> NCC 2022 Volume Two::A7G2::0::dup77
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::64 -> NCC 2022 Volume Two::S1C2::64::dup81
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::64 -> NCC 2022 Volume Two::S1C2::64::dup82
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::64 -> NCC 2022 Volume Two::S1C2::64::dup83
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::65 -> NCC 2022 Volume Two::S1C2::65::dup85
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::65 -> NCC 2022 Volume Two::S1C2::65::dup86
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::66 -> NCC 2022 Volume Two::S1C2::66::dup88
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::66 -> NCC 2022 Volume Two::S1C2::66::dup89
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::66 -> NCC 2022 Volume Two::S1C2::66::dup90
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::0 -> NCC 2022 Volume Two::S1C2::0::dup93
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S1C2::67 -> NCC 2022 Volume Two::S1C2::67::dup122
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S3C4::0 -> NCC 2022 Volume Two::S3C4::0::dup131
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1P1::0 -> NCC 2022 Volume Two::H1P1::0::dup138
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S2C25::73 -> NCC 2022 Volume Two::S2C25::73::dup140
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1V1::0 -> NCC 2022 Volume Two::H1V1::0::dup143
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1V2::0 -> NCC 2022 Volume Two::H1V2::0::dup145
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D3::0 -> NCC 2022 Volume Two::H1D3::0::dup149
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1P1::0 -> NCC 2022 Volume Two::H1P1::0::dup150
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D4::0 -> NCC 2022 Volume Two::H1D4::0::dup152
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D5::0 -> NCC 2022 Volume Two::H1D5::0::dup154
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D5::0 -> NCC 2022 Volume Two::H1D5::0::dup155
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1V1::84 -> NCC 2022 Volume Two::H1V1::84::dup156
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D6::92 -> NCC 2022 Volume Two::H1D6::92::dup158
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D6::0 -> NCC 2022 Volume Two::H1D6::0::dup160
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D6::0 -> NCC 2022 Volume Two::H1D6::0::dup161
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D6::0 -> NCC 2022 Volume Two::H1D6::0::dup162
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D6::0 -> NCC 2022 Volume Two::H1D6::0::dup163
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D7::0 -> NCC 2022 Volume Two::H1D7::0::dup165
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D8::0 -> NCC 2022 Volume Two::H1D8::0::dup167
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D11::0 -> NCC 2022 Volume Two::H1D11::0::dup170
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D11::0 -> NCC 2022 Volume Two::H1D11::0::dup171
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H1D11::0 -> NCC 2022 Volume Two::H1D11::0::dup172
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H2V1::0 -> NCC 2022 Volume Two::H2V1::0::dup186
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H2V1::0 -> NCC 2022 Volume Two::H2V1::0::dup187
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H2V1::0 -> NCC 2022 Volume Two::H2V1::0::dup188
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H2D8::0 -> NCC 2022 Volume Two::H2D8::0::dup197
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H3V3::0 -> NCC 2022 Volume Two::H3V3::0::dup209
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H3V4::0 -> NCC 2022 Volume Two::H3V4::0::dup211
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H3D6::0 -> NCC 2022 Volume Two::H3D6::0::dup218
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H3D6::0 -> NCC 2022 Volume Two::H3D6::0::dup219
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H4P3::0 -> NCC 2022 Volume Two::H4P3::0::dup238
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H4V1::0 -> NCC 2022 Volume Two::H4V1::0::dup244
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H4V1::0 -> NCC 2022 Volume Two::H4V1::0::dup245
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H4V2::0 -> NCC 2022 Volume Two::H4V2::0::dup247
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H3V1::113 -> NCC 2022 Volume Two::H3V1::113::dup248
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H4P5::0 -> NCC 2022 Volume Two::H4P5::0::dup259
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H5V1::0 -> NCC 2022 Volume Two::H5V1::0::dup268
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H5V1::0 -> NCC 2022 Volume Two::H5V1::0::dup269
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H6V2::134 -> NCC 2022 Volume Two::H6V2::134::dup282
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H6V2::0 -> NCC 2022 Volume Two::H6V2::0::dup284
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H7P3::0 -> NCC 2022 Volume Two::H7P3::0::dup298
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H7P6::0 -> NCC 2022 Volume Two::H7P6::0::dup302
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H7V1::0 -> NCC 2022 Volume Two::H7V1::0::dup304
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H7V2::0 -> NCC 2022 Volume Two::H7V2::0::dup307
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H7D5::0 -> NCC 2022 Volume Two::H7D5::0::dup313
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H8::intro::0 -> NCC 2022 Volume Two::H8::intro::0::dup315
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::H8D2::0 -> NCC 2022 Volume Two::H8D2::0::dup321
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::S42C2::0 -> NCC 2022 Volume Two::S42C2::0::dup324
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup332
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup333
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup334
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup335
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup336
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup337
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup338
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup339
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup340
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup341
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup342
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup343
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup344
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup345
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup346
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup347
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup348
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup349
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup350
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup351
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup352
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup353
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup354
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup355
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup356
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup357
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup358
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup359
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup360
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup361
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup362
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup363
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup364
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup365
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup366
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup367
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup368
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup369
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup370
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup371
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup372
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup373
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup374
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule1::main::0 -> NCC 2022 Volume Two::Schedule1::main::0::dup375
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::Schedule2::main::0 -> NCC 2022 Volume Two::Schedule2::main::0::dup376
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::NSW::H2P3::223 -> NCC 2022 Volume Two::NSW::H2P3::223::dup381
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::NSW::H6P2::227 -> NCC 2022 Volume Two::NSW::H6P2::227::dup390
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::NSW::H6P3::228 -> NCC 2022 Volume Two::NSW::H6P3::228::dup392
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H7D2::260 -> NCC 2022 Volume Two::SA::H7D2::260::dup435
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H7D2::260 -> NCC 2022 Volume Two::SA::H7D2::260::dup436
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H9D3::263 -> NCC 2022 Volume Two::SA::H9D3::263::dup445
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H9D5::263 -> NCC 2022 Volume Two::SA::H9D5::263::dup448
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H10O1::264 -> NCC 2022 Volume Two::SA::H10O1::264::dup452
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::SA::H10F1::264 -> NCC 2022 Volume Two::SA::H10F1::264::dup454
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::TAS::A5G4::274 -> NCC 2022 Volume Two::TAS::A5G4::274::dup464
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::TAS::A5G4::274 -> NCC 2022 Volume Two::TAS::A5G4::274::dup465
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::WA::H9P1::304 -> NCC 2022 Volume Two::WA::H9P1::304::dup483
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::WA::H9P2::305 -> NCC 2022 Volume Two::WA::H9P2::305::dup485
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Two::WA::H9P3::305 -> NCC 2022 Volume Two::WA::H9P3::305::dup487
+    Specific parser produced 492 nodes
+  Processing: NCC_vol3.pdf
+    [specific] NCCVol3Parser -> NCC_vol3.pdf
+  [NCC state] NSW: 11 chunks
+  [NCC state] NT: 3 chunks
+  [NCC state] QLD: 4 chunks
+  [NCC state] SA: 14 chunks
+  [NCC state] TAS: 68 chunks
+  [NCC state] VIC: 63 chunks
+  [NCC state] WA: 0 chunks
+  [NCC Vol3] Total: 468 chunks (382 normative, 52 informative, 34 tables, 163 state schedule)
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A4G1::0 -> NCC 2022 Volume Three::A4G1::0::dup17
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A4G2::0 -> NCC 2022 Volume Three::A4G2::0::dup19
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A4G3::0 -> NCC 2022 Volume Three::A4G3::0::dup21
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A4G3::0 -> NCC 2022 Volume Three::A4G3::0::dup22
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A5G1::0 -> NCC 2022 Volume Three::A5G1::0::dup25
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A5G1::0 -> NCC 2022 Volume Three::A5G1::0::dup26
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A5G3::0 -> NCC 2022 Volume Three::A5G3::0::dup29
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A5G3::0 -> NCC 2022 Volume Three::A5G3::0::dup30
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::A5G3::0 -> NCC 2022 Volume Three::A5G3::0::dup31
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::61 -> NCC 2022 Volume Three::S1::61::dup56
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::61 -> NCC 2022 Volume Three::S1::61::dup57
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::61 -> NCC 2022 Volume Three::S1::61::dup58
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::62 -> NCC 2022 Volume Three::S1::62::dup60
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::62 -> NCC 2022 Volume Three::S1::62::dup61
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::63 -> NCC 2022 Volume Three::S1::63::dup63
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::63 -> NCC 2022 Volume Three::S1::63::dup64
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::63 -> NCC 2022 Volume Three::S1::63::dup65
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::0 -> NCC 2022 Volume Three::S1::0::dup67
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::0 -> NCC 2022 Volume Three::S1::0::dup68
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::0 -> NCC 2022 Volume Three::S1::0::dup69
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::0 -> NCC 2022 Volume Three::S1::0::dup70
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S1::64 -> NCC 2022 Volume Three::S1::64::dup72
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup74
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup75
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup76
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup77
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup78
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup79
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::0 -> NCC 2022 Volume Three::S2::0::dup80
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S3::0 -> NCC 2022 Volume Three::S3::0::dup81
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B1D2::0 -> NCC 2022 Volume Three::B1D2::0::dup98
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S2::70 -> NCC 2022 Volume Three::S2::70::dup119
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B2V1::0 -> NCC 2022 Volume Three::B2V1::0::dup120
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B2D4::0 -> NCC 2022 Volume Three::B2D4::0::dup127
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B2D5::0 -> NCC 2022 Volume Three::B2D5::0::dup129
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B2D6::0 -> NCC 2022 Volume Three::B2D6::0::dup131
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B2D2::88 -> NCC 2022 Volume Three::B2D2::88::dup170
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B5P1::0 -> NCC 2022 Volume Three::B5P1::0::dup171
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B5V1::104 -> NCC 2022 Volume Three::B5V1::104::dup174
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B5V1::104 -> NCC 2022 Volume Three::B5V1::104::dup175
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B5D2::0 -> NCC 2022 Volume Three::B5D2::0::dup179
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::B7F1::0 -> NCC 2022 Volume Three::B7F1::0::dup201
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S41::0 -> NCC 2022 Volume Three::S41::0::dup209
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S41::0 -> NCC 2022 Volume Three::S41::0::dup210
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S41::0 -> NCC 2022 Volume Three::S41::0::dup211
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S41::0 -> NCC 2022 Volume Three::S41::0::dup212
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::S41::0 -> NCC 2022 Volume Three::S41::0::dup213
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C1P5::0 -> NCC 2022 Volume Three::C1P5::0::dup225
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C1V2::126 -> NCC 2022 Volume Three::C1V2::126::dup233
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C2V2::0 -> NCC 2022 Volume Three::C2V2::0::dup257
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C1V5::130 -> NCC 2022 Volume Three::C1V5::130::dup258
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C3D7::0 -> NCC 2022 Volume Three::C3D7::0::dup284
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::D1P2::0 -> NCC 2022 Volume Three::D1P2::0::dup290
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::E1D2::0 -> NCC 2022 Volume Three::E1D2::0::dup301
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::F4::intro::0 -> NCC 2022 Volume Three::F4::intro::0::dup303
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::C2V3::136 -> NCC 2022 Volume Three::C2V3::136::dup304
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::TAS::A5G4::263 -> NCC 2022 Volume Three::TAS::A5G4::263::dup340
+    WARNING: duplicate node ID reassigned: NCC 2022 Volume Three::TAS::A5G4::263 -> NCC 2022 Volume Three::TAS::A5G4::263::dup341
+    Specific parser produced 468 nodes
+
+  Total nodes: 4660 | Leaf nodes: 4660
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+Generating embeddings:   0%|          | 0/2048 [00:00<?, ?it/s]Generating embeddings:   0%|          | 10/2048 [00:00<03:00, 11.32it/s]Generating embeddings:   1%|          | 20/2048 [00:01<02:13, 15.18it/s]Generating embeddings:   1%|▏         | 30/2048 [00:01<01:36, 21.01it/s]Generating embeddings:   2%|▏         | 40/2048 [00:01<01:19, 25.27it/s]Generating embeddings:   2%|▏         | 50/2048 [00:02<01:05, 30.37it/s]Generating embeddings:   3%|▎         | 60/2048 [00:02<01:03, 31.13it/s]Generating embeddings:   3%|▎         | 70/2048 [00:02<01:17, 25.45it/s]Generating embeddings:   4%|▍         | 80/2048 [00:03<01:25, 22.92it/s]Generating embeddings:   4%|▍         | 90/2048 [00:03<01:27, 22.34it/s]Generating embeddings:   5%|▍         | 100/2048 [00:04<01:36, 20.21it/s]Generating embeddings:   5%|▌         | 110/2048 [00:05<01:37, 19.95it/s]Generating embeddings:   6%|▌         | 120/2048 [00:05<01:45, 18.35it/s]Generating embeddings:   6%|▋         | 130/2048 [00:06<01:42, 18.75it/s]Generating embeddings:   7%|▋         | 140/2048 [00:06<01:48, 17.64it/s]Generating embeddings:   7%|▋         | 150/2048 [00:07<01:52, 16.93it/s]Generating embeddings:   8%|▊         | 160/2048 [00:08<01:45, 17.95it/s]Generating embeddings:   8%|▊         | 170/2048 [00:08<01:40, 18.60it/s]Generating embeddings:   9%|▉         | 180/2048 [00:08<01:35, 19.53it/s]Generating embeddings:   9%|▉         | 190/2048 [00:09<01:33, 19.97it/s]Generating embeddings:  10%|▉         | 200/2048 [00:09<01:33, 19.66it/s]Generating embeddings:  10%|█         | 210/2048 [00:10<01:27, 20.94it/s]Generating embeddings:  11%|█         | 220/2048 [00:10<01:28, 20.76it/s]Generating embeddings:  11%|█         | 230/2048 [00:11<01:19, 23.01it/s]Generating embeddings:  12%|█▏        | 240/2048 [00:11<01:10, 25.61it/s]Generating embeddings:  12%|█▏        | 250/2048 [00:11<01:15, 23.75it/s]Generating embeddings:  13%|█▎        | 260/2048 [00:12<01:34, 18.95it/s]Generating embeddings:  13%|█▎        | 270/2048 [00:13<01:47, 16.60it/s]Generating embeddings:  14%|█▎        | 280/2048 [00:14<01:53, 15.59it/s]Generating embeddings:  14%|█▍        | 290/2048 [00:14<01:54, 15.30it/s]Generating embeddings:  15%|█▍        | 300/2048 [00:15<01:59, 14.64it/s]Generating embeddings:  15%|█▌        | 310/2048 [00:16<01:53, 15.29it/s]Generating embeddings:  16%|█▌        | 320/2048 [00:16<01:51, 15.45it/s]Generating embeddings:  16%|█▌        | 330/2048 [00:17<02:05, 13.66it/s]Generating embeddings:  17%|█▋        | 340/2048 [00:18<01:55, 14.83it/s]Generating embeddings:  17%|█▋        | 350/2048 [00:19<01:52, 15.04it/s]Generating embeddings:  18%|█▊        | 360/2048 [00:19<01:51, 15.11it/s]Generating embeddings:  18%|█▊        | 370/2048 [00:20<01:39, 16.82it/s]Generating embeddings:  19%|█▊        | 380/2048 [00:20<01:42, 16.21it/s]Generating embeddings:  19%|█▉        | 390/2048 [00:21<01:45, 15.68it/s]Generating embeddings:  20%|█▉        | 400/2048 [00:21<01:32, 17.78it/s]Generating embeddings:  20%|██        | 410/2048 [00:22<01:36, 17.06it/s]Generating embeddings:  21%|██        | 420/2048 [00:22<01:23, 19.44it/s]Generating embeddings:  21%|██        | 430/2048 [00:23<01:29, 18.06it/s]Generating embeddings:  21%|██▏       | 440/2048 [00:24<01:32, 17.35it/s]Generating embeddings:  22%|██▏       | 450/2048 [00:24<01:25, 18.79it/s]Generating embeddings:  22%|██▏       | 460/2048 [00:25<01:30, 17.57it/s]Generating embeddings:  23%|██▎       | 470/2048 [00:25<01:34, 16.77it/s]Generating embeddings:  23%|██▎       | 480/2048 [00:26<01:26, 18.18it/s]Generating embeddings:  24%|██▍       | 490/2048 [00:26<01:30, 17.23it/s]Generating embeddings:  24%|██▍       | 500/2048 [00:27<01:22, 18.84it/s]Generating embeddings:  25%|██▍       | 510/2048 [00:27<01:20, 19.07it/s]Generating embeddings:  25%|██▌       | 520/2048 [00:28<01:28, 17.18it/s]Generating embeddings:  26%|██▌       | 530/2048 [00:28<01:19, 19.13it/s]Generating embeddings:  26%|██▋       | 540/2048 [00:29<01:11, 21.02it/s]Generating embeddings:  27%|██▋       | 550/2048 [00:30<01:20, 18.61it/s]Generating embeddings:  27%|██▋       | 560/2048 [00:30<01:26, 17.19it/s]Generating embeddings:  28%|██▊       | 570/2048 [00:31<01:32, 15.92it/s]Generating embeddings:  28%|██▊       | 580/2048 [00:31<01:21, 17.93it/s]Generating embeddings:  29%|██▉       | 590/2048 [00:32<01:13, 19.74it/s]Generating embeddings:  29%|██▉       | 600/2048 [00:32<01:19, 18.22it/s]Generating embeddings:  30%|██▉       | 610/2048 [00:33<01:23, 17.14it/s]Generating embeddings:  30%|███       | 620/2048 [00:33<01:15, 18.88it/s]Generating embeddings:  31%|███       | 630/2048 [00:34<01:06, 21.43it/s]Generating embeddings:  31%|███▏      | 640/2048 [00:34<01:00, 23.23it/s]Generating embeddings:  32%|███▏      | 650/2048 [00:35<01:06, 21.11it/s]Generating embeddings:  32%|███▏      | 660/2048 [00:35<00:59, 23.39it/s]Generating embeddings:  33%|███▎      | 670/2048 [00:36<01:08, 20.12it/s]Generating embeddings:  33%|███▎      | 680/2048 [00:36<01:15, 18.09it/s]Generating embeddings:  34%|███▎      | 690/2048 [00:37<01:19, 16.98it/s]Generating embeddings:  34%|███▍      | 700/2048 [00:38<01:20, 16.85it/s]Generating embeddings:  35%|███▍      | 710/2048 [00:38<01:14, 18.05it/s]Generating embeddings:  35%|███▌      | 720/2048 [00:38<01:08, 19.44it/s]Generating embeddings:  36%|███▌      | 730/2048 [00:39<00:57, 22.82it/s]Generating embeddings:  36%|███▌      | 740/2048 [00:39<01:05, 20.10it/s]Generating embeddings:  37%|███▋      | 750/2048 [00:40<01:10, 18.39it/s]Generating embeddings:  37%|███▋      | 760/2048 [00:41<01:10, 18.31it/s]Generating embeddings:  38%|███▊      | 770/2048 [00:41<01:06, 19.27it/s]Generating embeddings:  38%|███▊      | 780/2048 [00:41<01:02, 20.34it/s]Generating embeddings:  39%|███▊      | 790/2048 [00:42<01:01, 20.61it/s]Generating embeddings:  39%|███▉      | 800/2048 [00:42<00:58, 21.36it/s]Generating embeddings:  40%|███▉      | 810/2048 [00:43<01:06, 18.59it/s]Generating embeddings:  40%|████      | 820/2048 [00:44<01:03, 19.24it/s]Generating embeddings:  41%|████      | 830/2048 [00:44<01:07, 18.14it/s]Generating embeddings:  41%|████      | 840/2048 [00:45<01:04, 18.61it/s]Generating embeddings:  42%|████▏     | 850/2048 [00:45<01:06, 17.94it/s]Generating embeddings:  42%|████▏     | 860/2048 [00:46<01:09, 17.18it/s]Generating embeddings:  42%|████▏     | 870/2048 [00:47<01:10, 16.75it/s]Generating embeddings:  43%|████▎     | 880/2048 [00:47<01:05, 17.75it/s]Generating embeddings:  43%|████▎     | 890/2048 [00:47<00:58, 19.96it/s]Generating embeddings:  44%|████▍     | 900/2048 [00:48<00:54, 21.23it/s]Generating embeddings:  44%|████▍     | 910/2048 [00:48<00:51, 22.26it/s]Generating embeddings:  45%|████▍     | 920/2048 [00:49<00:46, 24.13it/s]Generating embeddings:  45%|████▌     | 930/2048 [00:49<00:53, 20.73it/s]Generating embeddings:  46%|████▌     | 940/2048 [00:50<00:51, 21.68it/s]Generating embeddings:  46%|████▋     | 950/2048 [00:50<00:48, 22.47it/s]Generating embeddings:  47%|████▋     | 960/2048 [00:51<00:54, 19.79it/s]Generating embeddings:  47%|████▋     | 970/2048 [00:51<00:59, 18.23it/s]Generating embeddings:  48%|████▊     | 980/2048 [00:52<00:54, 19.59it/s]Generating embeddings:  48%|████▊     | 990/2048 [00:52<00:58, 18.19it/s]Generating embeddings:  49%|████▉     | 1000/2048 [00:53<00:51, 20.34it/s]Generating embeddings:  49%|████▉     | 1010/2048 [00:53<00:48, 21.43it/s]Generating embeddings:  50%|████▉     | 1020/2048 [00:54<00:49, 20.80it/s]Generating embeddings:  50%|█████     | 1030/2048 [00:54<00:54, 18.84it/s]Generating embeddings:  51%|█████     | 1040/2048 [00:55<00:49, 20.43it/s]Generating embeddings:  51%|█████▏    | 1050/2048 [00:55<00:54, 18.42it/s]Generating embeddings:  52%|█████▏    | 1060/2048 [00:56<00:57, 17.12it/s]Generating embeddings:  52%|█████▏    | 1070/2048 [00:56<00:50, 19.40it/s]Generating embeddings:  53%|█████▎    | 1080/2048 [00:57<00:42, 22.57it/s]Generating embeddings:  53%|█████▎    | 1090/2048 [00:57<00:44, 21.60it/s]Generating embeddings:  54%|█████▎    | 1100/2048 [00:58<00:50, 18.66it/s]Generating embeddings:  54%|█████▍    | 1110/2048 [00:59<00:54, 17.24it/s]Generating embeddings:  55%|█████▍    | 1120/2048 [00:59<00:51, 17.96it/s]Generating embeddings:  55%|█████▌    | 1130/2048 [00:59<00:46, 19.71it/s]Generating embeddings:  56%|█████▌    | 1140/2048 [01:00<00:41, 22.07it/s]Generating embeddings:  56%|█████▌    | 1150/2048 [01:00<00:41, 21.84it/s]Generating embeddings:  57%|█████▋    | 1160/2048 [01:01<00:47, 18.79it/s]Generating embeddings:  57%|█████▋    | 1170/2048 [01:01<00:44, 19.85it/s]Generating embeddings:  58%|█████▊    | 1180/2048 [01:02<00:41, 20.97it/s]Generating embeddings:  58%|█████▊    | 1190/2048 [01:02<00:36, 23.52it/s]Generating embeddings:  59%|█████▊    | 1200/2048 [01:02<00:34, 24.79it/s]Generating embeddings:  59%|█████▉    | 1210/2048 [01:03<00:34, 24.03it/s]Generating embeddings:  60%|█████▉    | 1220/2048 [01:03<00:35, 23.65it/s]Generating embeddings:  60%|██████    | 1230/2048 [01:04<00:38, 21.04it/s]Generating embeddings:  61%|██████    | 1240/2048 [01:04<00:35, 22.75it/s]Generating embeddings:  61%|██████    | 1250/2048 [01:05<00:32, 24.18it/s]Generating embeddings:  62%|██████▏   | 1260/2048 [01:05<00:30, 25.63it/s]Generating embeddings:  62%|██████▏   | 1270/2048 [01:05<00:33, 23.39it/s]Generating embeddings:  62%|██████▎   | 1280/2048 [01:06<00:32, 23.54it/s]Generating embeddings:  63%|██████▎   | 1290/2048 [01:06<00:31, 24.32it/s]Generating embeddings:  63%|██████▎   | 1300/2048 [01:07<00:29, 25.43it/s]Generating embeddings:  64%|██████▍   | 1310/2048 [01:07<00:33, 22.01it/s]Generating embeddings:  64%|██████▍   | 1320/2048 [01:08<00:31, 23.02it/s]Generating embeddings:  65%|██████▍   | 1330/2048 [01:08<00:36, 19.89it/s]Generating embeddings:  65%|██████▌   | 1340/2048 [01:09<00:38, 18.26it/s]Generating embeddings:  66%|██████▌   | 1350/2048 [01:10<00:40, 17.27it/s]Generating embeddings:  66%|██████▋   | 1360/2048 [01:10<00:41, 16.44it/s]Generating embeddings:  67%|██████▋   | 1370/2048 [01:11<00:42, 15.96it/s]Generating embeddings:  67%|██████▋   | 1380/2048 [01:11<00:34, 19.09it/s]Generating embeddings:  68%|██████▊   | 1390/2048 [01:11<00:28, 22.83it/s]Generating embeddings:  68%|██████▊   | 1400/2048 [01:12<00:25, 25.63it/s]Generating embeddings:  69%|██████▉   | 1410/2048 [01:12<00:24, 26.45it/s]Generating embeddings:  69%|██████▉   | 1420/2048 [01:13<00:24, 25.43it/s]Generating embeddings:  70%|██████▉   | 1430/2048 [01:13<00:26, 23.00it/s]Generating embeddings:  70%|███████   | 1440/2048 [01:14<00:31, 19.10it/s]Generating embeddings:  71%|███████   | 1450/2048 [01:14<00:34, 17.25it/s]Generating embeddings:  71%|███████▏  | 1460/2048 [01:15<00:36, 15.98it/s]Generating embeddings:  72%|███████▏  | 1470/2048 [01:16<00:38, 15.16it/s]Generating embeddings:  72%|███████▏  | 1480/2048 [01:17<00:38, 14.85it/s]Generating embeddings:  73%|███████▎  | 1490/2048 [01:17<00:33, 16.78it/s]Generating embeddings:  73%|███████▎  | 1500/2048 [01:17<00:28, 18.98it/s]Generating embeddings:  74%|███████▎  | 1510/2048 [01:18<00:30, 17.78it/s]Generating embeddings:  74%|███████▍  | 1520/2048 [01:19<00:31, 16.97it/s]Generating embeddings:  75%|███████▍  | 1530/2048 [01:19<00:29, 17.46it/s]Generating embeddings:  75%|███████▌  | 1540/2048 [01:20<00:26, 19.05it/s]Generating embeddings:  76%|███████▌  | 1550/2048 [01:20<00:27, 17.81it/s]Generating embeddings:  76%|███████▌  | 1560/2048 [01:21<00:28, 17.07it/s]Generating embeddings:  77%|███████▋  | 1570/2048 [01:22<00:28, 16.93it/s]Generating embeddings:  77%|███████▋  | 1580/2048 [01:22<00:23, 19.58it/s]Generating embeddings:  78%|███████▊  | 1590/2048 [01:23<00:25, 18.18it/s]Generating embeddings:  78%|███████▊  | 1600/2048 [01:23<00:23, 19.31it/s]Generating embeddings:  79%|███████▊  | 1610/2048 [01:24<00:23, 18.63it/s]Generating embeddings:  79%|███████▉  | 1620/2048 [01:24<00:21, 19.78it/s]Generating embeddings:  80%|███████▉  | 1630/2048 [01:25<00:21, 19.66it/s]Generating embeddings:  80%|████████  | 1640/2048 [01:25<00:17, 23.01it/s]Generating embeddings:  81%|████████  | 1650/2048 [01:25<00:16, 24.23it/s]Generating embeddings:  81%|████████  | 1660/2048 [01:26<00:18, 21.52it/s]Generating embeddings:  82%|████████▏ | 1670/2048 [01:26<00:19, 19.55it/s]Generating embeddings:  82%|████████▏ | 1680/2048 [01:27<00:20, 18.22it/s]Generating embeddings:  83%|████████▎ | 1690/2048 [01:28<00:20, 17.24it/s]Generating embeddings:  83%|████████▎ | 1700/2048 [01:28<00:20, 16.94it/s]Generating embeddings:  83%|████████▎ | 1710/2048 [01:29<00:20, 16.71it/s]Generating embeddings:  84%|████████▍ | 1720/2048 [01:29<00:19, 16.60it/s]Generating embeddings:  84%|████████▍ | 1730/2048 [01:30<00:19, 16.44it/s]Generating embeddings:  85%|████████▍ | 1740/2048 [01:31<00:18, 16.32it/s]Generating embeddings:  85%|████████▌ | 1750/2048 [01:31<00:15, 18.89it/s]Generating embeddings:  86%|████████▌ | 1760/2048 [01:32<00:15, 18.03it/s]Generating embeddings:  86%|████████▋ | 1770/2048 [01:32<00:15, 17.42it/s]Generating embeddings:  87%|████████▋ | 1780/2048 [01:33<00:13, 19.68it/s]Generating embeddings:  87%|████████▋ | 1790/2048 [01:33<00:13, 18.48it/s]Generating embeddings:  88%|████████▊ | 1800/2048 [01:34<00:11, 21.89it/s]Generating embeddings:  88%|████████▊ | 1810/2048 [01:34<00:12, 19.39it/s]Generating embeddings:  89%|████████▉ | 1820/2048 [01:35<00:11, 19.41it/s]Generating embeddings:  89%|████████▉ | 1830/2048 [01:35<00:12, 17.89it/s]Generating embeddings:  90%|████████▉ | 1840/2048 [01:36<00:10, 19.28it/s]Generating embeddings:  90%|█████████ | 1850/2048 [01:36<00:10, 18.42it/s]Generating embeddings:  91%|█████████ | 1860/2048 [01:37<00:10, 17.51it/s]Generating embeddings:  91%|█████████▏| 1870/2048 [01:38<00:10, 16.95it/s]Generating embeddings:  92%|█████████▏| 1880/2048 [01:38<00:08, 19.50it/s]Generating embeddings:  92%|█████████▏| 1890/2048 [01:39<00:08, 18.11it/s]Generating embeddings:  93%|█████████▎| 1900/2048 [01:39<00:08, 17.23it/s]Generating embeddings:  93%|█████████▎| 1910/2048 [01:40<00:08, 16.62it/s]Generating embeddings:  94%|█████████▍| 1920/2048 [01:40<00:07, 18.07it/s]Generating embeddings:  94%|█████████▍| 1930/2048 [01:41<00:05, 20.47it/s]Generating embeddings:  95%|█████████▍| 1940/2048 [01:41<00:05, 20.76it/s]Generating embeddings:  95%|█████████▌| 1950/2048 [01:42<00:05, 18.70it/s]Generating embeddings:  96%|█████████▌| 1960/2048 [01:43<00:05, 17.32it/s]Generating embeddings:  96%|█████████▌| 1970/2048 [01:43<00:04, 16.33it/s]Generating embeddings:  97%|█████████▋| 1980/2048 [01:44<00:04, 15.74it/s]Generating embeddings:  97%|█████████▋| 1990/2048 [01:44<00:03, 16.96it/s]Generating embeddings:  98%|█████████▊| 2000/2048 [01:45<00:02, 20.05it/s]Generating embeddings:  98%|█████████▊| 2010/2048 [01:45<00:02, 18.74it/s]Generating embeddings:  99%|█████████▊| 2020/2048 [01:46<00:01, 18.11it/s]Generating embeddings:  99%|█████████▉| 2030/2048 [01:46<00:00, 20.64it/s]Generating embeddings: 100%|█████████▉| 2040/2048 [01:47<00:00, 18.75it/s]Generating embeddings: 100%|██████████| 2048/2048 [01:47<00:00, 17.90it/s]Generating embeddings: 100%|██████████| 2048/2048 [01:47<00:00, 18.99it/s]
+Generating embeddings:   0%|          | 0/2048 [00:00<?, ?it/s]Generating embeddings:   0%|          | 10/2048 [00:00<02:34, 13.17it/s]Generating embeddings:   1%|          | 20/2048 [00:01<01:55, 17.52it/s]Generating embeddings:   1%|▏         | 30/2048 [00:01<02:00, 16.70it/s]Generating embeddings:   2%|▏         | 40/2048 [00:02<02:00, 16.61it/s]Generating embeddings:   2%|▏         | 50/2048 [00:03<02:02, 16.31it/s]Generating embeddings:   3%|▎         | 60/2048 [00:03<02:03, 16.12it/s]Generating embeddings:   3%|▎         | 70/2048 [00:04<02:02, 16.17it/s]Generating embeddings:   4%|▍         | 80/2048 [00:04<02:01, 16.19it/s]Generating embeddings:   4%|▍         | 90/2048 [00:05<02:00, 16.26it/s]Generating embeddings:   5%|▍         | 100/2048 [00:06<01:59, 16.25it/s]Generating embeddings:   5%|▌         | 110/2048 [00:06<02:02, 15.86it/s]Generating embeddings:   6%|▌         | 120/2048 [00:07<02:02, 15.70it/s]Generating embeddings:   6%|▋         | 130/2048 [00:08<02:05, 15.32it/s]Generating embeddings:   7%|▋         | 140/2048 [00:08<02:04, 15.30it/s]Generating embeddings:   7%|▋         | 150/2048 [00:09<01:53, 16.66it/s]Generating embeddings:   8%|▊         | 160/2048 [00:09<01:47, 17.53it/s]Generating embeddings:   8%|▊         | 170/2048 [00:10<01:50, 16.98it/s]Generating embeddings:   9%|▉         | 180/2048 [00:11<01:54, 16.34it/s]Generating embeddings:   9%|▉         | 190/2048 [00:11<01:56, 15.95it/s]Generating embeddings:  10%|▉         | 200/2048 [00:12<01:57, 15.73it/s]Generating embeddings:  10%|█         | 210/2048 [00:13<01:56, 15.78it/s]Generating embeddings:  11%|█         | 220/2048 [00:13<01:55, 15.80it/s]Generating embeddings:  11%|█         | 230/2048 [00:14<01:50, 16.44it/s]Generating embeddings:  12%|█▏        | 240/2048 [00:14<01:49, 16.45it/s]Generating embeddings:  12%|█▏        | 250/2048 [00:15<01:48, 16.58it/s]Generating embeddings:  13%|█▎        | 260/2048 [00:16<01:48, 16.42it/s]Generating embeddings:  13%|█▎        | 270/2048 [00:16<01:48, 16.32it/s]Generating embeddings:  14%|█▎        | 280/2048 [00:17<01:48, 16.30it/s]Generating embeddings:  14%|█▍        | 290/2048 [00:17<01:46, 16.47it/s]Generating embeddings:  15%|█▍        | 300/2048 [00:18<01:46, 16.44it/s]Generating embeddings:  15%|█▌        | 310/2048 [00:19<01:45, 16.44it/s]Generating embeddings:  16%|█▌        | 320/2048 [00:19<01:44, 16.49it/s]Generating embeddings:  16%|█▌        | 330/2048 [00:20<01:44, 16.38it/s]Generating embeddings:  17%|█▋        | 340/2048 [00:20<01:44, 16.41it/s]Generating embeddings:  17%|█▋        | 350/2048 [00:21<01:44, 16.31it/s]Generating embeddings:  18%|█▊        | 360/2048 [00:22<01:45, 16.00it/s]Generating embeddings:  18%|█▊        | 370/2048 [00:22<01:45, 15.92it/s]Generating embeddings:  19%|█▊        | 380/2048 [00:23<01:45, 15.88it/s]Generating embeddings:  19%|█▉        | 390/2048 [00:24<01:45, 15.69it/s]Generating embeddings:  20%|█▉        | 400/2048 [00:24<01:45, 15.69it/s]Generating embeddings:  20%|██        | 410/2048 [00:25<01:32, 17.62it/s]Generating embeddings:  21%|██        | 420/2048 [00:25<01:20, 20.18it/s]Generating embeddings:  21%|██        | 430/2048 [00:26<01:27, 18.52it/s]Generating embeddings:  21%|██▏       | 440/2048 [00:26<01:30, 17.68it/s]Generating embeddings:  22%|██▏       | 450/2048 [00:27<01:32, 17.31it/s]Generating embeddings:  22%|██▏       | 460/2048 [00:27<01:34, 16.84it/s]Generating embeddings:  23%|██▎       | 470/2048 [00:28<01:34, 16.63it/s]Generating embeddings:  23%|██▎       | 480/2048 [00:28<01:22, 19.01it/s]Generating embeddings:  24%|██▍       | 490/2048 [00:29<01:26, 18.05it/s]Generating embeddings:  24%|██▍       | 500/2048 [00:30<01:28, 17.44it/s]Generating embeddings:  25%|██▍       | 510/2048 [00:30<01:29, 17.09it/s]Generating embeddings:  25%|██▌       | 520/2048 [00:31<01:30, 16.81it/s]Generating embeddings:  26%|██▌       | 530/2048 [00:32<01:31, 16.63it/s]Generating embeddings:  26%|██▋       | 540/2048 [00:32<01:31, 16.52it/s]Generating embeddings:  27%|██▋       | 550/2048 [00:33<01:31, 16.46it/s]Generating embeddings:  27%|██▋       | 560/2048 [00:33<01:15, 19.62it/s]Generating embeddings:  28%|██▊       | 570/2048 [00:34<01:19, 18.68it/s]Generating embeddings:  28%|██▊       | 580/2048 [00:34<01:22, 17.87it/s]Generating embeddings:  29%|██▉       | 590/2048 [00:35<01:24, 17.29it/s]Generating embeddings:  29%|██▉       | 600/2048 [00:35<01:24, 17.10it/s]Generating embeddings:  30%|██▉       | 610/2048 [00:36<01:14, 19.29it/s]Generating embeddings:  30%|███       | 620/2048 [00:37<01:21, 17.61it/s]Generating embeddings:  31%|███       | 630/2048 [00:37<01:24, 16.85it/s]Generating embeddings:  31%|███▏      | 640/2048 [00:38<01:24, 16.58it/s]Generating embeddings:  32%|███▏      | 650/2048 [00:38<01:26, 16.20it/s]Generating embeddings:  32%|███▏      | 660/2048 [00:39<01:17, 18.01it/s]Generating embeddings:  33%|███▎      | 670/2048 [00:40<01:19, 17.28it/s]Generating embeddings:  33%|███▎      | 680/2048 [00:40<01:16, 17.77it/s]Generating embeddings:  34%|███▎      | 690/2048 [00:41<01:18, 17.33it/s]Generating embeddings:  34%|███▍      | 700/2048 [00:41<01:19, 16.93it/s]Generating embeddings:  35%|███▍      | 710/2048 [00:42<01:20, 16.69it/s]Generating embeddings:  35%|███▌      | 720/2048 [00:43<01:20, 16.60it/s]Generating embeddings:  36%|███▌      | 730/2048 [00:43<01:20, 16.28it/s]Generating embeddings:  36%|███▌      | 740/2048 [00:44<01:21, 16.03it/s]Generating embeddings:  37%|███▋      | 750/2048 [00:44<01:21, 15.89it/s]Generating embeddings:  37%|███▋      | 760/2048 [00:45<01:12, 17.78it/s]Generating embeddings:  38%|███▊      | 770/2048 [00:45<01:13, 17.48it/s]Generating embeddings:  38%|███▊      | 780/2048 [00:46<01:14, 17.12it/s]Generating embeddings:  39%|███▊      | 790/2048 [00:47<01:14, 16.85it/s]Generating embeddings:  39%|███▉      | 800/2048 [00:47<01:06, 18.73it/s]Generating embeddings:  40%|███▉      | 810/2048 [00:48<01:03, 19.40it/s]Generating embeddings:  40%|████      | 820/2048 [00:48<01:07, 18.16it/s]Generating embeddings:  41%|████      | 830/2048 [00:49<01:09, 17.58it/s]Generating embeddings:  41%|████      | 840/2048 [00:49<01:08, 17.52it/s]Generating embeddings:  42%|████▏     | 850/2048 [00:50<01:03, 18.76it/s]Generating embeddings:  42%|████▏     | 860/2048 [00:50<01:06, 18.00it/s]Generating embeddings:  42%|████▏     | 870/2048 [00:51<01:09, 16.97it/s]Generating embeddings:  43%|████▎     | 880/2048 [00:51<00:58, 19.98it/s]Generating embeddings:  43%|████▎     | 890/2048 [00:52<00:52, 22.21it/s]Generating embeddings:  44%|████▍     | 900/2048 [00:52<01:01, 18.62it/s]Generating embeddings:  44%|████▍     | 910/2048 [00:53<01:06, 17.02it/s]Generating embeddings:  45%|████▍     | 920/2048 [00:54<01:10, 16.06it/s]Generating embeddings:  45%|████▌     | 930/2048 [00:55<01:11, 15.58it/s]Generating embeddings:  46%|████▌     | 940/2048 [00:55<01:12, 15.29it/s]Generating embeddings:  46%|████▋     | 950/2048 [00:56<01:13, 14.95it/s]Generating embeddings:  47%|████▋     | 960/2048 [00:57<01:13, 14.83it/s]Generating embeddings:  47%|████▋     | 970/2048 [00:57<01:12, 14.85it/s]Generating embeddings:  48%|████▊     | 980/2048 [00:58<01:12, 14.77it/s]Generating embeddings:  48%|████▊     | 990/2048 [00:59<01:12, 14.61it/s]Generating embeddings:  49%|████▉     | 1000/2048 [00:59<01:11, 14.62it/s]Generating embeddings:  49%|████▉     | 1010/2048 [01:00<01:10, 14.63it/s]Generating embeddings:  50%|████▉     | 1020/2048 [01:01<01:10, 14.63it/s]Generating embeddings:  50%|█████     | 1030/2048 [01:01<01:09, 14.62it/s]Generating embeddings:  51%|█████     | 1040/2048 [01:02<01:08, 14.62it/s]Generating embeddings:  51%|█████▏    | 1050/2048 [01:03<01:07, 14.75it/s]Generating embeddings:  52%|█████▏    | 1060/2048 [01:03<01:07, 14.74it/s]Generating embeddings:  52%|█████▏    | 1070/2048 [01:04<01:04, 15.22it/s]Generating embeddings:  53%|█████▎    | 1080/2048 [01:05<01:04, 15.09it/s]Generating embeddings:  53%|█████▎    | 1090/2048 [01:05<01:05, 14.73it/s]Generating embeddings:  54%|█████▎    | 1100/2048 [01:06<01:08, 13.90it/s]Generating embeddings:  54%|█████▍    | 1110/2048 [01:07<01:10, 13.40it/s]Generating embeddings:  55%|█████▍    | 1120/2048 [01:08<01:08, 13.49it/s]Generating embeddings:  55%|█████▌    | 1130/2048 [01:08<01:07, 13.61it/s]Generating embeddings:  56%|█████▌    | 1140/2048 [01:09<01:03, 14.31it/s]Generating embeddings:  56%|█████▌    | 1150/2048 [01:10<00:56, 15.90it/s]Generating embeddings:  57%|█████▋    | 1160/2048 [01:10<00:49, 17.99it/s]Generating embeddings:  57%|█████▋    | 1170/2048 [01:11<00:51, 16.97it/s]Generating embeddings:  58%|█████▊    | 1180/2048 [01:11<00:47, 18.32it/s]Generating embeddings:  58%|█████▊    | 1190/2048 [01:12<00:48, 17.82it/s]Generating embeddings:  59%|█████▊    | 1200/2048 [01:12<00:46, 18.38it/s]Generating embeddings:  59%|█████▉    | 1210/2048 [01:13<00:41, 20.02it/s]Generating embeddings:  60%|█████▉    | 1220/2048 [01:13<00:44, 18.45it/s]Generating embeddings:  60%|██████    | 1230/2048 [01:14<00:38, 21.05it/s]Generating embeddings:  61%|██████    | 1240/2048 [01:14<00:33, 24.28it/s]Generating embeddings:  61%|██████    | 1250/2048 [01:14<00:38, 20.69it/s]Generating embeddings:  62%|██████▏   | 1260/2048 [01:15<00:34, 22.84it/s]Generating embeddings:  62%|██████▏   | 1270/2048 [01:15<00:38, 20.01it/s]Generating embeddings:  62%|██████▎   | 1280/2048 [01:16<00:42, 18.23it/s]Generating embeddings:  63%|██████▎   | 1290/2048 [01:16<00:38, 19.78it/s]Generating embeddings:  63%|██████▎   | 1300/2048 [01:17<00:41, 18.17it/s]Generating embeddings:  64%|██████▍   | 1310/2048 [01:18<00:36, 20.31it/s]Generating embeddings:  64%|██████▍   | 1320/2048 [01:18<00:39, 18.45it/s]Generating embeddings:  65%|██████▍   | 1330/2048 [01:18<00:34, 20.93it/s]Generating embeddings:  65%|██████▌   | 1340/2048 [01:19<00:37, 18.89it/s]Generating embeddings:  66%|██████▌   | 1350/2048 [01:20<00:39, 17.70it/s]Generating embeddings:  66%|██████▋   | 1360/2048 [01:20<00:38, 17.76it/s]Generating embeddings:  67%|██████▋   | 1370/2048 [01:21<00:40, 16.67it/s]Generating embeddings:  67%|██████▋   | 1380/2048 [01:22<00:42, 15.85it/s]Generating embeddings:  68%|██████▊   | 1390/2048 [01:22<00:41, 15.73it/s]Generating embeddings:  68%|██████▊   | 1400/2048 [01:23<00:37, 17.28it/s]Generating embeddings:  69%|██████▉   | 1410/2048 [01:24<00:38, 16.37it/s]Generating embeddings:  69%|██████▉   | 1420/2048 [01:24<00:34, 18.40it/s]Generating embeddings:  70%|██████▉   | 1430/2048 [01:25<00:35, 17.60it/s]Generating embeddings:  70%|███████   | 1440/2048 [01:26<00:47, 12.72it/s]Generating embeddings:  71%|███████   | 1450/2048 [01:27<00:51, 11.64it/s]Generating embeddings:  71%|███████▏  | 1460/2048 [01:28<00:48, 12.21it/s]Generating embeddings:  72%|███████▏  | 1470/2048 [01:28<00:46, 12.33it/s]Generating embeddings:  72%|███████▏  | 1480/2048 [01:29<00:42, 13.24it/s]Generating embeddings:  73%|███████▎  | 1490/2048 [01:30<00:38, 14.59it/s]Generating embeddings:  73%|███████▎  | 1500/2048 [01:30<00:35, 15.58it/s]Generating embeddings:  74%|███████▎  | 1510/2048 [01:30<00:30, 17.38it/s]Generating embeddings:  74%|███████▍  | 1520/2048 [01:31<00:31, 16.86it/s]Generating embeddings:  75%|███████▍  | 1530/2048 [01:32<00:28, 17.95it/s]Generating embeddings:  75%|███████▌  | 1540/2048 [01:32<00:27, 18.51it/s]Generating embeddings:  76%|███████▌  | 1550/2048 [01:33<00:25, 19.38it/s]Generating embeddings:  76%|███████▌  | 1560/2048 [01:33<00:24, 19.85it/s]Generating embeddings:  77%|███████▋  | 1570/2048 [01:33<00:23, 20.53it/s]Generating embeddings:  77%|███████▋  | 1580/2048 [01:34<00:28, 16.53it/s]Generating embeddings:  78%|███████▊  | 1590/2048 [01:35<00:33, 13.81it/s]Generating embeddings:  78%|███████▊  | 1600/2048 [01:36<00:31, 14.44it/s]Generating embeddings:  79%|███████▊  | 1610/2048 [01:36<00:27, 15.95it/s]Generating embeddings:  79%|███████▉  | 1620/2048 [01:37<00:24, 17.33it/s]Generating embeddings:  80%|███████▉  | 1630/2048 [01:38<00:25, 16.59it/s]Generating embeddings:  80%|████████  | 1640/2048 [01:38<00:25, 16.01it/s]Generating embeddings:  81%|████████  | 1650/2048 [01:39<00:25, 15.66it/s]Generating embeddings:  81%|████████  | 1660/2048 [01:40<00:25, 15.41it/s]Generating embeddings:  82%|████████▏ | 1670/2048 [01:40<00:24, 15.34it/s]Generating embeddings:  82%|████████▏ | 1680/2048 [01:41<00:21, 17.11it/s]Generating embeddings:  83%|████████▎ | 1690/2048 [01:41<00:21, 16.67it/s]Generating embeddings:  83%|████████▎ | 1700/2048 [01:42<00:21, 16.20it/s]Generating embeddings:  83%|████████▎ | 1710/2048 [01:43<00:21, 16.05it/s]Generating embeddings:  84%|████████▍ | 1720/2048 [01:43<00:20, 15.76it/s]Generating embeddings:  84%|████████▍ | 1730/2048 [01:44<00:20, 15.62it/s]Generating embeddings:  85%|████████▍ | 1740/2048 [01:45<00:19, 15.53it/s]Generating embeddings:  85%|████████▌ | 1750/2048 [01:45<00:19, 15.45it/s]Generating embeddings:  86%|████████▌ | 1760/2048 [01:46<00:16, 17.17it/s]Generating embeddings:  86%|████████▋ | 1770/2048 [01:46<00:15, 18.22it/s]Generating embeddings:  87%|████████▋ | 1780/2048 [01:47<00:15, 17.47it/s]Generating embeddings:  87%|████████▋ | 1790/2048 [01:47<00:15, 16.86it/s]Generating embeddings:  88%|████████▊ | 1800/2048 [01:48<00:15, 16.44it/s]Generating embeddings:  88%|████████▊ | 1810/2048 [01:49<00:15, 15.63it/s]Generating embeddings:  89%|████████▉ | 1820/2048 [01:49<00:15, 15.15it/s]Generating embeddings:  89%|████████▉ | 1830/2048 [01:50<00:14, 15.14it/s]Generating embeddings:  90%|████████▉ | 1840/2048 [01:51<00:13, 14.98it/s]Generating embeddings:  90%|█████████ | 1850/2048 [01:51<00:13, 14.92it/s]Generating embeddings:  91%|█████████ | 1860/2048 [01:52<00:11, 16.16it/s]Generating embeddings:  91%|█████████▏| 1870/2048 [01:53<00:11, 15.76it/s]Generating embeddings:  92%|█████████▏| 1880/2048 [01:53<00:10, 15.48it/s]Generating embeddings:  92%|█████████▏| 1890/2048 [01:54<00:09, 17.11it/s]Generating embeddings:  93%|█████████▎| 1900/2048 [01:54<00:08, 16.76it/s]Generating embeddings:  93%|█████████▎| 1910/2048 [01:55<00:08, 17.04it/s]Generating embeddings:  94%|█████████▍| 1920/2048 [01:56<00:07, 16.45it/s]Generating embeddings:  94%|█████████▍| 1930/2048 [01:56<00:07, 15.67it/s]Generating embeddings:  95%|█████████▍| 1940/2048 [01:57<00:07, 15.39it/s]Generating embeddings:  95%|█████████▌| 1950/2048 [01:58<00:05, 16.40it/s]Generating embeddings:  96%|█████████▌| 1960/2048 [01:58<00:05, 15.85it/s]Generating embeddings:  96%|█████████▌| 1970/2048 [01:59<00:05, 15.32it/s]Generating embeddings:  97%|█████████▋| 1980/2048 [02:00<00:04, 15.12it/s]Generating embeddings:  97%|█████████▋| 1990/2048 [02:00<00:03, 15.04it/s]Generating embeddings:  98%|█████████▊| 2000/2048 [02:01<00:03, 15.25it/s]Generating embeddings:  98%|█████████▊| 2010/2048 [02:02<00:02, 15.44it/s]Generating embeddings:  99%|█████████▊| 2020/2048 [02:02<00:01, 15.62it/s]Generating embeddings:  99%|█████████▉| 2030/2048 [02:03<00:01, 15.10it/s]Generating embeddings: 100%|█████████▉| 2040/2048 [02:04<00:00, 14.63it/s]Generating embeddings: 100%|██████████| 2048/2048 [02:04<00:00, 14.79it/s]Generating embeddings: 100%|██████████| 2048/2048 [02:04<00:00, 16.44it/s]
+Generating embeddings:   0%|          | 0/564 [00:00<?, ?it/s]Generating embeddings:   2%|▏         | 10/564 [00:01<00:56,  9.73it/s]Generating embeddings:   4%|▎         | 20/564 [00:01<00:42, 12.82it/s]Generating embeddings:   5%|▌         | 30/564 [00:02<00:37, 14.17it/s]Generating embeddings:   7%|▋         | 40/564 [00:02<00:30, 16.95it/s]Generating embeddings:   9%|▉         | 50/564 [00:03<00:28, 17.93it/s]Generating embeddings:  11%|█         | 60/564 [00:03<00:25, 19.76it/s]Generating embeddings:  12%|█▏        | 70/564 [00:04<00:27, 18.00it/s]Generating embeddings:  14%|█▍        | 80/564 [00:04<00:28, 16.97it/s]Generating embeddings:  16%|█▌        | 90/564 [00:05<00:29, 16.13it/s]Generating embeddings:  18%|█▊        | 100/564 [00:06<00:29, 15.82it/s]Generating embeddings:  20%|█▉        | 110/564 [00:06<00:29, 15.48it/s]Generating embeddings:  21%|██▏       | 120/564 [00:07<00:28, 15.38it/s]Generating embeddings:  23%|██▎       | 130/564 [00:08<00:28, 15.18it/s]Generating embeddings:  25%|██▍       | 140/564 [00:08<00:27, 15.15it/s]Generating embeddings:  27%|██▋       | 150/564 [00:09<00:27, 15.05it/s]Generating embeddings:  28%|██▊       | 160/564 [00:10<00:26, 15.20it/s]Generating embeddings:  30%|███       | 170/564 [00:10<00:25, 15.28it/s]Generating embeddings:  32%|███▏      | 180/564 [00:11<00:25, 15.33it/s]Generating embeddings:  34%|███▎      | 190/564 [00:12<00:24, 15.31it/s]Generating embeddings:  35%|███▌      | 200/564 [00:12<00:23, 15.23it/s]Generating embeddings:  37%|███▋      | 210/564 [00:13<00:21, 16.63it/s]Generating embeddings:  39%|███▉      | 220/564 [00:13<00:20, 16.74it/s]Generating embeddings:  41%|████      | 230/564 [00:14<00:20, 16.61it/s]Generating embeddings:  43%|████▎     | 240/564 [00:14<00:17, 18.74it/s]Generating embeddings:  44%|████▍     | 250/564 [00:15<00:18, 17.03it/s]Generating embeddings:  46%|████▌     | 260/564 [00:16<00:16, 18.32it/s]Generating embeddings:  48%|████▊     | 270/564 [00:16<00:17, 16.71it/s]Generating embeddings:  50%|████▉     | 280/564 [00:17<00:16, 16.74it/s]Generating embeddings:  51%|█████▏    | 290/564 [00:18<00:17, 15.77it/s]Generating embeddings:  53%|█████▎    | 300/564 [00:18<00:16, 16.10it/s]Generating embeddings:  55%|█████▍    | 310/564 [00:19<00:15, 16.24it/s]Generating embeddings:  57%|█████▋    | 320/564 [00:19<00:14, 16.32it/s]Generating embeddings:  59%|█████▊    | 330/564 [00:20<00:14, 16.52it/s]Generating embeddings:  60%|██████    | 340/564 [00:21<00:13, 16.59it/s]Generating embeddings:  62%|██████▏   | 350/564 [00:21<00:12, 16.70it/s]Generating embeddings:  64%|██████▍   | 360/564 [00:22<00:12, 16.80it/s]Generating embeddings:  66%|██████▌   | 370/564 [00:22<00:10, 18.67it/s]Generating embeddings:  67%|██████▋   | 380/564 [00:23<00:09, 19.89it/s]Generating embeddings:  69%|██████▉   | 390/564 [00:23<00:08, 19.83it/s]Generating embeddings:  71%|███████   | 400/564 [00:24<00:09, 18.09it/s]Generating embeddings:  73%|███████▎  | 410/564 [00:24<00:08, 17.56it/s]Generating embeddings:  74%|███████▍  | 420/564 [00:25<00:08, 17.37it/s]Generating embeddings:  76%|███████▌  | 430/564 [00:26<00:07, 17.23it/s]Generating embeddings:  78%|███████▊  | 440/564 [00:26<00:07, 17.11it/s]Generating embeddings:  80%|███████▉  | 450/564 [00:27<00:06, 16.85it/s]Generating embeddings:  82%|████████▏ | 460/564 [00:27<00:06, 16.31it/s]Generating embeddings:  83%|████████▎ | 470/564 [00:28<00:05, 16.51it/s]Generating embeddings:  85%|████████▌ | 480/564 [00:29<00:05, 16.48it/s]Generating embeddings:  87%|████████▋ | 490/564 [00:29<00:04, 16.24it/s]Generating embeddings:  89%|████████▊ | 500/564 [00:30<00:03, 17.31it/s]Generating embeddings:  90%|█████████ | 510/564 [00:30<00:03, 16.92it/s]Generating embeddings:  92%|█████████▏| 520/564 [00:31<00:02, 16.55it/s]Generating embeddings:  94%|█████████▍| 530/564 [00:32<00:02, 16.48it/s]Generating embeddings:  96%|█████████▌| 540/564 [00:32<00:01, 16.63it/s]Generating embeddings:  98%|█████████▊| 550/564 [00:33<00:00, 16.80it/s]Generating embeddings:  99%|█████████▉| 560/564 [00:33<00:00, 18.98it/s]Generating embeddings: 100%|██████████| 564/564 [00:33<00:00, 18.21it/s]Generating embeddings: 100%|██████████| 564/564 [00:33<00:00, 16.63it/s]
+  Index built and persisted to 'index_storage/standards'.
+  Rebuild complete for 'index_storage/standards'.

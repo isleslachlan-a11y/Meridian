@@ -1,0 +1,49 @@
+C:\Users\Lachlan\AppData\Local\Programs\Python\Python310\lib\runpy.py:126: RuntimeWarning: 'rag.parsers.as3500' found in sys.modules after import of package 'rag.parsers', but prior to execution of 'rag.parsers.as3500'; this may result in unpredictable behaviour
+  warn(RuntimeWarning(msg))
+    [AS/NZS 3500.4:2021] garble-detected, re-extracted via PyMuPDF: 16 page(s) [32, 50, 101, 102, 104, 107, 108, 110, 113, 118, 130, 133, 136, 137, 142, 152]
+
+=== AS/NZS 3500.4:2021 (Heated water services) Parser Validation ===
+Total chunks: 319
+Normative clauses: 251
+Commentary clauses: 8
+Table chunks: 14
+Appendix chunks: 65
+
+--- Sample: Clause 4.2 ---
+clause_id: 4.2
+clause_title: Installation of pipes and fittings
+section_number: 4
+is_normative: True
+cross_refs: []
+text preview: 4.2  Installation of pipes and fittings
+Copper pipes and fittings shall be installed in accordance with AS 4809.
+
+--- Sample: Clause 6.5 ---
+NOT FOUND — check parser logic
+
+--- Commentary sample ---
+clause_id: C1.6
+is_normative: False
+text preview: C1.6  Information on chemistry of the reticulated water should be available from the network utility
+operator. Where there is doubt about the suitability of a product for connection to the available w
+
+--- Appendix normative/informative breakdown ---
+Appendix A: Informative — Water analysis
+Appendix B: Informative — General
+Appendix C: Normative — Internal pipe diameters
+Appendix D: Informative — Preferred sizes of pipe for non-circulatory typical single-storey
+Appendix E: Informative — General
+Appendix F: Informative — Recommendations for the installation of close-coupled and
+Appendix G: Informative — Anticipated solar fraction
+Appendix H: Informative — General
+Appendix I: Informative (uncertain) — Effect of inclination and (oinrifoernmtaattiiovne) o n system performance
+Appendix J: Informative (uncertain) — ) and a greater area may be required.
+Appendix K: Informative (uncertain) — Scope
+Appendix L: Normative — General
+Appendix M: Informative — Scope
+Appendix N: Normative — Scope
+Appendix O: Informative (uncertain) — Estimation of probable s (iminfuolrtmanaetiovue)s demand for residential
+Appendix P: Informative (uncertain) — Sizing of expansion ve (snsoerlms ianti mvea) i ns pressure systems
+Appendix Q: Informative (uncertain) — Scope
+
+Tally: 3 normative, 8 informative, 6 uncertain (of 17 appendices)

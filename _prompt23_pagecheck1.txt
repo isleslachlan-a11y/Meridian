@@ -1,0 +1,149 @@
+--- page 33 (3698 chars) ---
+A1G4
+Governing requirements
+(2) Words in italics must be interpreted in accordance with─
+(a) definitions provided in Schedule 1, unless the contrary intention appears; and
+(b) additional definitions in State or Territory appendices, as appropriate.
+(3) The NCC must be interpreted and applied in accordance with the following:
+(a) A reference to a bu
+
+--- page 35 (1740 chars) ---
+Governing requirements
+Part A2 Compliance with the NCC
+Introduction to this Part
+This Part explains the possible methods of demonstrating compliance with the NCC. It explains the various compliance
+pathways within the NCC and the appropriate steps that must be taken for each of these pathways.
+Governing Requirements
+A2G1 Compliance
+[2019: A2.0, A2.
+
+--- page 38 (1001 chars) ---
+A2G4
+Governing requirements
+Performance Solution needs to be assessed against the relevant Performance Requirements within the relevant NCC
+Section or Part. Additionally, the proposed Performance Solution may also impact on other Performance Requirements
+in other Sections or Parts. Thus, these additional Performance Requirements need to be consider
+
+--- page 40 (2372 chars) ---
+Governing requirements
+Part A4 Referenced documents
+Introduction to this Part
+This Part explains how documents referenced in the NCC are adopted and applied. The NCC itself does not contain details
+of every design and construction requirement for a building or plumbing or drainage system. As such, the NCC calls upon
+or “references” other documents 
+
+--- page 45 (3358 chars) ---
+A5G4
+Governing requirements
+A5G4 Evidence of suitability ─ Volume Three (PCA)
+[2019: A5.3]
+(1) Any product that is intended for use in contact with drinking water must comply with the relevant requirements of
+AS/NZS 4020, verified in the form of either—
+(a) a test report provided by an Accredited Testing Laboratory, in accordance with AS/NZS 4020; 
+
+--- page 50 (4530 chars) ---
+A6G1
+Governing requirements
+They will look at what classification the building most closely resembles. They will also take into account the likely fire
+load, plus, the likely consequences of any risks to the safety, health and amenity of people using the building.
+Appropriate authorities will also look at any relevant court decisions or determinati
+
+--- page 55 (2736 chars) ---
+A6G4
+Governing requirements
+be Class 1, Class 2 or Class 3 buildings; and
+• dormitory accommodation, in schools or elsewhere, noting that a dormitory is generally (but not always) considered
+to be a sole-occupancy unit; and
+• bed and breakfast accommodation, a boarding house, guest house, hostel, or lodging house; and
+• backpackers’ accommodation; 
+
+--- page 60 (3571 chars) ---
+A6G12
+Governing requirements
+the criteria in the definition of farm shed or farm building have been met, the associated Deemed-to-Satisfy Provisions
+in NCC Volume One Part I3 may apply.
+Similarly if people are likely to be employed to pack or process materials/produce within a building, or employed to
+feed, clean or collect produce from animals or 
+
+--- page 62 (2293 chars) ---
+A7G2
+Governing requirements
+A, B and C are considered as a single structure and comply with the NCC.
+The second is three separate buildings:
+A, B and C are a fire-source feature to each of the others, and are separated by fire walls with the openings protected
+at the points of connection. In this case, C may require independent support and separate
+
+--- page 63 (2425 chars) ---
+Governing requirements
+Specification 1 Fire-resistance of building elements
+S1C1 Scope
+[2019: Sch. 5: 1]
+This Specification sets out the procedures for determining the FRL of building elements.
+S1C2 Rating
+[2019: Sch. 5: 2]
+A building element meets the requirements of this Specification if—
+(a) it is listed in, and complies with Tables S1C2a, S1C2b
+
+--- page 65 (2069 chars) ---
+S1C2
+Governing requirements
+Fire protection Minimum thickness (mm) of principal material for FRLs
+60/60/60 90/90/90 120/120/120 180/180/180 240/240/240
+Gypsum — perlite or 20 20 25 35 45
+gypsum-vermiculite
+plaster—sprayed on
+metal lath
+Table Notes
+For the purposes of this table, each element must meet the requirements of Specification 2.
+Table S1C2
+
+--- page 70 (2343 chars) ---
+S2C7
+Governing requirements
+(a) it must be reinforced with expanded metal lath that—
+(i) has a mass per unit area of not less than 1.84 kg/m2; and
+(ii) has not fewer than 98 meshes per metre; and
+(iii) is protected against corrosion by galvanising or other suitable method; or
+(b) it must be reinforced with 13 mm x 13 mm x 0.7 mm galvanised steel wi
+
+--- page 75 (1804 chars) ---
+Governing requirements
+Specification 3 Fire hazard properties
+S3C1 Scope
+[2019: Sch. 6: 1]
+This Specification sets out the procedures for determining the fire hazard properties of assemblies tested to AS/NZS
+1530.3.
+Assemblies
+S3C2 General requirement
+[2019: Sch. 6: 2.1]
+The fire hazard properties of assemblies and their ability to screen their cor
+
+--- page 80 (443 chars) ---
+Class 1 and 10 buildings
+S42C2 Heating and cooling loads
+S42C3 Net equivalent energy usage
+S42C4 Additional Deemed-to-Satisfy Provisions when using house en-
+ergy rating software
+Specification 44 Calculation of heating load limit, cooling load limit and thermal energy
+load limit
+S44C1 Scope
+S44C2 Heating load limit
+S44C3 Cooling load limit
+S44C4 Th
+
+--- page 85 (2728 chars) ---
+H1V2
+Class 1 and 10 buildings
+(3) It is demonstrated that if a supporting structural component is relied upon to carry more than 25% of the total structure,
+a systematic risk assessment of the building is undertaken and critical high risk components are identified and
+designed to cope with the identified hazard or protective measures chosen to mini
+
+--- page 90 (3077 chars) ---
+H1D5
+Class 1 and 10 buildings
+(a) AS 3700, except—
+(i) ‘(for piers—isolated or engaged)’ is removed from clause 8.5.1(d); and
+(ii) where clause 8.5.1 requires design as for unreinforced masonry in accordance with Section 7, the member
+must also be designed as unreinforced masonry in accordance with Table 10.3 and 4.1(a)(i)(C) of AS 3700.
+(b) AS 477
+

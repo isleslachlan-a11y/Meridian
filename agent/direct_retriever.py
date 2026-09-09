@@ -50,6 +50,7 @@ import time
 from typing import Generator
 
 from agent.prompts import GROUNDING_INSTRUCTION
+from agent.stage_events import StageEvent
 from rag.router import RouteDecision
 
 DIRECT_FORMAT_PROMPT = (
@@ -425,7 +426,13 @@ def answer_fast_path(
                          query. Will be trimmed and cleaned internally.
 
     Yields:
-        Streaming response tokens from Sonnet.
+        Streaming response tokens (str) from Sonnet, interleaved with
+        StageEvent objects at the real retrieval/reranking/synthesis
+        transitions (response animation prompt) -- callers (query_logic.py)
+        must check isinstance() before treating a yielded item as text.
+        This is additive: nothing about what gets retrieved, reranked, or
+        synthesized changes; StageEvent is a pure observation emitted at
+        boundaries that already existed in this function's control flow.
 
     Raises:
         FastPathEscalate: No indexes loaded, no relevant context retrieved,
@@ -446,6 +453,11 @@ def answer_fast_path(
         reset_query_instrumentation,
     )
 
+    _stage_t0 = time.perf_counter()
+
+    def _ts_ms() -> float:
+        return (time.perf_counter() - _stage_t0) * 1000
+
     cfg = STANDARD_CONFIG
     reset_query_instrumentation(cfg["model"])
 
@@ -461,13 +473,17 @@ def answer_fast_path(
         document_id = _detect_document_id(query)
     print(f"[fast_path] document_id: {document_id}")
 
+    yield StageEvent("retrieval", "started", _ts_ms())
     all_nodes = _retrieve_fast_path_parallel(expanded_query, indexes, document_id)
+    yield StageEvent("retrieval", "completed", _ts_ms())
 
     # Rerank candidates with cross-encoder. Table injection happens AFTER this —
     # the cross-encoder has a 512-token window (~2,000 chars) so large table
     # chunks score on their header only and get dropped. Injected tables bypass
     # the cross-encoder entirely.
+    yield StageEvent("reranking", "started", _ts_ms())
     all_nodes = _rerank(query, all_nodes, keep_top_n=12)
+    yield StageEvent("reranking", "completed", _ts_ms())
     all_nodes.sort(
         key=lambda n: n.score if n.score is not None else -1.0,
         reverse=True,
@@ -501,6 +517,9 @@ def answer_fast_path(
     has_tables = any(_is_table(n) for n in all_nodes)
     char_budget = 16000 if has_tables else 8000
 
+    from agent.orchestrator import _record_context_nodes
+    _record_context_nodes(all_nodes)
+
     context_str = _build_context_string(all_nodes, char_budget=char_budget)
     if context_str == "No relevant clauses retrieved.":
         raise FastPathEscalate("No relevant context retrieved")
@@ -522,6 +541,7 @@ def answer_fast_path(
         },
     ]
 
+    yield StageEvent("synthesis", "started", _ts_ms())
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
@@ -541,11 +561,15 @@ def answer_fast_path(
         if buffer.strip().upper().startswith(_INSUFFICIENT_MARKER):
             for _ in text_iter:
                 pass  # drain so the stream context manager closes cleanly
+            # No "synthesis completed" here -- synthesis was interrupted by
+            # the escape hatch, not finished. The caller escalates to the
+            # agent path, which emits its own fresh stage events.
             raise FastPathEscalate("Synthesis reported INSUFFICIENT_CONTEXT")
 
         yield buffer
         for chunk in text_iter:
             yield chunk
+        yield StageEvent("synthesis", "completed", _ts_ms())
 
         try:
             usage = stream.get_final_message().usage
@@ -747,7 +771,9 @@ def answer_multi_doc(
                          query. Will be trimmed and cleaned internally.
 
     Yields:
-        Streaming response tokens from Sonnet.
+        Streaming response tokens (str) from Sonnet, interleaved with
+        StageEvent objects at real stage transitions -- see
+        answer_fast_path()'s identical note for the full reasoning.
 
     Raises:
         MultiDocEscalate: No indexes loaded, no relevant context retrieved,
@@ -770,6 +796,11 @@ def answer_multi_doc(
         reset_query_instrumentation,
     )
 
+    _stage_t0 = time.perf_counter()
+
+    def _ts_ms() -> float:
+        return (time.perf_counter() - _stage_t0) * 1000
+
     cfg = STANDARD_CONFIG
     reset_query_instrumentation(cfg["model"])
 
@@ -783,12 +814,16 @@ def answer_multi_doc(
     # Expand for retrieval only — original query is kept for the LLM message
     expanded_query = _expand_query(query)
 
+    yield StageEvent("retrieval", "started", _ts_ms())
     all_nodes = _retrieve_multi_doc_parallel(expanded_query, indexes, target_documents)
+    yield StageEvent("retrieval", "completed", _ts_ms())
 
     # Rerank the FULL candidate pool (no truncation yet) so the per-document
     # floor below can select from every candidate, not just a pre-truncated
     # global top-N that may have already dropped one document's best chunks.
+    yield StageEvent("reranking", "started", _ts_ms())
     all_nodes = _rerank(query, all_nodes, keep_top_n=max(len(all_nodes), 1))
+    yield StageEvent("reranking", "completed", _ts_ms())
     all_nodes.sort(
         key=lambda n: n.score if n.score is not None else -1.0,
         reverse=True,
@@ -820,6 +855,9 @@ def answer_multi_doc(
     has_tables = any(_is_table(n) for n in all_nodes)
     char_budget = _MULTI_DOC_CHAR_BUDGET_WITH_TABLES if has_tables else _MULTI_DOC_CHAR_BUDGET
 
+    from agent.orchestrator import _record_context_nodes
+    _record_context_nodes(all_nodes)
+
     context_str = _build_context_string(all_nodes, char_budget=char_budget)
     if context_str == "No relevant clauses retrieved.":
         raise MultiDocEscalate("No relevant context retrieved")
@@ -841,6 +879,7 @@ def answer_multi_doc(
         },
     ]
 
+    yield StageEvent("synthesis", "started", _ts_ms())
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
@@ -860,11 +899,14 @@ def answer_multi_doc(
         if buffer.strip().upper().startswith(_INSUFFICIENT_MARKER):
             for _ in text_iter:
                 pass  # drain so the stream context manager closes cleanly
+            # No "synthesis completed" -- interrupted, not finished. See
+            # answer_fast_path()'s identical escape-hatch handling.
             raise MultiDocEscalate("Synthesis reported INSUFFICIENT_CONTEXT")
 
         yield buffer
         for chunk in text_iter:
             yield chunk
+        yield StageEvent("synthesis", "completed", _ts_ms())
 
         try:
             usage = stream.get_final_message().usage

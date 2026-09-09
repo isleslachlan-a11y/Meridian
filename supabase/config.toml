@@ -1,0 +1,36 @@
+# Supabase project config — used by the Supabase CLI for db push / db pull.
+# project_id is the Supabase project reference (from the dashboard URL).
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+
+# Invite-only app -- no public sign-up (see CLAUDE.md's Auth & Entitlements
+# section and the admin-account-creation prompt). Confirmed live that the
+# remote project already rejects public signup (signup_disabled) regardless
+# of this local CLI config; kept in sync here so this file doesn't mislead
+# a future reader, and so this setting is correct if it's ever pushed.
+[auth.email]
+enable_signup = false
+
+[project]
+id = "binpqqyaeeinjdpuepns"

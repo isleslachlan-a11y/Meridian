@@ -1,0 +1,34 @@
+S42C2
+Class 1 and 10 buildings
+(iii) the cooling load limit.
+• Information about building modelling using house energy rating software is available at www.nathers.gov.au.
+• The ABCB Standard for NatHERS Heating and Cooling Load Limits can be accessed at www.abcb.gov.au.
+Explanatory Information: Outdoor living areas
+• The opening height in (3)(d) is to provide a breeze path and is likely to be the measurement from the floor to the
+underside of a perimeter beam. It is not a ceiling height measurement. It is also not a height for mounting a ceiling
+fan or the height of ceiling fan blades above the floor. These dimensions need to be determined considering the
+activities in the space, the safety of occupants of the space and any appropriate safety standards.
+• There is some survey evidence that suggests the majority of home owners turn off their air-conditioners when using
+an outdoor living area. Another cost effective option is to install a reed switch or other micro switch on the door
+leading to the outdoor living area in order to automatically deactivate an air-conditioning unit when the door is left
+open for a period which allows occupants to enter and leave the air-conditioned space but does not affect the
+operation of the air-conditioner.
+• A side referred to in (3)(e) may contain some obstructions such as columns and barriers. Where an open side is
+required to have a 1 m barrier, consideration as to the type (wire, solid or other) should be made with regard to the
+overall opening area of the two sides.
+S42C3 Net equivalent energy usage
+[New for 2022]
+A building must achieve a whole-of-home rating of not less than 60 using house energy rating software.
+S42C4 Additional Deemed-to-Satisfy Provisions when using house energy rating
+software
+[3.12.0]
+(1) To comply with H6P1, in addition to S42C2, a building must comply with Section 13 of the ABCB Housing Provisions
+clauses—
+(a) 13.2.2, for building fabric thermal insulation; and
+(b) 13.2.3(7) and 13.2.5(5), for thermal breaks; and
+(c) 13.2.3(5), for compensating for a loss of ceiling insulation, other than where the house energy rating software
+has compensated for a loss of ceiling insulation; and
+(d) 13.2.6(4), 13.2.6(5) and 13.2.6(6) for floor edge insulation; and
+(e) Part 13.4, for building sealing.
+(2) To comply with H6P2, in addition to S42C3, a building must comply with Part 13.7 of the ABCB Housing Provisions.
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 151

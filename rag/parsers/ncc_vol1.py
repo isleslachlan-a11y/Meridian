@@ -256,7 +256,14 @@ class NCCVol1Parser(DocumentParser):
                     text = page_obj.extract_text() or ""
 
                 tables = self._extract_tables_from_page(page_obj, page_num, tables_found)
-                result.append({"page_num": page_num, "text": text, "tables": tables})
+                result.append({
+                    "page_num": page_num,
+                    "text": text,
+                    "tables": tables,
+                    "words": page_obj.extract_words(),
+                    "width": float(page_obj.width),
+                    "height": float(page_obj.height),
+                })
 
         return result
 
@@ -514,6 +521,14 @@ class NCCVol1Parser(DocumentParser):
         # Pending state markers collected before next clause heading
         pending_state_markers: list[str] = []
 
+        # Clause-header positional capture (Prompt 35) — buffered at
+        # header-detection time, consumed by _emit_clause.
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
         # Table accumulator for multi-page tables
         table_accum: dict[str, dict] = {}
 
@@ -588,6 +603,8 @@ class NCCVol1Parser(DocumentParser):
                         is_table=False,
                         is_appendix=False,
                         cross_refs=self._extract_cross_refs(chunk_text),
+                        page_number=pending_header_page,
+                        bbox=pending_header_bbox,
                         source_file=source_file,
                         ncc_content_type=clause_meta.get("ncc_content_type", ""),
                         ncc_part=clause_meta.get("ncc_part", current_part),
@@ -624,6 +641,13 @@ class NCCVol1Parser(DocumentParser):
                 "context": _current_context(),
             }
 
+        def _capture_header_bbox(first_token: str, page_num: int) -> None:
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = page_num
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
+
         def _extend_table(tbl_id: str, rows: list):
             """Append continuation rows, skipping repeated header rows."""
             if not rows:
@@ -643,6 +667,9 @@ class NCCVol1Parser(DocumentParser):
             page_num = page_data["page_num"]
             raw_text = page_data["text"]
             page_tables = page_data["tables"]
+            _page_words = page_data.get("words", [])
+            _page_width = page_data.get("width", 1.0)
+            _page_height = page_data.get("height", 1.0)
 
             # Register pdfplumber tables before text processing
             for tbl in page_tables:
@@ -701,6 +728,7 @@ class NCCVol1Parser(DocumentParser):
                 m = SECTION_HEADING_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox("Section", page_num)
                     current_section = m.group(1).upper()
                     current_section_title = SECTION_MAP.get(
                         current_section, m.group(2).strip()
@@ -714,6 +742,7 @@ class NCCVol1Parser(DocumentParser):
                 if m:
                     _emit_clause()
                     spec_num = m.group(1)
+                    _capture_header_bbox("Specification", page_num)
                     spec_title = m.group(2).strip()
                     # Consume legacy ref from spec heading
                     spec_title, _ = self._extract_legacy_ref(spec_title)
@@ -732,6 +761,7 @@ class NCCVol1Parser(DocumentParser):
                 m = PART_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox("Part", page_num)
                     part_id = m.group(1)          # e.g. "F6"
                     part_title = m.group(2).strip()
                     part_title, _ = self._extract_legacy_ref(part_title)
@@ -757,6 +787,7 @@ class NCCVol1Parser(DocumentParser):
                 if m:
                     _emit_clause()
                     clause_id = m.group(1)
+                    _capture_header_bbox(clause_id, page_num)
                     title_raw = m.group(2).strip()
                     title_clean, leg_ref = self._extract_legacy_ref(title_raw)
                     current_clause_id = clause_id
@@ -862,6 +893,19 @@ class NCCVol1Parser(DocumentParser):
         current_clause_title = ""
         current_text_lines: list[str] = []
         current_page = start_page_num
+        # Clause-header positional capture (Prompt 35)
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
+        def _capture_sched_bbox(first_token: str) -> None:
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = current_page
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
 
         def emit_chunk() -> None:
             nonlocal current_text_lines, current_base_clause
@@ -900,7 +944,8 @@ class NCCVol1Parser(DocumentParser):
                     is_table=False,
                     is_appendix=False,
                     cross_refs=self._extract_cross_refs(text),
-                    page_number=current_page,
+                    page_number=pending_header_page,
+                    bbox=pending_header_bbox,
                     source_file="",
                     is_state_schedule=True,
                     state=state_code,
@@ -913,6 +958,9 @@ class NCCVol1Parser(DocumentParser):
 
         for page_idx, page in enumerate(pages):
             current_page = start_page_num + page_idx
+            _page_words = page.extract_words()
+            _page_width = float(page.width)
+            _page_height = float(page.height)
             raw_text = page.extract_text() or ""
             cleaned = self._clean_page_text(raw_text)
 
@@ -925,6 +973,7 @@ class NCCVol1Parser(DocumentParser):
                 m = MOD_REPLACE_FULL_RE.match(line_stripped)
                 if m:
                     emit_chunk()
+                    _capture_sched_bbox("Delete")
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_full"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
@@ -936,6 +985,7 @@ class NCCVol1Parser(DocumentParser):
                 m = MOD_REPLACE_SUB_RE.match(line_stripped)
                 if m:
                     emit_chunk()
+                    _capture_sched_bbox("Delete")
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_sub"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
@@ -947,6 +997,7 @@ class NCCVol1Parser(DocumentParser):
                 m = MOD_INSERT_RE.match(line_stripped)
                 if m:
                     emit_chunk()
+                    _capture_sched_bbox("Insert")
                     current_state_clause_id = m.group(1)
                     current_base_clause = m.group(2)
                     current_mod_type = "insert"
@@ -958,6 +1009,7 @@ class NCCVol1Parser(DocumentParser):
                 m = STATE_CLAUSE_RE.match(line_stripped)
                 if m and m.group(1) == state_code:
                     emit_chunk()
+                    _capture_sched_bbox(state_code)
                     current_base_clause = m.group(2)
                     current_state_clause_id = f"{m.group(1)} {m.group(2)}"
                     current_clause_title = m.group(3)
@@ -969,6 +1021,7 @@ class NCCVol1Parser(DocumentParser):
                 m = STATE_PART_RE.match(line_stripped)
                 if m and m.group(1) == state_code:
                     emit_chunk()
+                    _capture_sched_bbox(state_code)
                     current_base_clause = f"Part {m.group(2)}"
                     current_state_clause_id = f"{m.group(1)} Part {m.group(2)}"
                     current_clause_title = m.group(3)

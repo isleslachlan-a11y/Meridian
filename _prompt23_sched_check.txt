@@ -1,0 +1,26 @@
+  [NCC state] NSW: 20 chunks
+  [NCC state] NT: 14 chunks
+  [NCC state] QLD: 8 chunks
+  [NCC state] SA: 41 chunks
+  [NCC state] TAS: 12 chunks
+  [NCC state] VIC: 5 chunks
+  [NCC state] WA: 14 chunks
+  [NCC Vol2] Total: 398 chunks (316 normative, 51 informative, 31 tables, 114 state schedule, 4 main-body schedule)
+LEN: 87215 page: 0
+Schedule1::main  Definitions
+Abbreviations
+Symbols
+Glossary
+Abbreviations
+Symbols
+Glossary
+Above ground rainwater tank: A rainwater tank that is not in any way set into the ground.
+Accessible: Having 
+...
+ow prevention device at the point where a water service is connected to
+multiple fixtures or appliances, with no backflow prevention device installed as individual protection downstream of
+this point.
+====
+S2 LEN: 415 page: 0 is_table: False
+S2 LEN: 795 page: 0 is_table: False
+S2 LEN: 1894 page: 0 is_table: False

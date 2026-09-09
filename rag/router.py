@@ -1,18 +1,28 @@
 """
 Meridian — Query router.
 
-classify_query(query, history_summary) decides which of three routes a query
+classify_query(query, history_summary) decides which of six routes a query
 should take:
 
-  - "fast_path"  — one retrieval round + one streamed synthesis call, single
-                   document family (agent/direct_retriever.py answer_fast_path()).
-  - "multi_doc"  — two or more documents are KNOWN UP FRONT from the query
-                   alone and can be retrieved in PARALLEL, then synthesised
-                   once (agent/direct_retriever.py answer_multi_doc()).
-  - "agent"      — full ReActAgent: retrieval is SEQUENTIAL (the next thing
-                   to fetch is discovered from a prior result), or the query
-                   combines retrieval with a calculation, or scope is
-                   ambiguous/open-ended/context-dependent.
+  - "out_of_scope"    — the query has no connection to building services
+                        standards, compliance, engineering calculation, or the
+                        user's project/firm work. Short-circuits before any
+                        retrieval or agent call (backend/app/query_logic.py) —
+                        see that module for the fixed redirect response.
+  - "fast_path"       — one retrieval round + one streamed synthesis call, single
+                        document family (agent/direct_retriever.py answer_fast_path()).
+  - "multi_doc"       — two or more documents are KNOWN UP FRONT from the query
+                        alone and can be retrieved in PARALLEL, then synthesised
+                        once (agent/direct_retriever.py answer_multi_doc()).
+  - "agent"           — full ReActAgent: retrieval is SEQUENTIAL (the next thing
+                        to fetch is discovered from a prior result), or scope is
+                        ambiguous/open-ended/context-dependent.
+  - "calc_imperative" — user explicitly requests a deterministic calculation that
+                        maps to one of the built-in calculators; skips the
+                        ReActAgent and goes to the extraction service instead.
+  - "calc_advisory"   — compliance question where a built-in calculator could
+                        produce the answer but no computation verb was used; runs
+                        the normal standards path and attaches an inert calc offer.
 
 Implemented as a single Haiku call that returns ONLY a JSON object. Any
 parse or API failure falls back to route="agent" — the router is
@@ -20,7 +30,26 @@ conservative by design: an uncertain query should go to the most capable
 route, never a shallower one. The same bias applies between tiers: uncertain
 between multi_doc and agent -> agent; uncertain between fast_path and
 multi_doc -> multi_doc only when 2+ documents are clearly required, else
-fast_path.
+fast_path. Scope classification has its own, separate conservative bias,
+enforced TWICE — see "out_of_scope" below and the _SYSTEM_PROMPT scope-gate
+section: the classifier is instructed to prefer in-scope over out_of_scope
+when uncertain (prompt-level), AND out_of_scope confidence below
+ROUTER_OUT_OF_SCOPE_THRESHOLD downgrades to "agent" (numeric-level,
+defense-in-depth against a confident-sounding but wrong scope call the
+prompt instruction alone can't catch). Unlike every other route's floor,
+ROUTER_OUT_OF_SCOPE_THRESHOLD is set higher than the rest, not just matched
+to fast_path's — see that constant's own comment for why the asymmetric
+cost of the two failure directions (wrongly refusing a real query vs.
+wrongly answering an out-of-scope one) justifies an asymmetric threshold.
+Scope is decided by the classifier ALONE — retrieval/BM25/vector score is
+never used as a scope signal (that remains purely an INSUFFICIENT_CONTEXT
+quality signal inside the fast_path/multi_doc/agent paths).
+
+An unrecognised route value in an otherwise well-formed classifier response
+(i.e. valid JSON, but "route" is missing or not one of _VALID_ROUTES) raises
+RouterClassificationError rather than silently defaulting to "agent" — see
+that exception's docstring for why this is deliberately NOT swallowed by the
+same try/except that handles genuine API/parse failures.
 
 This module intentionally contains the ONLY classify_query() in the
 codebase — it replaces the regex-based QueryComplexity classifier
@@ -46,7 +75,29 @@ ROUTER_FAST_PATH_THRESHOLD = 0.8
 # agent than by a single-shot pass that might only retrieve one document).
 ROUTER_MULTI_DOC_THRESHOLD = 0.8
 
-_VALID_ROUTES = ("fast_path", "multi_doc", "agent")
+# calc_imperative/calc_advisory thresholds are set higher than fast_path
+# to enforce the conservative bias — when in doubt, prefer the existing
+# standards path over the calculation path.
+ROUTER_CALC_IMPERATIVE_THRESHOLD = 0.85
+ROUTER_CALC_ADVISORY_THRESHOLD = 0.85
+
+# out_of_scope's conservative bias is asymmetric to every other route above.
+# For fast_path/multi_doc/calc_*, "confidence below floor -> downgrade to
+# agent" means "when unsure, do the MORE thorough thing" — agent is strictly
+# more capable than the tier being downgraded from. For out_of_scope,
+# downgrading to agent means "when unsure, ANSWER it instead of refusing" —
+# a wrongly-refused real engineering query erodes trust in the tool's
+# competence, which is a more expensive failure mode than a wrongly-answered
+# out-of-scope one (that just costs one wasted agent run). Because the two
+# routes' floors encode the same "prefer capability over refusal" bias but
+# guard against opposite failure directions, out_of_scope's floor is set
+# deliberately HIGHER than every other route's (0.8-0.85 above) — a
+# confident-sounding but wrong out_of_scope call is exactly the failure mode
+# the prompt-level instruction alone can't catch; this numeric floor is
+# defense-in-depth against it, not a redundant restatement of the prompt.
+ROUTER_OUT_OF_SCOPE_THRESHOLD = 0.9
+
+_VALID_ROUTES = ("out_of_scope", "fast_path", "multi_doc", "agent", "calc_imperative", "calc_advisory")
 
 # document_id values that match keys in rag.indexer._custom_node_cache
 # (custom-parsed documents — see agent/direct_retriever.py _DOCUMENT_PATTERNS).
@@ -71,19 +122,60 @@ _KNOWN_CUSTOM_DOCUMENTS: list[str] = [
 class RouteDecision:
     """Routing decision returned by classify_query()."""
 
-    route: str = "agent"  # "fast_path" | "multi_doc" | "agent"
+    route: str = "agent"  # "out_of_scope" | "fast_path" | "multi_doc" | "agent" | "calc_imperative" | "calc_advisory"
     confidence: float = 0.0
     reason: str = ""
     target_documents: list[str] = field(default_factory=list)
+
+
+class RouterClassificationError(Exception):
+    """Raised when classify_query() receives a well-formed JSON response whose
+    "route" value is missing or outside _VALID_ROUTES.
+
+    Deliberately NOT caught by the same try/except that handles genuine
+    API/network/parse failures (those still fall back to route="agent" — an
+    operational failure, not a classification problem). An out-of-enum route
+    means the model or the prompt has drifted from _VALID_ROUTES — silently
+    coercing that to "agent" (the old behaviour) could mask the drift
+    indefinitely. This mirrors the "fail loud, no silent fallback" pattern
+    already used by corpus_gate.CorpusBindingError / accounts-layer errors
+    elsewhere in this codebase.
+    """
 
 
 _SYSTEM_PROMPT = f"""You are the query router for Meridian, a building services \
 engineering assistant for Australian standards compliance (NCC, AS/NZS \
 standards, CIBSE, BSRIA, AIRAH).
 
-Classify the user's query into exactly one of three routes. The decisive \
-question for choosing between "multi_doc" and "agent" is whether retrieval \
-is PARALLELISABLE or SEQUENTIAL — not how long or detailed the query reads.
+Classify the user's query into exactly one of six routes. FIRST decide \
+whether the query is in scope at all (see "out_of_scope" immediately \
+below) — only if it is in scope do the rest of this prompt's routing \
+criteria apply. The decisive question for choosing between "multi_doc" and \
+"agent" (once a query is known to be in scope) is whether retrieval is \
+PARALLELISABLE or SEQUENTIAL — not how long or detailed the query reads.
+
+"out_of_scope" — the query has no connection to Meridian's domain. This is \
+a scope gate, not a routing-depth choice, and it is evaluated first.
+  In scope: Australian building services standards, compliance, \
+hydraulic/mechanical engineering, inputs to the built-in calculators, and \
+the user's \
+own project/firm work (including firm-knowledge queries). This explicitly \
+INCLUDES engineering-adjacent factual questions that can look general at \
+first glance — do NOT classify these as out_of_scope:
+  - Fluid/material properties relevant to engineering work, e.g. "What is \
+the density of water at 60°C?"
+  - Unit conversions, e.g. "How do I convert 15 L/s to m³/h?"
+  - Standards or industry terminology/acronyms, e.g. "What does AS mean in \
+a standard reference?" or "What's a TMV?"
+  Out of scope: general knowledge and any topic with no connection to the \
+above — history, current events, other disciplines unrelated to building \
+services, personal opinions, or business/contractor recommendations.
+  Conservative bias for scope — this is the decisive rule, not a \
+tie-breaker: when genuinely uncertain whether a query is in scope, classify it \
+as IN SCOPE (route it normally among the other five routes below) — NEVER \
+out_of_scope. Choose out_of_scope only when you are confident the query is \
+unrelated to Meridian's domain. target_documents is always empty for \
+out_of_scope.
 
 "fast_path" — single retrieval round + one streamed synthesis call. \
 Choose fast_path only when ALL of the following hold:
@@ -130,6 +222,38 @@ broad for a single retrieval round (e.g. "walk me through all requirements \
 ... including exceptions").
   - The query is a follow-up question that depends on earlier conversation \
 context to resolve its subject.
+
+"calc_imperative" — the user is EXPLICITLY requesting a deterministic \
+computation using one of the built-in calculators (stormwater flow, pipe \
+sizing, ventilation rates, hot water storage, heat load, psychrometrics, \
+TMV compliance, carpark ventilation, refrigerant charge). Choose \
+calc_imperative when ALL of the following hold:
+  - The user uses an explicit computation verb: "calculate", "size", \
+"compute", "work out", "estimate [with inputs given]", or equivalent.
+  - The requested operation maps directly to one of the above built-in \
+calculators.
+  - The answer IS a computed value or deterministic decision, not a clause \
+explanation or compliance narrative.
+  DO NOT choose calc_imperative for pure standards-lookup questions — \
+"What does AS 1668.2 require for carparks?" is a lookup, not an imperative \
+calculation. The decisive test: would the answer be WRONG or incomplete if \
+no computation were run? If a clause citation alone fully answers it, it is \
+NOT calc_imperative.
+  DO NOT name which calculator to use in target_documents — leave \
+target_documents empty. The extraction service selects the calculator.
+
+"calc_advisory" — a standards or compliance question where a built-in \
+calculator COULD produce a definitive answer, but the user has NOT used a \
+computation verb. Choose calc_advisory only when ALL of the following hold:
+  - The question is phrased as a compliance check, a "what rate should I \
+use?" lookup, or a "does X meet the requirement?" / "is X required?" check.
+  - A deterministic built-in calculator exists that directly answers it.
+  - The phrasing uses NO computation verb ("check", "what is required", \
+"is X needed", "what rate", "does my X meet", etc.).
+  - Confidence is at or above 0.85.
+  For calc_advisory, target_documents should name the relevant standard(s) \
+for the advisory answer — the standards path still runs. If uncertain \
+whether the advisory pattern fits, prefer fast_path or agent instead.
 
 Conservative bias — this is a safety property, not a tie-breaker of last \
 resort:
@@ -178,10 +302,47 @@ not silently resolve the conflict).
 
 Respond with ONLY a JSON object — no markdown code fences, no preamble, no \
 text outside the JSON. Format exactly:
-{{"route": "fast_path" | "multi_doc" | "agent", "confidence": <0.0-1.0>, \
-"reason": "<one sentence>", "target_documents": [<string>, ...]}}
+{{"route": "out_of_scope" | "fast_path" | "multi_doc" | "agent" | \
+"calc_imperative" | "calc_advisory", "confidence": <0.0-1.0>, "reason": \
+"<one sentence>", "target_documents": [<string>, ...]}}
 
 --- Examples ---
+
+Query: "When was America founded?"
+{{"route": "out_of_scope", "confidence": 0.98, "reason": "General \
+historical knowledge with no connection to building services standards, \
+compliance, or engineering calculation.", "target_documents": []}}
+
+Query: "Can you recommend a good HVAC contractor in Sydney?"
+{{"route": "out_of_scope", "confidence": 0.9, "reason": "Sounds \
+engineering-adjacent via HVAC, but is a business referral request, not a \
+standards, \
+compliance, or calculation question.", "target_documents": []}}
+
+Query: "What's the history of the Sydney Opera House's plumbing system?"
+{{"route": "out_of_scope", "confidence": 0.85, "reason": "Sounds \
+plumbing-related, but is historical trivia about a specific building, not a \
+compliance/standards/calculation question connected to the user's own \
+project work.", "target_documents": []}}
+
+Query: "What is the density of water at 60°C?"
+{{"route": "fast_path", "confidence": 0.85, "reason": "Engineering-domain \
+fluid property relevant to hydraulic calculations -- in scope even though \
+not tied to a specific standard clause.", "target_documents": []}}
+
+Query: "How do I convert 15 L/s to m³/h?"
+{{"route": "fast_path", "confidence": 0.9, "reason": "Unit conversion for \
+an engineering quantity -- in scope, treated as a direct-answer lookup.", \
+"target_documents": []}}
+
+Query: "What does 'AS' mean in a standard reference like AS 1668.2?"
+{{"route": "fast_path", "confidence": 0.92, "reason": "Standards-terminology \
+definition -- in scope even though general-sounding.", \
+"target_documents": []}}
+
+Query: "What's a TMV?"
+{{"route": "fast_path", "confidence": 0.92, "reason": "Building-services \
+terminology definition -- in scope.", "target_documents": []}}
 
 Query: "What is the minimum residual pressure required at the furthest \
 fixture under AS 3500.1?"
@@ -284,6 +445,35 @@ building?"
 'carport' suggests Volume Two but the explicit 'Class 2' is the stronger, \
 more deliberate signal and takes precedence -- routed to Volume One.", \
 "target_documents": ["NCC 2022 Volume One"]}}
+
+Query: "Calculate the rational method stormwater flow from a 250 m² metal \
+roof. 1% AEP, 5-minute time of concentration."
+{{"route": "calc_imperative", "confidence": 0.95, "reason": "Explicit \
+'calculate' verb with all inputs for the stormwater flow calculator.", \
+"target_documents": []}}
+
+Query: "Size a water pipe for a building with 8 WCs, 6 basins, 2 hose taps. \
+Mains pressure 350 kPa, highest outlet 12 m above the connection point."
+{{"route": "calc_imperative", "confidence": 0.92, "reason": "Explicit 'size' \
+verb; fixture counts, mains pressure, and height given — inputs for pipe \
+sizing calculator.", "target_documents": []}}
+
+Query: "Calculate the TMV requirement for a residential shower. Supply \
+temperature is 65°C."
+{{"route": "calc_imperative", "confidence": 0.92, "reason": "Explicit \
+'calculate' verb; TMV compliance inputs provided.", "target_documents": []}}
+
+Query: "What is the required ventilation rate for a 35-space shopping centre \
+carpark under AS 1668.2?"
+{{"route": "calc_advisory", "confidence": 0.88, "reason": "Compliance lookup \
+where the carpark ventilation calculator gives a direct numeric answer; no \
+computation verb used.", "target_documents": ["AS 1668.2-2012"]}}
+
+Query: "Check the TMV requirement for a shower in an aged-care facility. \
+Supply temperature is 60°C."
+{{"route": "calc_advisory", "confidence": 0.87, "reason": "Compliance check \
+phrasing ('check the requirement'); TMV calculator gives a definitive answer \
+but no computation verb was used.", "target_documents": []}}
 """
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -300,7 +490,9 @@ def _get_router_client():
 
 
 def classify_query(query: str, history_summary: str = "") -> RouteDecision:
-    """Classify a query as "fast_path", "multi_doc", or "agent" via a single Haiku call.
+    """Classify a query into one of six routes via a single Haiku call.
+
+    Routes: "out_of_scope" | "fast_path" | "multi_doc" | "agent" | "calc_imperative" | "calc_advisory"
 
     Args:
         query:           The clean user question (no injected instructions).
@@ -310,11 +502,33 @@ def classify_query(query: str, history_summary: str = "") -> RouteDecision:
                           are routed to the agent.
 
     Returns:
-        A RouteDecision. On ANY parse or API failure, returns
-        route="agent", confidence=0.0, reason="classifier failure fallback".
-        Confidence below threshold downgrades as follows (conservative bias):
-          - "fast_path" below ROUTER_FAST_PATH_THRESHOLD  -> "agent"
-          - "multi_doc" below ROUTER_MULTI_DOC_THRESHOLD  -> "agent"
+        A RouteDecision. On ANY API/network/parse failure (can't get a
+        usable response at all), returns route="agent", confidence=0.0,
+        reason="classifier failure fallback" — this is an operational
+        failure, not a classification problem.
+
+        Confidence below threshold downgrades as follows (conservative bias
+        between routing DEPTH tiers -- below floor, do the MORE capable
+        thing):
+          - "fast_path"       below ROUTER_FAST_PATH_THRESHOLD       -> "agent"
+          - "multi_doc"       below ROUTER_MULTI_DOC_THRESHOLD       -> "agent"
+          - "calc_imperative" below ROUTER_CALC_IMPERATIVE_THRESHOLD -> "agent"
+          - "calc_advisory"   below ROUTER_CALC_ADVISORY_THRESHOLD   -> "agent"
+
+        "out_of_scope" also downgrades to "agent" below
+        ROUTER_OUT_OF_SCOPE_THRESHOLD, but for the mirror-image reason: below
+        floor, do the MORE capable thing means ANSWER rather than refuse.
+        This threshold is set deliberately higher than the four above (see
+        its own definition) because a wrongly-refused real query is a more
+        expensive failure than a wrongly-answered out-of-scope one. This is
+        defense-in-depth alongside (not instead of) the prompt-level
+        "prefer in-scope when uncertain" instruction in _SYSTEM_PROMPT.
+
+    Raises:
+        RouterClassificationError: the response was valid JSON but "route"
+        was missing or not one of _VALID_ROUTES — see that exception's
+        docstring for why this is intentionally not swallowed into a
+        silent "agent" fallback.
     """
     user_content = query
     if history_summary.strip():
@@ -338,28 +552,50 @@ def classify_query(query: str, history_summary: str = "") -> RouteDecision:
         raw = _FENCE_RE.sub("", raw).strip()
         data = json.loads(raw)
 
-        route = data.get("route", "agent")
-        if route not in _VALID_ROUTES:
-            route = "agent"
+        route = data.get("route")
         confidence = float(data.get("confidence", 0.0))
         reason = str(data.get("reason", ""))
         target_documents = data.get("target_documents", [])
         if not isinstance(target_documents, list):
             target_documents = []
         target_documents = [str(d) for d in target_documents]
-
-        decision = RouteDecision(
-            route=route,
-            confidence=confidence,
-            reason=reason,
-            target_documents=target_documents,
-        )
     except Exception as exc:
         return RouteDecision(
             route="agent",
             confidence=0.0,
             reason=f"classifier failure fallback ({exc})",
             target_documents=[],
+        )
+
+    # Deliberately OUTSIDE the try/except above: a well-formed response with
+    # an out-of-enum route means the model/prompt has drifted from
+    # _VALID_ROUTES, not that the API call itself failed — this must raise,
+    # not silently become "agent" (see RouterClassificationError).
+    if route not in _VALID_ROUTES:
+        raise RouterClassificationError(
+            f"classifier returned unrecognised route {route!r} for query={query!r}"
+        )
+
+    decision = RouteDecision(
+        route=route,
+        confidence=confidence,
+        reason=reason,
+        target_documents=target_documents,
+    )
+
+    # Conservative bias for scope: below threshold, fall back to agent rather
+    # than risk wrongly refusing a real engineering query — see
+    # ROUTER_OUT_OF_SCOPE_THRESHOLD's definition for why this floor is set
+    # higher than every other route's, not just copied from fast_path's.
+    if decision.route == "out_of_scope" and decision.confidence < ROUTER_OUT_OF_SCOPE_THRESHOLD:
+        return RouteDecision(
+            route="agent",
+            confidence=decision.confidence,
+            reason=(
+                f"confidence {decision.confidence:.2f} below out_of_scope threshold "
+                f"{ROUTER_OUT_OF_SCOPE_THRESHOLD} — {decision.reason}"
+            ),
+            target_documents=decision.target_documents,
         )
 
     # Conservative bias: low-confidence fast_path/multi_doc decisions fall
@@ -386,11 +622,45 @@ def classify_query(query: str, history_summary: str = "") -> RouteDecision:
             target_documents=decision.target_documents,
         )
 
+    # Conservative bias for the calculation paths: below threshold, fall back
+    # to the standards path rather than guessing a calculation intent.
+    if decision.route == "calc_imperative" and decision.confidence < ROUTER_CALC_IMPERATIVE_THRESHOLD:
+        return RouteDecision(
+            route="agent",
+            confidence=decision.confidence,
+            reason=(
+                f"confidence {decision.confidence:.2f} below calc_imperative threshold "
+                f"{ROUTER_CALC_IMPERATIVE_THRESHOLD} — {decision.reason}"
+            ),
+            target_documents=decision.target_documents,
+        )
+
+    if decision.route == "calc_advisory" and decision.confidence < ROUTER_CALC_ADVISORY_THRESHOLD:
+        return RouteDecision(
+            route="agent",
+            confidence=decision.confidence,
+            reason=(
+                f"confidence {decision.confidence:.2f} below calc_advisory threshold "
+                f"{ROUTER_CALC_ADVISORY_THRESHOLD} — {decision.reason}"
+            ),
+            target_documents=decision.target_documents,
+        )
+
     return decision
 
 
 if __name__ == "__main__":
     _TEST_QUERIES = [
+        # out_of_scope — should short-circuit before retrieval (enforced in
+        # backend/app/query_logic.py, not by this module)
+        "When was America founded?",
+        "Can you recommend a good HVAC contractor in Sydney?",
+        "What's the history of the Sydney Opera House's plumbing system?",
+        # engineering-adjacent but general-sounding — must stay IN scope
+        "What is the density of water at 60°C?",
+        "How do I convert 15 L/s to m³/h?",
+        "What's a TMV?",
+        # standards path — existing routes
         "What is the minimum residual pressure required at the furthest fixture under AS 3500.1?",
         "What ventilation rate does AS 1668.2 require for an open plan office?",
         "Does NSW require additional smoke alarm provisions under the NCC?",
@@ -398,10 +668,18 @@ if __name__ == "__main__":
         "What does AS 1668.2, AS 3500.1, and the NCC each require regarding mechanical "
         "services penetrations through fire-rated construction?",
         "What does AS 3500.4 defer to for TMV outlet temperature, and what does that say?",
-        "Size a copper pipe for 12 private WCs and 12 basins, confirm AS 3500.1 velocity compliance.",
         "AS 1668.2 and the NCC both deal with carpark ventilation -- which one actually "
         "governs, and how do I reconcile them if they conflict?",
         "What is required?",
+        # calc_imperative — should NOT spawn ReActAgent
+        "Calculate the rational method stormwater flow from a 250 m² metal roof. 1% AEP, 5-minute ToC.",
+        "Size a water pipe for 8 WCs, 6 basins, 2 hose taps. Mains pressure 350 kPa, highest outlet 12 m.",
+        "Calculate the TMV requirement for a residential shower at 65°C supply.",
+        # calc_advisory — standards answer + inert offer
+        "What is the required ventilation rate for a 35-space shopping centre carpark under AS 1668.2?",
+        "Check the TMV requirement for a shower in an aged-care facility with 60°C supply.",
+        # negative: calc-adjacent but pure lookup — should stay fast_path/agent
+        "What does AS 3500.2 say about the minimum grade for horizontal drainage pipes?",
     ]
     print("Meridian — query router smoke test")
     print("=" * 60)

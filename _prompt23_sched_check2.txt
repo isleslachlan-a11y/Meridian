@@ -1,0 +1,13 @@
+  [NCC state] NSW: 20 chunks
+  [NCC state] NT: 14 chunks
+  [NCC state] QLD: 8 chunks
+  [NCC state] SA: 41 chunks
+  [NCC state] TAS: 12 chunks
+  [NCC state] VIC: 5 chunks
+  [NCC state] WA: 14 chunks
+  [NCC Vol2] Total: 492 chunks (410 normative, 51 informative, 31 tables, 114 state schedule, 48 main-body schedule)
+Schedule 1 chunk count: 45
+lengths: [1997, 1895, 1978, 1954, 1988, 1944, 1907, 1961, 1943, 1926] ... max: 1998 min: 1211
+
+A7G1 found: True is_normative: True
+S2C7 found: True is_normative: True

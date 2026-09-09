@@ -1,0 +1,488 @@
+@import "tailwindcss";
+
+/*
+ * Meridian brand tokens (canonical identity, per Prompt 27 Phase 2 spec --
+ * supersedes the older teal/navy + Fraunces/IBM Plex draft).
+ * cream/bone backgrounds, pine (dark green) primary, the § section-mark motif.
+ *
+ * PRIMITIVE layer -- unchanged since Prompt 27. Kept as-is (not renamed) so
+ * this remains a clean two-layer token system: primitives are raw brand
+ * values, semantics (below) are the roles components should actually
+ * reference. Components should prefer the semantic layer from here on;
+ * these primitives are the palette the semantic layer is built from.
+ */
+:root {
+  /*
+   * Marketing (/demo) major-section vertical rhythm -- documented here as
+   * the single source of truth, expressed at call sites via Tailwind's
+   * py-24/pt-24/pb-24 utilities (24 * 0.25rem = 6rem), not read from this
+   * variable directly (no shared section-wrapper component exists yet).
+   * Applies to Showcase, VisionSection, CapabilityOverview, FAQSection,
+   * DemoRequestForm. When two of these sit back-to-back on the SAME
+   * background with no border between them (e.g. Showcase -> VisionSection),
+   * split the rhythm in half on each side (pb-12 / pt-12) instead of the
+   * full py-24 on both -- otherwise their independent paddings stack into a
+   * ~192px dead zone that reads as a layout bug, not a section break. Pairs
+   * that change background/border at the seam (e.g. VisionSection ->
+   * CapabilityOverview) keep the full py-24 on both sides, since the
+   * background/border shift itself signals a deliberate break.
+   */
+  --section-spacing: 6rem; /* = Tailwind py-24 */
+
+  --color-cream: #faf8f3;
+  --color-bone: #f1ecdf;
+  --color-pine-950: #0f231c;
+  --color-pine-900: #15332a;
+  --color-pine-800: #1f4536;
+  --color-pine-700: #2a5c46;
+  --color-pine-600: #3a7a5c;
+  --color-ink: #1c1b18;
+  --color-muted: #6b6358;
+  --color-border: #e2dcc9;
+  --color-error: #8a2e2e;
+
+  /*
+   * SEMANTIC layer (Standards Specialist theming prompt). Token names
+   * describe a ROLE, never a literal colour -- [data-theme="dark"] below
+   * overrides these same names without touching any call site.
+   *
+   * FOUR independent colour axes -- never conflate them:
+   *   1. Corpus trust -- where content comes from. CLOSED SET OF TWO:
+   *      --normative (pine, solid) / --precedent (amber, dashed). A third
+   *      requires review. No generic slot, by design.
+   *   2. Citation resolution -- whether a citation could be grounded.
+   *      Orthogonal to trust: a citation can be normative-and-resolved,
+   *      normative-and-unresolvable, precedent-and-resolved, etc.
+   *      --citation-resolved has NO token (renders as ordinary clause-ref
+   *      text -- do not invent one for the happy path); --citation-no-position
+   *      (sky) = verified, can't point at it on the page; --citation-unresolved
+   *      (red) = the model cited something retrieval never surfaced --
+   *      Meridian's hallucination signal. MUST NOT be amber -- rendering a
+   *      fabricated citation in precedent-amber makes it visually
+   *      indistinguishable from a legitimate firm precedent, i.e. the exact
+   *      laundering the calc_steps_normative_requires_binding-style CHECK
+   *      constraints exist to prevent, arriving through the colour layer.
+   *   3. Field-provenance (--field-*: stated/default/missing/ambiguous).
+   *      DEFINED ONLY -- adoption is a separate follow-on prompt.
+   *   4. Corpus/binding status (--corpus-status-*: production/validated/
+   *      draft/unknown). DEFINED ONLY -- same follow-on.
+   *
+   * --precedent and --field-default/--corpus-status-validated share a light
+   * *label* (amber) by coincidence, not by design -- kept as separate tokens
+   * precisely so dark mode can move them independently.
+   *
+   * ADOPTED (light + dark): surfaces, text, rule, mono-ink, corpus-trust
+   * (normative/precedent), citation-no-position -- at trust-tier call sites,
+   * the app shell (AppRail, QueryHistoryPanel), and PdfViewerPanel.tsx's
+   * no_position notice only. Standards Specialist's own answer container
+   * (Chat.tsx) is Phase 3.
+   *
+   * DEFINED, NOT YET ADOPTED: --accent, --citation-unresolved, --field-*,
+   * --corpus-status-*. No component references these yet -- adoption is a
+   * separate, immediate follow-on (ExtractionCard.tsx, ComputeStepForm.tsx,
+   * settings/page.tsx, KnowledgeFacetRail.tsx, auth pages, and
+   * WorkspaceConversation.tsx's not_in_sources notice). Until that lands:
+   *   - dark mode is KNOWN INCOMPLETE on those files.
+   *   - WorkspaceConversation.tsx's not_in_sources notice -- Meridian's
+   *     hallucination signal -- is STILL RENDERED IN RAW PRECEDENT-AMBER.
+   *     This is a tracked, known-miscoloured defect, not a surprise:
+   *     a fabricated citation currently looks like a legitimate firm
+   *     precedent. Close this in the follow-on.
+   */
+
+  /* Surfaces -- the reading field vs. chrome vs. form inputs */
+  --color-surface: var(--color-cream);
+  --color-surface-recessed: var(--color-bone);
+  --color-input-surface: #ffffff;
+
+  /* Text */
+  --color-text-primary: var(--color-ink);
+  --color-text-muted: var(--color-muted);
+  --color-rule: var(--color-border);
+  --color-mono-ink: var(--color-ink);
+
+  /* Axis 1 -- corpus trust. CLOSED SET OF TWO. A third requires review. */
+  --color-normative: var(--color-pine-900);
+  --color-on-normative: var(--color-cream); /* text sitting on --color-normative */
+  --color-precedent: #b45309; /* stock amber-700 (moved from amber-600 -- see audit: amber-600 measured 3.00:1 as a border, the floor, and less margin still as a DASHED border) */
+  --color-precedent-subtle: #fffbeb; /* stock amber-50 -- fill */
+  --color-precedent-ink: #92400e; /* stock amber-800 -- text only */
+
+  /* Axis 2 -- citation resolution. --citation-resolved has no token. */
+  --color-citation-no-position: #bae6fd; /* stock sky-200 -- matches the one existing call site exactly */
+  --color-citation-no-position-subtle: #f0f9ff; /* stock sky-50 */
+  --color-citation-no-position-ink: #075985; /* stock sky-800 -- text only */
+  --color-citation-unresolved: #dc2626; /* stock red-600 -- DEFINED ONLY, see header note. Never amber. */
+  --color-citation-unresolved-subtle: #fef2f2; /* stock red-50 */
+  --color-citation-unresolved-ink: #991b1b; /* stock red-800 -- text only */
+
+  /* Modal backdrop */
+  --color-scrim: rgba(0, 0, 0, 0.4);
+
+  /* Decorative brand accent -- explicitly NOT the same slot as --color-precedent.
+     Lighter than --color-precedent by construction (amber-500 vs amber-700):
+     caution now reads structurally darker/stronger than brand decoration. */
+  --color-accent: #f59e0b; /* stock amber-500, matches KnowledgeFacetRail's current active-filter value */
+
+  /* Axis 3 -- field-provenance. DEFINED ONLY -- see header note. */
+  --color-field-stated: #047857; /* stock emerald-700, matches ExtractionCard/ComputeStepForm text today */
+  --color-field-default: #d97706; /* stock amber-600 -- coincidence, see header note (note: NOT the same shade as --color-precedent any more) */
+  --color-field-missing: #dc2626; /* stock red-600 */
+  --color-field-ambiguous: #c2410c; /* stock orange-700, matches ExtractionCard's ambiguous-field text today */
+
+  /* Axis 4 -- corpus/binding status. DEFINED ONLY -- see header note. */
+  --color-corpus-status-production: #15803d; /* stock green-700, matches settings/page.tsx today */
+  --color-corpus-status-validated: #d97706; /* stock amber-600 -- coincidence, see header note */
+  --color-corpus-status-draft: #c2410c; /* stock orange-700, matches settings/page.tsx today */
+  --color-corpus-status-unknown: #57534e; /* stock stone-600, matches settings/page.tsx today */
+}
+
+/*
+ * DARK THEME. Same semantic names, all values re-derived (not inverted) --
+ * see the Phase 2 report for the full contrast audit and the Check A/Check B
+ * side-by-side verification this palette was built to satisfy.
+ */
+[data-theme="dark"] {
+  /* Surfaces -- pine-tinted deep charcoal, not #000, not neutral grey.
+     --surface-recessed INVERTS ITS RELATIONSHIP to --surface: darker than
+     surface in light, lighter than surface in dark (still reads as
+     "recessed chrome" because it's a step AWAY from the reading field's
+     own tone, not because it's literally darker). --input-surface is a
+     further, distinct step up -- forms need to look interactive/raised,
+     not just "a different flat colour". */
+  --color-surface: var(--color-pine-950);
+  --color-surface-recessed: var(--color-pine-900);
+  --color-input-surface: var(--color-pine-800);
+
+  /* Text */
+  --color-text-primary: var(--color-cream);
+  --color-text-muted: #a3ada6; /* desaturated pine-grey -- 7.11:1 on --surface */
+  --color-rule: rgba(250, 248, 243, 0.12); /* translucent cream wash, not a solid hex -- adapts to whatever surface sits under it */
+  --color-mono-ink: #a3ada6; /* = --color-text-muted -- mono clause refs must stay subordinate to headings; dark surfaces make mono text shout otherwise */
+
+  /* --color-error is a pre-existing primitive, not one of this prompt's
+     semantic tokens -- but Phase 3 removes the answer container's own card
+     background, so error text (Chat.tsx's m.error line) now sits DIRECTLY
+     on --surface instead of always-light --color-bone. The light value
+     (#8a2e2e) measures 1.97:1 there -- a real, newly-introduced failure, not
+     a pre-existing one, so it needs a dark override even though --color-error
+     was never otherwise in scope. */
+  --color-error: #f87171; /* stock red-400 -- 5.94:1 on --surface */
+
+  /* Axis 1 -- corpus trust. Lifted pine + amber; see Check B in the report. */
+  --color-normative: #4fa77d; /* lifted pine -- 5.60:1 on --surface as text/icon use; still unambiguously green, not teal */
+  --color-on-normative: var(--color-pine-950); /* = --surface, NOT cream -- cream-on-lifted-pine measures 2.76:1 and fails outright */
+  --color-precedent: #f59e0b; /* amber-500 -- 7.65:1 as a border on --surface, deliberately more headroom than light mode's dashed-border margin allowed */
+  --color-precedent-subtle: rgba(217, 119, 6, 0.15); /* translucent amber-600 wash -- a solid near-white amber-50-style fill would glow harshly on a dark field */
+  --color-precedent-ink: #fbbf24; /* amber-400 -- 9.84:1 on --surface */
+
+  /* Axis 2 -- citation resolution. Sky pushed distinctly blue (not just
+     "lighter") and red pushed distinctly light, so neither drifts toward
+     the lifted-pine's green under Check A/Check B. See report. */
+  --color-citation-no-position: #38bdf8; /* sky-400 -- 7.67:1 as a border; deliberately NOT sky-500, which measured too close in luminance to lifted pine */
+  --color-citation-no-position-subtle: rgba(14, 165, 233, 0.15); /* translucent sky-500 wash */
+  --color-citation-no-position-ink: #7dd3fc; /* sky-300 -- 9.85:1 on --surface */
+  --color-citation-unresolved: #ef4444; /* red-500 -- 4.37:1 as a border (>3:1 threshold) */
+  --color-citation-unresolved-subtle: rgba(220, 38, 38, 0.15); /* translucent red-600 wash */
+  --color-citation-unresolved-ink: #fca5a5; /* red-300, NOT red-400 -- deliberately lighter for more luminance separation from lifted pine; 8.66:1 on --surface */
+
+  --color-scrim: rgba(0, 0, 0, 0.6); /* black/40 barely dims an already-dark field -- raised to 0.6 for a real dimming effect; elevation-instead-of-scrim was considered and rejected as too structural a change for a token-value phase */
+
+  --color-accent: #fcd34d; /* amber-300 -- kept lighter than --color-precedent (amber-500) in dark too, preserving the light-mode hierarchy */
+
+  /* Axis 3 -- field-provenance. DEFINED ONLY, dark-legible stock shades. */
+  --color-field-stated: #34d399;
+  --color-field-default: #f59e0b;
+  --color-field-missing: #f87171;
+  --color-field-ambiguous: #fb923c;
+
+  /* Axis 4 -- corpus/binding status. DEFINED ONLY, dark-legible stock shades. */
+  --color-corpus-status-production: #4ade80;
+  --color-corpus-status-validated: #f59e0b;
+  --color-corpus-status-draft: #fb923c;
+  --color-corpus-status-unknown: #a8a29e;
+}
+
+@theme inline {
+  --color-cream: var(--color-cream);
+  --color-bone: var(--color-bone);
+  --color-pine-950: var(--color-pine-950);
+  --color-pine-900: var(--color-pine-900);
+  --color-pine-800: var(--color-pine-800);
+  --color-pine-700: var(--color-pine-700);
+  --color-pine-600: var(--color-pine-600);
+  --color-ink: var(--color-ink);
+  --color-muted: var(--color-muted);
+  --color-border: var(--color-border);
+  --color-error: var(--color-error);
+
+  --color-surface: var(--color-surface);
+  --color-surface-recessed: var(--color-surface-recessed);
+  --color-input-surface: var(--color-input-surface);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-muted: var(--color-text-muted);
+  --color-rule: var(--color-rule);
+  --color-mono-ink: var(--color-mono-ink);
+  --color-normative: var(--color-normative);
+  --color-on-normative: var(--color-on-normative);
+  --color-precedent: var(--color-precedent);
+  --color-precedent-subtle: var(--color-precedent-subtle);
+  --color-precedent-ink: var(--color-precedent-ink);
+  --color-citation-no-position: var(--color-citation-no-position);
+  --color-citation-no-position-subtle: var(--color-citation-no-position-subtle);
+  --color-citation-no-position-ink: var(--color-citation-no-position-ink);
+  --color-citation-unresolved: var(--color-citation-unresolved);
+  --color-citation-unresolved-subtle: var(--color-citation-unresolved-subtle);
+  --color-citation-unresolved-ink: var(--color-citation-unresolved-ink);
+  --color-scrim: var(--color-scrim);
+  --color-accent: var(--color-accent);
+  --color-field-stated: var(--color-field-stated);
+  --color-field-default: var(--color-field-default);
+  --color-field-missing: var(--color-field-missing);
+  --color-field-ambiguous: var(--color-field-ambiguous);
+  --color-corpus-status-production: var(--color-corpus-status-production);
+  --color-corpus-status-validated: var(--color-corpus-status-validated);
+  --color-corpus-status-draft: var(--color-corpus-status-draft);
+  --color-corpus-status-unknown: var(--color-corpus-status-unknown);
+
+  --font-display: var(--font-cormorant), serif;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-technical), ui-monospace, monospace;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+/* Clause / chunk-id references and calculator output read better tabular. */
+.clause-ref {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--color-mono-ink);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.25rem;
+  padding: 0.05em 0.4em;
+  white-space: nowrap;
+}
+
+/* Prompt 28 marketing page -- "Built for" scrolling marquee. The track
+   renders its item list twice back-to-back and scrolls exactly one set's
+   width so the loop seams invisibly. Paused on hover/focus so a reader can
+   stop and read; disabled entirely under prefers-reduced-motion (falls back
+   to a static row, scrollable by the browser if it overflows). */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  animation: marquee-scroll 28s linear infinite;
+}
+
+.marquee-track:hover,
+.marquee-track:focus-within {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/*
+ * The Meridian cursor (theming prompt, Phase 4). Two independent
+ * realisations of the same "§" glyph, never both visible at once:
+ *
+ *   Idle    -- components/MeridianIdleCursor.tsx, a real element at the
+ *              composer (needs hover/focus for its tooltip). Its blink
+ *              lives on .meridian-idle-cursor below.
+ *   Loading/
+ *   Streaming/
+ *   Settled -- a ::after PSEUDO-ELEMENT on the answer's own text flow
+ *              (attached via the .meridian-cursor class, applied by
+ *              Chat.tsx to the "Thinking..." placeholder paragraph during
+ *              loading, and by MessageContent.tsx to its own <p> during
+ *              streaming). Deliberately NOT an inline <span>: (a) a real
+ *              text node at the answer's tail gets caught in
+ *              select-and-copy -- paste a clause, get a trailing "§";
+ *              (b) a bare "§" is announced "section sign" by assistive
+ *              tech. Pseudo-element content is neither selectable nor
+ *              announced, and it follows the caret for free because it's
+ *              already in the flow -- no position math, no
+ *              requestAnimationFrame, ever; the answer re-renders on every
+ *              token delta and any JS-driven position work would thrash.
+ *
+ * Settled has no class of its own -- removing .is-loading/.is-streaming
+ * drops opacity back to the base rule's 0, and the base rule's own
+ * transition (not present on the state rules) animates that drop over
+ * 400ms. One CSS rule does both "fade out" and "never stays parked."
+ */
+.meridian-cursor::after {
+  content: "§";
+  font-family: var(--font-cormorant), serif;
+  font-weight: 600;
+  color: var(--color-normative);
+  display: inline-block;
+  margin-left: 0.15em;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+
+.meridian-cursor.is-loading::after {
+  opacity: 1;
+  animation: meridian-pulse 1.4s ease-in-out infinite;
+}
+
+.meridian-cursor.is-streaming::after {
+  opacity: 1;
+  animation: meridian-bob 0.9s ease-in-out infinite;
+}
+
+/* Breathing pulse: opacity + scale, transform-only otherwise, compositor-
+   only. Not a rotation -- "§" has asymmetric side bearings, so its ink box
+   isn't its em box, and rotating the glyph wobbles it visibly off-centre.
+   Continuous, not stepped, so a two-minute agent/detailed route never reads
+   as frozen. */
+@keyframes meridian-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* Travels with the last character for free (it's a pseudo-element in the
+   flow) -- this adds only a low-amplitude vertical bob, kept under 2px.
+   Punctuation, not a mascot. */
+@keyframes meridian-bob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* Idle blink -- terminal-style, ~1.1s period, eased rather than a hard
+   on/off. Lives on the glyph INSIDE MeridianIdleCursor.tsx's button, not on
+   the button itself, so hover/focus-visible styling on the button is never
+   fighting the opacity animation. */
+.meridian-idle-cursor > span {
+  display: inline-block;
+  animation: meridian-idle-blink 1.1s ease-in-out infinite;
+}
+
+@keyframes meridian-idle-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Loading communicates via status text alone under reduced motion (Phase
+     5) -- no pulse, and no static substitute standing in for it either. */
+  .meridian-cursor.is-loading::after {
+    opacity: 0;
+    animation: none;
+  }
+  /* Streaming keeps the glyph present (the token-by-token text is already
+     the primary signal here) but drops the bob -- travel is motion, and
+     motion is exactly what this media query asks to remove. */
+  .meridian-cursor.is-streaming::after {
+    animation: none;
+    transform: none;
+  }
+  /* Idle's blink is the one animation this feature keeps by default
+     elsewhere in the app (e.g. the marquee above) -- but chosen here to
+     drop it too: unlike a paused decorative marquee, this animation runs
+     continuously right next to the primary input control, and a fully
+     static mark is the safer default over assuming a gentle opacity blink
+     is always acceptable. */
+  .meridian-idle-cursor > span {
+    animation: none;
+  }
+}
+
+/*
+ * Response animation (backed by real SSE stage events) -- components/
+ * StageProgress.tsx. Quiet, event-driven staged progress replacing the old
+ * static "Preparing your answer..." string. Two states only, both CSS-only:
+ *
+ *   .stage-row -- a per-stage row, cross-fades in via opacity/translateY
+ *     the instant it's added to the DOM (a stage the backend hasn't
+ *     reported yet is never pre-rendered -- there is no "pending" visual
+ *     state to animate FROM).
+ *   .stage-dot.is-active -- the currently in-flight stage's dot, a slow
+ *     opacity pulse (same breathing idiom as .meridian-cursor's
+ *     meridian-pulse, lower amplitude -- this sits beside body text, not
+ *     in place of the glyph, so it must read as quieter, never competing
+ *     for attention per this prompt's own requirement).
+ *
+ * The whole component fades via .stage-progress's own opacity transition
+ * when marked .is-receding (real tokens have started arriving) -- one
+ * property, no JS-driven unmount timing, mirroring .meridian-cursor's
+ * "one rule does fade-out" approach above.
+ */
+.stage-progress {
+  transition: opacity 300ms ease-out;
+}
+
+.stage-progress.is-receding {
+  opacity: 0;
+}
+
+.stage-row {
+  animation: stage-row-in 250ms ease-out;
+}
+
+.stage-dot.is-active {
+  animation: stage-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes stage-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stage-dot-pulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* State changes (a new row appearing, a stage flipping active->done)
+     still render instantly -- only the animated transition is removed,
+     per this prompt's explicit requirement. */
+  .stage-progress {
+    transition: none;
+  }
+  .stage-row {
+    animation: none;
+  }
+  .stage-dot.is-active {
+    animation: none;
+  }
+}

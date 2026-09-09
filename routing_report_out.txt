@@ -1,0 +1,45 @@
+Meridian -- Query Routing Report
+=================================
+Source: logs\query_log.jsonl
+Total queries: 35
+
+Route distribution
+  fast_path               10  (28.6%)
+  fast_path_escalated      4  (11.4%)
+  agent                   21  (60.0%)
+
+Fast-path escalation
+  Attempts: 14  Escalated: 4  (28.6%)
+
+Router confidence (standard/detailed routing decisions)
+  n=23  mean=0.92  p50=0.95  p10=0.88
+
+Per-route output tokens / latency (median)
+  route                    n    out_tok    total_ms   first_tok_ms
+  fast_path               10         82        6680            n/a
+  fast_path_escalated      4       2884       71639            n/a
+  agent                   21       4510       90021          17029
+
+Most recent routing decisions (up to 10)
+  [fast_path            conf=0.95] 'What ventilation rate does AS 1668.2 require for an open pla'
+      reason: Single table lookup within one standard.
+  [fast_path            conf=0.95] 'What does AS/NZS 3500.4 require for hot water storage temper'
+      reason: Single clause lookup within one standard.
+  [fast_path            conf=0.92] 'What is the minimum air change rate required for a carpark u'
+      reason: Single table/clause lookup for a specific occupancy type within one standard.
+  [fast_path            conf=0.95] 'What is the maximum outlet temperature for a thermostatic mi'
+      reason: Single-value lookup for thermostatic mixing valve outlet temperature within one standard.
+  [agent                conf=0.95] 'Compare the outdoor air requirements of AS 1668.2 with the C'
+      reason: Comparison across two document families (AS 1668.2 and CIBSE Guide A).
+  [agent                conf=0.90] 'Size a copper cold water pipe for 12 private WCs and 12 basi'
+      reason: Calculation combined with a compliance check across fixture count, pipe sizing, and velocity verification.
+  [agent                conf=0.88] 'For a commercial kitchen, what are the hot water storage tem'
+      reason: Query combines two distinct requirements from potentially different standards (AS/NZS 3500.4 for hot water storage temperature, AS 1668.2 for kitchen exhaust ventilation), requiring cross-referencing and synthesis.
+  [fast_path            conf=0.88] 'For a Class 2 building in NSW, what does the NCC require for'
+      reason: Single-jurisdiction NCC state schedule lookup for smoke alarm requirements in a specific building class.
+  [agent                conf=0.88] 'What does AS 1668.2 require for ventilation in a Class 2 bui'
+      reason: Query spans two document families (AS 1668.2 and NCC 2022 NSW schedule) and requires cross-referencing between standard requirements and state variations.
+  [fast_path_escalated  conf=0.95] 'What are the minimum cable sizing requirements for a 3-phase'
+      reason: forced for escalation test
+
+Errors: 3 / 35

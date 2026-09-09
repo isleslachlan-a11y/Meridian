@@ -1,0 +1,209 @@
+Total pages: 312
+
+=== Governing-requirement IDs (A-style) ===
+Distinct IDs: 163  Total hits: 432
+First seen: (19, 'A1G2 A new clause added to specify scope of NCC Volume')
+Last seen: (285, 'H2D6 Roof and wall cladding')
+Sample IDs: ['A1G2', 'A1G3', 'A5G3', 'A5G4', 'A5G9', 'A6G1', 'H1D4', 'H1D5', 'H1D6', 'H1D8', 'H1D11', 'H2O1', 'H2P1', 'H2D2', 'H2D4', 'H2D6', 'H2D8', 'H3P1', 'H3P2', 'H4D2']
+
+=== Specification clause IDs (S{n}C{n}-style) ===
+Distinct IDs: 47  Total hits: 95
+First seen: (30, 'S1C1 Scope')
+Sample IDs: ['S1C1', 'S1C2', 'S1C3', 'S1C4', 'S1C5', 'S1C6', 'S2C1', 'S2C2', 'S2C3', 'S2C4', 'S2C5', 'S2C6', 'S2C7', 'S2C8', 'S2C9', 'S2C10', 'S2C11', 'S2C12', 'S2C13', 'S2C14']
+
+=== Specification headings ('Specification N ...') ===
+Count: 19
+  p3: Specification 1 Fire-resistance of building elements............................
+  p3: Specification 2 Descriptions of elements referred to in Specification 1.........
+  p3: Specification 3 Fire hazard properties..........................................
+  p3: Specification 42 House energy rating software...................................
+  p3: Specification 44 Calculation of heating load limit, cooling load limit and therm
+  p19: Specification 1 Schedule 5 in NCC 2019 Amendment 1 has been
+  p19: Specification 2 Schedule 5 in NCC 2019 Amendment 1 has been
+  p19: Specification 3 Schedule 6 in NCC 2019 Amendment 1 has been
+  p21: Specification 42 Amended to consolidate the requirements when using
+  p21: Specification 44 A new specification has been inserted and contains the
+  p30: Specification 1 Fire-resistance of building elements
+  p30: Specification 2 Descriptions of elements referred to in Specification 1
+  p31: Specification 3 Fire hazard properties
+  p63: Specification 1 Fire-resistance of building elements
+  p69: Specification 2 Descriptions of elements referred to in Specification 1
+  p75: Specification 3 Fire hazard properties
+  p79: Specification 42 House energy rating software
+  p80: Specification 44 Calculation of heating load limit, cooling load limit and therm
+  p150: Specification 42 House energy rating software
+
+=== Schedule blocks ('Schedule N') ===
+Count: 79
+  p3: Schedule 1 Definitions
+  p3: Schedule 2 Referenced documents
+  p4: Schedule 3 Commonwealth of Australia
+  p4: Schedule 4 Australian Capital Territory
+  p4: Schedule 5 New South Wales
+  p4: Schedule 1 Definitions..........................................................
+  p4: Schedule 2 Referenced documents.................................................
+  p4: Schedule 6 Northern Territory
+  p4: Schedule 2 Referenced documents.................................................
+  p4: Schedule 7 Queensland
+  p4: Schedule 1 Definitions..........................................................
+  p4: Schedule 2 Referenced documents.................................................
+  p4: Schedule 8 South Australia
+  p4: Schedule 1 Definitions..........................................................
+  p4: Schedule 2 Referenced documents.................................................
+  p4: Schedule 9 Tasmania
+  p4: Schedule 1 Definitions..........................................................
+  p4: Schedule 2 Referenced documents.................................................
+  p5: Schedule 10 Victoria
+  p5: Schedule 1 Definitions..........................................................
+  p5: Schedule 2 Referenced documents.................................................
+  p5: Schedule 11 Western Australia
+  p5: Schedule 1 Definitions..........................................................
+  p5: Schedule 2 Referenced documents.................................................
+  p12: Schedule 18 of the Development Regulations 1993): and sub-clause c) of variation
+  p21: Schedule 1—Definitions
+  p21: Schedule 1 Schedule 1 has been amended as part of the initiative to
+  p24: Schedule 2—Referenced documents
+  p41: Schedule 2 is only mandatory to Deemed-to-Satisfy Provisions, Specifications and
+  p41: Schedule 2 lists the specific edition of the Standard or other document adopted,
+
+=== Section headings ===
+  p3: Section A Governing requirements
+  p3: Section H Class 1 and 10 buildings
+  p4: Section A Governing requirements................................................
+  p4: Section H Class 1 and 10 buildings..............................................
+  p4: Section H Class 1 and 10 buildings..............................................
+  p4: Section H Class 1 and 10 buildings..............................................
+  p4: Section A Governing requirements................................................
+  p4: Section H Class 1 and 10 buildings..............................................
+  p4: Section A Governing requirements................................................
+  p4: Section H Class 1 and 10 buildings..............................................
+  p5: Section A Governing requirements................................................
+  p5: Section H Class 1 and 10 buildings..............................................
+  p5: Section H Class 1 and 10 buildings..............................................
+  p29: Section A Governing requirements
+  p76: Section H Class 1 and 10 buildings
+  p220: Section A Governing requirements
+  p220: Section H Class 1 and 10 buildings
+  p222: Section A Governing requirements
+  p223: Section H Class 1 and 10 buildings
+  p238: Section H Class 1 and 10 buildings
+  p239: Section H Class 1 and 10 buildings
+  p248: Section H Class 1 and 10 buildings
+  p249: Section H Class 1 and 10 buildings
+  p255: Section A Governing requirements
+  p255: Section H Class 1 and 10 buildings
+  p257: Section A Governing requirements
+  p258: Section H Class 1 and 10 buildings
+  p273: Section A Governing requirements
+  p273: Section H Class 1 and 10 buildings
+  p274: Section A Governing requirements
+
+=== State name heading lines ===
+Count: 96
+  p216: Australian Capital Territory
+  p217: Australian Capital Territory
+  p218: Australian Capital Territory
+  p219: Australian Capital Territory
+  p220: New South Wales
+  p221: New South Wales
+  p222: New South Wales
+  p223: New South Wales
+  p224: New South Wales
+  p225: New South Wales
+  p226: New South Wales
+  p227: New South Wales
+  p228: New South Wales
+  p229: New South Wales
+  p230: New South Wales
+  p231: New South Wales
+  p232: New South Wales
+  p233: New South Wales
+  p234: New South Wales
+  p235: New South Wales
+  p236: New South Wales
+  p237: New South Wales
+  p238: Northern Territory
+  p239: Northern Territory
+  p240: Northern Territory
+  p241: Northern Territory
+  p242: Northern Territory
+  p243: Northern Territory
+  p244: Northern Territory
+  p245: Northern Territory
+  p246: Northern Territory
+  p247: Northern Territory
+  p248: Queensland
+  p249: Queensland
+  p250: Queensland
+  p251: Queensland
+  p252: Queensland
+  p253: Queensland
+  p254: Queensland
+  p255: South Australia
+  p256: South Australia
+  p257: South Australia
+  p258: South Australia
+  p259: South Australia
+  p260: South Australia
+  p261: South Australia
+  p262: South Australia
+  p263: South Australia
+  p264: South Australia
+  p265: South Australia
+  p266: South Australia
+  p267: South Australia
+  p268: South Australia
+  p269: South Australia
+  p270: South Australia
+  p271: South Australia
+  p272: South Australia
+  p273: Tasmania
+  p274: Tasmania
+  p275: Tasmania
+  p276: Tasmania
+  p277: Tasmania
+  p278: Tasmania
+  p279: Tasmania
+  p280: Tasmania
+  p281: Tasmania
+  p282: Tasmania
+  p283: Victoria
+  p284: Victoria
+  p285: Victoria
+  p286: Victoria
+  p287: Victoria
+  p288: Victoria
+  p289: Victoria
+  p290: Victoria
+  p291: Victoria
+  p292: Victoria
+  p293: Victoria
+  p294: Victoria
+  p295: Victoria
+  p296: Victoria
+  p297: Victoria
+  p298: Victoria
+  p299: Western Australia
+  p300: Western Australia
+  p301: Western Australia
+  p302: Western Australia
+  p303: Western Australia
+  p304: Western Australia
+  p305: Western Australia
+  p306: Western Australia
+  p307: Western Australia
+  p308: Western Australia
+  p309: Western Australia
+  p310: Western Australia
+  p311: Western Australia
+
+=== Numeric clause forms (N.N / N.N.N) by leading number ===
+[('2', 5), ('4', 1), ('1', 1), ('1170', 1), ('3500', 1)]
+
+=== [2019: ...] legacy ref count: 252 ===
+
+=== Zero-text pages (0) ===
+[]
+
+=== Low-text pages (<50 chars, possibly garbled) (1) ===
+[(1, 42)]

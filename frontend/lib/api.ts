@@ -25,6 +25,7 @@ import type {
 } from "./types";
 import { createClient } from "./supabase/browser";
 import { streamSSE } from "./sse";
+import { ApiError, type ApiErrorCategory } from "./apiErrors";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
@@ -92,13 +93,21 @@ export async function postDemoRequest(body: DemoRequestBody): Promise<void> {
 
 async function jsonFetch<TResult>(path: string, init?: RequestInit): Promise<TResult> {
   const ah = await authHeaders();
+  // A native fetch() failure (no HTTP response at all -- DNS/connection
+  // refused, CORS block, mixed content) throws its own TypeError here,
+  // unmodified -- deliberately not caught/wrapped. That's what makes it
+  // distinguishable downstream (see lib/apiErrors.ts's categorizeError())
+  // from the ApiError this function throws below for a response that DID
+  // arrive, just with a non-ok status.
   const resp = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...ah },
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new Error(extractErrorDetail(data));
+    const category: ApiErrorCategory =
+      resp.status === 401 || resp.status === 403 ? "auth" : resp.status >= 500 ? "server" : "unknown";
+    throw new ApiError(extractErrorDetail(data), category, resp.status);
   }
   return data as TResult;
 }
@@ -161,6 +170,12 @@ export interface MeInfo {
 
 // Account & Settings Chrome Rework, Phase 1/2. Field shapes mirror
 // backend/app/routers/me.py's ProfileInfo/DisciplineOption exactly.
+//
+// terms_accepted_version/terms_current_version: Answer surface chrome,
+// Phase 2. terms_accepted_version is null for a user who has never
+// accepted any version -- normal for every existing user before this
+// feature shipped. Compare the two client-side (never hardcode the
+// "current" value) to decide whether TermsGate must block.
 export interface ProfileInfo {
   email: string;
   display_name: string | null;
@@ -168,10 +183,20 @@ export interface ProfileInfo {
   initials: string | null;
   discipline: string | null;
   role: string;
+  terms_accepted_version: string | null;
+  terms_current_version: string;
 }
 
 export function getProfile(): Promise<ProfileInfo> {
   return jsonFetch<ProfileInfo>("/me/profile");
+}
+
+/** Records acceptance of the CURRENT terms version for the authenticated
+ * user -- there is no parameter, since there is nothing to accept except
+ * "the terms as they exist right now" (see backend/app/routers/me.py's
+ * accept_terms()). */
+export function acceptTerms(): Promise<void> {
+  return jsonFetch<void>("/me/profile/accept-terms", { method: "POST" });
 }
 
 export interface DisciplineOption {

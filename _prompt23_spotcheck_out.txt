@@ -1,0 +1,84 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 8802.36it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\rag\indexer.py:669: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+Loading 'standards' index ...
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 4660 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+Loading 'design_guides' index ...
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Loading 'firm_knowledge' index ...
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+=== 1. Class 1 wet-area requirement ===
+doc_id='NCC 2022 Volume Two' query='wet area waterproofing requirements Class 1 building'
+resource module not available on Windows
+  [custom retriever] BM25 over 492 nodes for 'NCC 2022 Volume Two' (top_k=3)
+  [0] score=5.944 clause_id='H4D3' title='Materials and installation of wet area components and systems' state='' normative=True
+  [1] score=4.999 clause_id='H4::intro' title='Health and amenity' state='' normative=False
+  [2] score=4.841 clause_id='H4D2' title='Wet areas' state='' normative=True
+
+=== 1b. Smoke alarm requirement ===
+doc_id='NCC 2022 Volume Two' query='smoke alarm requirement Class 1 house'
+  [custom retriever] BM25 over 492 nodes for 'NCC 2022 Volume Two' (top_k=3)
+  [0] score=8.012 clause_id='H3D6' title='Smoke alarms and evacuation lighting' state='' normative=True
+  [1] score=7.337 clause_id='H3D6' title='Smoke alarms and evacuation lighting' state='' normative=True
+  [2] score=7.228 clause_id='H3D6' title='Smoke alarms and evacuation lighting' state='' normative=True
+
+=== 2. Specification table (fire-resistance thickness) ===
+doc_id='NCC 2022 Volume Two' query='minimum thickness gypsum plaster fire resistance level table'
+  [custom retriever] BM25 over 492 nodes for 'NCC 2022 Volume Two' (top_k=3)
+  [0] score=9.510 clause_id='S1C2' title='FRLs deemed to be achieved by floor, roof or ceiling' state='' normative=True
+  [1] score=9.045 clause_id='S1C2' title='FRLs deemed to be achieved by hot-rolled steel columns (including a fabricated column)' state='' normative=True
+  [2] score=8.982 clause_id='S1C2' title='FRLs deemed to be achieved by hot-rolled steel beams (including an open-web joist,' state='' normative=True
+
+=== 3. QLD state-departure (termite) ===
+doc_id='NCC 2022 Volume Two' query='Queensland termite management measures'
+  [custom retriever] BM25 over 492 nodes for 'NCC 2022 Volume Two' (top_k=3)
+  [0] score=10.680 clause_id='QLD::H1P3' title='Termite management measures' state='QLD' normative=True
+  [1] score=5.588 clause_id='H1P1' title='will be achieved.' state='' normative=True
+  [2] score=3.467 clause_id='TAS::H4D9' title='Condensation management' state='TAS' normative=True
+
+=== 4. Volume One regression check (office ventilation) ===
+doc_id='NCC 2022 Volume One' query='outdoor air ventilation rate office'
+  [custom retriever] BM25 over 1623 nodes for 'NCC 2022 Volume One' (top_k=3)
+  [0] score=6.674 clause_id='F8D4' title='Exhaust systems' state='' normative=True
+  [1] score=6.368 clause_id='J1V4' title='Verification of building envelope sealing' state='' normative=True
+  [2] score=6.330 clause_id='J6D4' title='Mechanical ventilation system control' state='' normative=True
+
+=== 5. Volume Three regression check (B2D5 outlet temperature) ===
+doc_id='NCC 2022 Volume Three' query='AS 3500.4 TMV outlet temperature control'
+  [custom retriever] BM25 over 468 nodes for 'NCC 2022 Volume Three' (top_k=3)
+  [0] score=6.221 clause_id='SA::B2D9' title='General requirements' state='SA' normative=True
+  [1] score=5.378 clause_id='B2D6' title='Temperature control devices' state='' normative=True
+  [2] score=5.250 clause_id='NSW::B2D6' title='Temperature control devices' state='NSW' normative=True
+

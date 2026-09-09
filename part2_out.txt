@@ -1,0 +1,35 @@
+C:\Users\Lachlan\AppData\Local\Programs\Python\Python310\lib\runpy.py:126: RuntimeWarning: 'rag.parsers.as3500' found in sys.modules after import of package 'rag.parsers', but prior to execution of 'rag.parsers.as3500'; this may result in unpredictable behaviour
+  warn(RuntimeWarning(msg))
+    [AS/NZS 3500.2:2021] garble-detected, re-extracted via PyMuPDF: 11 page(s) [98, 125, 193, 209, 211, 220, 221, 222, 224, 227, 234]
+
+=== AS/NZS 3500.2:2021 (Sanitary plumbing and drainage) Parser Validation ===
+Total chunks: 661
+Normative clauses: 598
+Commentary clauses: 4
+Table chunks: 35
+Appendix chunks: 31
+
+--- Sample: Clause 3.3 ---
+NOT FOUND — check parser logic
+
+--- Sample: Table 3.1 ---
+NOT FOUND — check table accumulation logic
+
+--- Commentary sample ---
+clause_id: C4.2.1
+is_normative: False
+text preview: C4.2.1  Whenever drainage works are carried out, necessary measures should be taken to protect the
+network utility operator’s sewers from damage and to prevent the entry of —
+(a) extraneous water;
+(b)
+
+--- Appendix normative/informative breakdown ---
+Appendix A: Informative (uncertain) — , except for polyethylene (PE) and polypropylene (PP). Where the nominal size of a pipe
+Appendix B: Normative — Maximum length of fixture discharge pipe without venting
+Appendix C: Informative — Pipe grades conversion
+Appendix D: Informative — General
+Appendix E: Normative — General
+Appendix F: Informative (uncertain) — with the exception of Clause F.3(g) which does not apply.
+Appendix G: Informative — Scope
+
+Tally: 2 normative, 3 informative, 2 uncertain (of 7 appendices)

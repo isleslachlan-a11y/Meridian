@@ -53,6 +53,7 @@ except ImportError:
 from llama_index.llms.anthropic import Anthropic
 
 from agent.prompts import SYSTEM_PROMPT
+from agent.stage_events import StageEvent
 from agent.tools import ALL_CALC_TOOLS
 from config import get_config
 from agent.state_detector import detect_state, is_ncc_query, STATE_NAMES as _STATE_NAMES
@@ -281,11 +282,28 @@ _current_instrumentation: dict | None = None
 def _new_instrumentation(model: str) -> dict:
     return {
         "retrieved_chunks": [],
+        "context_nodes": [],
+        "calculations": [],
         "tool_calls": [],
         "agent_iterations": 0,
         "model_synthesis": model,
         "timings_ms": {"retrieval": 0.0, "agent_loop": None, "synthesis": None},
         "token_counts": {"input": None, "output": None, "cache_read": None, "cache_write": None},
+        # Response animation (backed by real SSE stage events): an
+        # append-only log of StageEvent-shaped dicts, populated live during
+        # the ReAct loop by _instrument_tool()'s wrapped tool calls (which
+        # run in run_query()'s worker thread) and drained by run_query()'s
+        # own polling loop -- the same module-global-instrumentation
+        # pattern already used for retrieved_chunks/tool_calls/calculations
+        # above, chosen because build_agent() caches and reuses one agent
+        # per mode across many queries, so a tool wrapper closure has no
+        # way to reach any single query's own SSE plumbing directly.
+        "stage_events": [],
+        # Private bookkeeping (not part of the public instrumentation
+        # contract read by query_log.jsonl/dual_logging.py) -- the
+        # perf_counter() reference _record_stage() measures ts_ms against,
+        # so every stage_events entry for a query shares one clock.
+        "_stage_start_perf": time.perf_counter(),
     }
 
 
@@ -310,6 +328,49 @@ def reset_query_instrumentation(model: str) -> dict:
     return _current_instrumentation
 
 
+def _record_context_nodes(nodes: list) -> None:
+    """Record the exact, final chunk set used to build the LLM context for
+    this query (or, for the agent route, one tool call within it) -- i.e.
+    *after* rerank/table-injection/per-document-floor, not the raw retrieval
+    hits _record_retrieval() sees.
+
+    This is what backend/app/query_logic.py's "sources" SSE event (Prompt 29
+    Phase 2) is built from, so it must match what the model actually saw
+    (hard constraint #3) -- no surfacing unused search hits to the client as
+    if they were cited. Deliberately a separate "context_nodes" key from
+    "retrieved_chunks": that key's shape/semantics are untouched, so
+    query_log.jsonl and everything that reads it (routing_report.py,
+    error_analysis.py, etc.) is unaffected. is_normative/normative_uncertain
+    are left as None when absent from a chunk's metadata (generic-pipeline
+    chunks only ever get clause-level fields from a document-specific
+    parser -- see rag/parsers/base.py) rather than defaulted, so the client
+    can render "normativity unconfirmed" instead of guessing.
+    """
+    inst = _current_instrumentation
+    if inst is None:
+        return
+    inst.setdefault("context_nodes", [])
+    for n in nodes:
+        node = getattr(n, "node", n)
+        meta = getattr(node, "metadata", {}) or {}
+        text = getattr(node, "text", "") or ""
+        inst["context_nodes"].append({
+            "chunk_id": getattr(node, "node_id", None),
+            "document_id": meta.get("document_id") or meta.get("standard") or "",
+            "clause_id": meta.get("clause_id") or "",
+            "clause_title": meta.get("clause_title") or "",
+            "section_title": meta.get("section_title") or "",
+            "is_normative": meta.get("is_normative"),
+            "normative_uncertain": meta.get("normative_uncertain"),
+            "is_commentary": bool(meta.get("is_commentary", False)),
+            "is_table": bool(meta.get("is_table", False)),
+            "page_number": meta.get("page_number") or 0,
+            "bbox": meta.get("bbox"),
+            "score": getattr(n, "score", None),
+            "text_snippet": text[:600],
+        })
+
+
 def _record_retrieval(nodes: list, elapsed_s: float, retriever_label: str = "automerge_fusion") -> None:
     """Record retrieved chunk metadata and accumulate retrieval timing."""
     inst = _current_instrumentation
@@ -328,11 +389,70 @@ def _record_retrieval(nodes: list, elapsed_s: float, retriever_label: str = "aut
     inst["timings_ms"]["retrieval"] += elapsed_s * 1000
 
 
+def _record_calculation(tool_name: str, inputs: dict, result: dict) -> None:
+    """Record one calculator tool call's inputs and result dict (Prompt 29
+    Phase 3) -- for the client's inline calculator card. The formatted
+    string the calc tool adapter returns to the agent (agent/tools.py) is
+    completely unchanged by this; it's a pure side-channel, called only
+    from those adapters (never from the knowledge-base tools), right after
+    each `calculate_*()` call and before the result is formatted to a
+    string. Every calculator result dict already carries a `clause_ref` key
+    by convention (see "Adding a New Calculator" in CLAUDE.md), so no
+    additional citation bookkeeping is needed here.
+    """
+    inst = _current_instrumentation
+    if inst is None:
+        return
+    inst.setdefault("calculations", [])
+    inst["calculations"].append({
+        "tool_name": tool_name,
+        "inputs": inputs,
+        "result": result,
+    })
+
+
 def _record_tool_call(tool_name: str, duration_ms: float) -> None:
     inst = _current_instrumentation
     if inst is None:
         return
     inst["tool_calls"].append({"tool_name": tool_name, "duration_ms": round(duration_ms, 1)})
+
+
+# Response animation (backed by real SSE stage events). Knowledge-base tool
+# names all end in this suffix (see make_knowledge_tool() below) -- used to
+# classify a wrapped tool call as "retrieval" vs "calculation" without
+# hardcoding the three knowledge-tool names or all ten calc-tool names
+# separately. Any tool NOT ending in this suffix is, today, one of
+# ALL_CALC_TOOLS (agent/tools.py) -- there is no third category of agent
+# tool as of this prompt.
+_KNOWLEDGE_TOOL_SUFFIX = "_knowledge_base"
+
+
+def _record_stage(stage: str, transition: str) -> None:
+    """Append one StageEvent-shaped dict to the in-flight query's
+    instrumentation. Called from _instrument_tool()'s wrapped tool
+    invocations (running inside run_query()'s worker thread) -- run_query()
+    itself polls stage_events and yields StageEvent objects interleaved
+    with tokens; see that function's drain loop.
+
+    A module-global write from a background thread, same as
+    _record_tool_call()/_record_retrieval() above -- list.append() is
+    atomic under the GIL, and _current_instrumentation is reset fresh at
+    the start of every run_query() call, so there is no cross-query
+    leakage to guard against here either.
+    """
+    inst = _current_instrumentation
+    if inst is None:
+        return
+    ts_ms = (time.perf_counter() - inst["_stage_start_perf"]) * 1000
+    # Constructing StageEvent here (not just appending a raw dict) means an
+    # unrecognised stage/transition raises immediately, in the thread that
+    # produced it, per Phase 1's fail-loud requirement -- never silently
+    # queued for a later consumer to discover.
+    from agent.stage_events import StageEvent  # local import: avoids a module-load-time cycle risk
+
+    event = StageEvent(stage, transition, ts_ms)
+    inst["stage_events"].append({"stage": event.stage, "transition": event.transition, "ts_ms": event.ts_ms})
 
 
 def _accumulate_token_usage(raw: object) -> None:
@@ -672,6 +792,7 @@ def make_knowledge_tool(
                     nodes = retriever.retrieve(query)
                     nodes = _rerank(query, nodes, keep_top_n=4)
                     _record_retrieval(nodes, time.perf_counter() - _t0, retriever_label="automerge_fusion")
+                    _record_context_nodes(nodes)
 
                     context_parts = []
                     for n in nodes:
@@ -726,20 +847,28 @@ def _instrument_tool(tool: FunctionTool) -> FunctionTool:
     name = tool.metadata.get_name()
     orig_fn = tool.fn
     orig_async_fn = tool.async_fn
+    # Response animation: which stage this tool's calls represent. Derived
+    # from the existing knowledge-base tool naming convention, not a new
+    # per-tool annotation -- see _KNOWLEDGE_TOOL_SUFFIX's own comment.
+    stage = "retrieval" if name.endswith(_KNOWLEDGE_TOOL_SUFFIX) else "calculation"
 
     def timed_fn(*args, **kwargs):
         t0 = time.perf_counter()
+        _record_stage(stage, "started")
         try:
             return orig_fn(*args, **kwargs)
         finally:
             _record_tool_call(name, (time.perf_counter() - t0) * 1000)
+            _record_stage(stage, "completed")
 
     async def timed_async_fn(*args, **kwargs):
         t0 = time.perf_counter()
+        _record_stage(stage, "started")
         try:
             return await orig_async_fn(*args, **kwargs)
         finally:
             _record_tool_call(name, (time.perf_counter() - t0) * 1000)
+            _record_stage(stage, "completed")
 
     tool._fn = timed_fn
     tool._async_fn = timed_async_fn
@@ -943,7 +1072,7 @@ def _run_concise_direct(
     history: list[dict],
     client,
     nodes_out: list | None = None,
-) -> Generator[str, None, None]:
+) -> Generator["str | StageEvent", None, None]:
     """Concise fast path: AutoMergingRetriever → single streaming Haiku call.
 
     Bypasses the ReActAgent entirely. Uses AutoMergingRetriever so table headers
@@ -956,14 +1085,18 @@ def _run_concise_direct(
         nodes_out: Optional mutable list; populated with all retrieved nodes so
                    the caller can inspect them for miss logging.
     """
+    from agent.stage_events import StageEvent
+
     cfg = CONCISE_CONFIG
 
     # Parallel retrieval through AutoMergingRetriever across all loaded indexes
     indexes = _cached_load_indexes()
     _t0 = time.perf_counter()
+    yield StageEvent("retrieval", "started", (time.perf_counter() - _t0) * 1000)
     raw_results = _retrieve_parallel_sync(
         query, indexes, cfg["top_k"], cfg["similarity_cutoff"]
     )
+    yield StageEvent("retrieval", "completed", (time.perf_counter() - _t0) * 1000)
 
     # Flatten and sort — merged parent nodes (score=None) sort last
     all_nodes: list = []
@@ -987,6 +1120,7 @@ def _run_concise_direct(
     ]
 
     # Single streaming Haiku call — tokens yield immediately
+    yield StageEvent("synthesis", "started", (time.perf_counter() - _t0) * 1000)
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
@@ -995,6 +1129,7 @@ def _run_concise_direct(
     ) as stream:
         for text in stream.text_stream:
             yield text
+        yield StageEvent("synthesis", "completed", (time.perf_counter() - _t0) * 1000)
 
         try:
             usage = stream.get_final_message().usage
@@ -1131,8 +1266,19 @@ def run_query(
     mode: str = "standard",
     clean_query: str = "",
     history: list[dict] | None = None,
-) -> Generator[str, None, None]:
-    """Yield response tokens.
+) -> Generator["str | StageEvent", None, None]:
+    """Yield response tokens, interleaved with StageEvent objects at real
+    retrieval/reranking/calculation/synthesis transitions (response
+    animation prompt) -- callers must isinstance()-check before treating a
+    yielded item as text. Concise mode's own retrieval/synthesis boundaries
+    are instrumented directly in _run_concise_direct() and passed through
+    here untouched; the ReAct path's retrieval/calculation stage events are
+    recorded by _instrument_tool()'s wrapped tool calls (running in the
+    worker thread below) into the shared per-query instrumentation, and
+    drained by this function's own polling loop alongside token_queue --
+    see that loop for why (build_agent() caches one agent per mode across
+    many queries, so a tool wrapper has no per-query queue to push into
+    directly).
 
     Routing:
       concise  → _run_concise_direct() (Part B — bypasses ReAct, ~3-5s)
@@ -1170,8 +1316,16 @@ def run_query(
         timed_out = False
 
         try:
+            from agent.stage_events import StageEvent
+
             client = _get_anthropic_client()
             for token in _run_concise_direct(clean, trimmed, client, nodes_out=retrieved_nodes):
+                if isinstance(token, StageEvent):
+                    # Pass through untouched -- not response text, must not
+                    # be accumulated into full_response or counted toward
+                    # the timeout deadline's "no progress" case below.
+                    yield token
+                    continue
                 full_response += token
                 yield token
                 if time.time() - start > cfg["drain_deadline_s"]:
@@ -1279,8 +1433,34 @@ def run_query(
     worker = threading.Thread(target=_agent_worker, daemon=True)
     worker.start()
 
+    # Response animation: cursor into _current_instrumentation["stage_events"]
+    # -- _instrument_tool()'s wrapped calls append to that list from inside
+    # the worker thread above as real retrieval/calculation tool calls
+    # start and finish. Drained here, on this same polling loop that
+    # already drains token_queue, rather than pushed through the queue
+    # itself -- the queue is a per-call local, but build_agent() caches and
+    # reuses one agent per mode across many queries, so the tool wrapper
+    # that records these has no reference to any single query's queue to
+    # push into. Bounded by this loop's own ~1s poll granularity, same as
+    # every token already is.
+    _stage_cursor = 0
+
+    def _drain_new_stage_events() -> "list[StageEvent]":
+        nonlocal _stage_cursor
+        from agent.stage_events import StageEvent as _SE
+
+        inst = _current_instrumentation
+        if inst is None:
+            return []
+        raw = inst.get("stage_events") or []
+        new = raw[_stage_cursor:]
+        _stage_cursor = len(raw)
+        return [_SE(e["stage"], e["transition"], e["ts_ms"]) for e in new]
+
     deadline = start + cfg["drain_deadline_s"]
     while True:
+        for stage_event in _drain_new_stage_events():
+            yield stage_event
         remaining = deadline - time.time()
         if remaining <= 0:
             timed_out = True
@@ -1296,6 +1476,13 @@ def run_query(
             break
         full_response += token
         yield token
+
+    # Flush any stage events recorded after the last drain but before the
+    # worker signalled completion (e.g. the final tool call's "completed"
+    # event, appended just before _SENTINEL is queued) -- otherwise the
+    # loop's `break` above could drop the very last one or two events.
+    for stage_event in _drain_new_stage_events():
+        yield stage_event
 
     if timed_out:
         _log_timeout(cache_key_query, mode, time.time() - start)

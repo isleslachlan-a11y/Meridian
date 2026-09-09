@@ -1,0 +1,153 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7105.48it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-15 18:00:16.463 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:430: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 3700 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+
+======================================================================
+S1
+What is the minimum residual pressure required at the furthest fixture under AS 3500.1?
+======================================================================
+route=fast_path confidence=0.95 target_documents=['AS/NZS 3500.1:2021']
+document_id: AS/NZS 3500.1:2021
+resource module not available on Windows
+  [custom retriever] BM25 over 304 nodes for 'AS/NZS 3500.1:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.1:2021'
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 8752.37it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 4834.38it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+pre-rerank candidate count: 31
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 5343.97it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Reranker loaded: cross-encoder/ms-marco-MiniLM-L-6-v2
+post-rerank top-5:
+  score=3.3563  clause_id='1.9.2'  title='Pressure at outlets'  source='AS/NZS 3500.4:2021'
+  score=3.1647  clause_id='3.3.2'  title='Pressure at outlets'  source='AS/NZS 3500.1:2021'
+  score=1.7836  clause_id='C::C.3'  title='Worked example'  source='AS/NZS 3500.1:2021'
+  score=-0.1167  clause_id='4.6.3.2'  title='Testable devices'  source='AS/NZS 3500.1:2021'
+  score=-2.4880  clause_id='C::C.2'  title='Procedure'  source='AS/NZS 3500.1:2021'
+
+======================================================================
+S3
+What does AS/NZS 3500.4 require for hot water storage temperature?
+======================================================================
+route=fast_path confidence=0.95 target_documents=['AS/NZS 3500.4:2021']
+document_id: AS/NZS 3500.4:2021
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+pre-rerank candidate count: 29
+post-rerank top-5:
+  score=5.7829  clause_id='S02::p031::temperature_hot_water::0'  title='Temperature – Hot water'  source='AIRAH Technical Handbook 4th Edition'
+  score=4.6357  clause_id='10.3.2'  title='Flow rates'  source='AS/NZS 3500.4:2021'
+  score=4.0470  clause_id='4.12.2.4'  title='Cold water storage tank overflow'  source='AS/NZS 3500.4:2021'
+  score=2.4513  clause_id='1.11.1'  title='General'  source='AS/NZS 3500.4:2021'
+  score=2.3745  clause_id='4.12.2.1'  title='General'  source='AS/NZS 3500.4:2021'
+
+======================================================================
+S4
+What is the minimum air change rate required for a carpark under AS 1668.2?
+======================================================================
+route=fast_path confidence=0.92 target_documents=['AS 1668.2-2012']
+document_id: AS 1668.2-2012
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+pre-rerank candidate count: 28
+post-rerank top-5:
+  score=1.6542  clause_id='S02::p045::minimum_exhaustair_requirements_b::2'  title='Minimum exhaust-air requirements b'  source='AIRAH Technical Handbook 4th Edition'
+  score=1.0750  clause_id='S02::p045::minimum_exhaustair_requirements_b::3'  title='Minimum exhaust-air requirements b'  source='AIRAH Technical Handbook 4th Edition'
+  score=0.6842  clause_id='S02::p040::minimum_outdoorair_requirements_ba::0'  title='Minimum outdoor-air requirements ba'  source='AIRAH Technical Handbook 4th Edition'
+  score=-0.4887  clause_id='S02::p041::minimum_outdoorair_requirements_ba::0'  title='Minimum outdoor-air requirements ba'  source='AIRAH Technical Handbook 4th Edition'
+  score=-1.3415  clause_id='5.3.4'  title='Outdoor air rate'  source='AS 1668.2-2012'
+
+======================================================================
+S5
+What is the maximum outlet temperature for a thermostatic mixing valve under AS 3500.4?
+======================================================================
+route=fast_path confidence=0.95 target_documents=['AS/NZS 3500.4:2021']
+document_id: AS/NZS 3500.4:2021
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+pre-rerank candidate count: 29
+post-rerank top-5:
+  score=2.0111  clause_id='10.3.2'  title='Flow rates'  source='AS/NZS 3500.4:2021'
+  score=-0.2960  clause_id='4.13.4'  title='Gradient'  source='AS/NZS 3500.4:2021'
+  score=-1.4450  clause_id='3.3'  title='Thermostatic mixing valves'  source='AS/NZS 3500.4:2021'
+  score=-2.6723  clause_id='3.3'  title='Thermostatic mixing valves'  source='AS/NZS 3500.4:2021'
+  score=-3.2781  clause_id='5.4.2'  title='Location'  source='AS/NZS 3500.1:2021'
+
+======================================================================
+Part2-grade
+What is the minimum grade required for sanitary drainage pipes under AS/NZS 3500.2?
+======================================================================
+route=fast_path confidence=0.95 target_documents=['AS/NZS 3500.2:2021']
+document_id: AS/NZS 3500.2:2021
+  [custom retriever] BM25 over 661 nodes for 'AS/NZS 3500.2:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.2:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+pre-rerank candidate count: 30
+post-rerank top-5:
+  score=8.3516  clause_id='6.6.1'  title='Minimum grades'  source='AS/NZS 3500.2:2021'
+  score=8.0327  clause_id='3.3.8'  title='Oversizing of drains'  source='AS/NZS 3500.2:2021'
+  score=6.5987  clause_id='3.4.2'  title='Reduced grades'  source='AS/NZS 3500.2:2021'
+  score=5.5996  clause_id='6.9.2'  title='Minimum grade'  source='AS/NZS 3500.2:2021'
+  score=5.4007  clause_id='3.7.2'  title='Depth of cover'  source='AS/NZS 3500.2:2021'

@@ -1,0 +1,23 @@
+== (a) production binding to a draft corpus fails ==
+OK — bind_corpus('test-draft', PRODUCTION) raised CorpusBindingError: Production binding rejected: corpus 'test-draft' has status 'draft', not 'production'. No production tenant may be served from a non-production corpus. Unvalidated corpora are reachable only through an explicitly-flagged VALIDATION binding.
+
+== (b) production binding to a validated-but-not-production corpus fails ==
+OK — bind_corpus('test-validated', PRODUCTION) raised CorpusBindingError: Production binding rejected: corpus 'test-validated' has status 'validated', not 'production'. No production tenant may be served from a non-production corpus. Unvalidated corpora are reachable only through an explicitly-flagged VALIDATION binding.
+
+== (c) validation binding to a draft corpus succeeds, flagged non-production ==
+OK — binding=CorpusBinding(corpus_id='test-draft', mode=<BindingMode.VALIDATION: 'validation'>, corpus_status=<CorpusStatus.DRAFT: 'draft'>, watermark=True) (watermark=True is what Phase 3 will log as 'unverified')
+
+== (d) direct draft -> production promotion fails ==
+OK — promote_corpus('test-draft', PRODUCTION, golden_set_evidence='whatever') raised CorpusBindingError: Promotion rejected: corpus 'test-draft' is 'draft', cannot move directly to 'production'. Status must advance one step at a time: draft -> validated -> production. No direct draft -> production jump is permitted, regardless of evidence supplied.
+OK — promote_corpus('test-draft', PRODUCTION) with no evidence either raised CorpusBindingError: Promotion rejected: corpus 'test-draft' is 'draft', cannot move directly to 'production'. Status must advance one step at a time: draft -> validated -> production. No direct draft -> production jump is permitted, regardless of evidence supplied.
+
+== adjacent sanity checks (not in the required four, but exercise the same gate) ==
+OK — production binding to 'bse' (status=production) succeeds, watermark=False: CorpusBinding(corpus_id='bse', mode=<BindingMode.PRODUCTION: 'production'>, corpus_status=<CorpusStatus.PRODUCTION: 'production'>, watermark=False)
+OK — validation binding to a production corpus succeeds, watermark=False: CorpusBinding(corpus_id='bse', mode=<BindingMode.VALIDATION: 'validation'>, corpus_status=<CorpusStatus.PRODUCTION: 'production'>, watermark=False)
+OK — bind_corpus('does-not-exist', PRODUCTION) raised KeyError: "Unknown corpus_id: 'does-not-exist'"
+OK — promote_corpus('test-draft', VALIDATED) with empty evidence raised CorpusBindingError: Promotion rejected: corpus 'test-draft' cannot reach 'validated' without golden_set_evidence attesting a passing run of its golden set (evals/golden_set.jsonl) via the existing harness (scripts/run_evals.py).
+OK — 'test-draft' promoted draft -> validated with evidence: status=validated
+OK — 'test-draft' promoted validated -> production: status=production
+OK — promote_corpus('test-validated', VALIDATED) (no-op transition) raised CorpusBindingError: Promotion rejected: corpus 'test-validated' is 'validated', cannot move directly to 'validated'. Status must advance one step at a time: draft -> validated -> production. No direct draft -> production jump is permitted, regardless of evidence supplied.
+
+ALL CHECKS PASSED

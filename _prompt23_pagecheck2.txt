@@ -1,0 +1,40 @@
+--- page 32 (2258 chars) ---
+Governing requirements
+Part A1 Interpreting the NCC
+Introduction to this Part
+This Part explains important concepts on how the NCC must be interpreted and applied. There are certain conventions
+and approaches that need to be taken into account when using the NCC. This includes interpreting specific language and
+terms. This is critical to understanding the intended technical and legal meaning of the NCC. This Part also explains the
+difference between the mandatory Parts of the NCC and the Parts that are only explanatory or guidance in nature.
+Governing Requirements
+A1G1 Scope of NCC Volume One
+[New for 2022]
+NCC Volume One contains the requirements for—
+(a) all Class 2 to 9 buildings; and
+(b) access requirements for people with a disability in Class 1b and 10a buildings; and
+(c) certain Class 10b structures including access requirements for people with a disability in Class 10b swimming
+pools.
+A1G2 Scope of NCC Volume Two
+[New for 2022]
+NCC Volume Two contains the requirements for—
+(a) Class 1 and 10a buildings (other than access requirements for people with a disability in Class 1b and 10a
+buildings); and
+(b) certain Class 10b structures (other than access requirements for people with a disability in Class 10b swimming
+pools); and
+(c) Class 10c private bushfire shelters.
+A1G3 Scope of NCC Volume Three
+[New for 2022]
+(1) NCC Volume Three contains technical requirements for the design, construction, installation, replacement, repair,
+alteration and maintenance for plumbing and drainage systems in new and existing buildings.
+(2) NCC Volume Three applies to these systems in all classes of buildings whenever plumbing and drainage work is
+carried out.
+(3) NCC Volume Three additionally applies to sites where services are designed, constructed, installed, replaced,
+repaired, altered and maintained independently of buildings.
+(4) NCC Volume Three applies from the point of connection to the point of discharge.
+A1G4 Interpretation
+[2019: A1.0]
+(1) The following components of the NCC are non-mandatory and informative:
+(a) Content identified as “explanatory information”.
+(b) The “Introduction” information, located at the beginning of each Volume, Section or Part.
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 32
+

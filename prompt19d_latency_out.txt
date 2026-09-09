@@ -1,0 +1,81 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7953.75it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-15 18:12:44.933 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:430: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+
+======================================================================
+S5-19d  [standard]
+What is the maximum outlet temperature for a thermostatic mixing valve under AS 3500.4?
+======================================================================
+route=fast_path confidence=0.95 target_documents=['AS/NZS 3500.4:2021']
+reason: Single-value lookup for thermostatic mixing valve outlet temperature within one standard.
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 3700 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+[fast_path] document_id: AS/NZS 3500.4:2021
+resource module not available on Windows
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s][ALoading weights: 100%|##########| 105/105 [00:00<00:00, 2774.24it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights: 100%|##########| 105/105 [00:00<00:00, 2839.47it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 7849.04it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-15 18:13:16.550 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+Reranker loaded: cross-encoder/ms-marco-MiniLM-L-6-v2
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.4:2021'
+elapsed=36694.7ms  agent_iterations=0
+token_counts: {'input': 5197, 'output': 190, 'cache_read': 0, 'cache_write': 0}
+answer (100 words): 'The provided excerpts do not contain a specific maximum outlet temperature for a thermostatic mixing valve. The excerpts do state that the dynamic pressure differential between heated and cold water s'

@@ -1,0 +1,20 @@
+== (a) BSE account resolves to BSE production, serves exactly as before ==
+OK — no-header request resolves to RequestContext(tenant_id='default', user_id='lachlan', corpus_id='bse', binding_mode=<BindingMode.PRODUCTION: 'production'>, corpus_watermark=False) (matches the pre-Prompt-31 pinned stub exactly)
+
+== (b) account on a draft corpus resolves as validation, watermarked; production binding to that same draft corpus still fails at the gate ==
+OK — 'tester-draft-31' resolves+binds as CorpusBinding(corpus_id='test-draft-31', mode=<BindingMode.VALIDATION: 'validation'>, corpus_status=<CorpusStatus.DRAFT: 'draft'>, watermark=True) (watermark=True, non-production)
+OK — resolving+binding 'tester-draft-31-misconfigured' (accounts file requests production against a draft corpus) raised CorpusBindingError: Production binding rejected: corpus 'test-draft-31' has status 'draft', not 'production'. No production tenant may be served from a non-production corpus. Unvalidated corpora are reachable only through an explicitly-flagged VALIDATION binding.
+
+== (c) account referencing a non-existent corpus_id fails informatively ==
+OK — get_request_context(account='illustrative-structural-tester') against the REAL accounts.json raised KeyError: "Unknown corpus_id: 'structural'"
+
+== (d) unknown account identifier fails loudly, no BSE fallback ==
+OK — get_request_context(account='nobody-onboarded') against the REAL accounts.json raised UnknownAccountError: Unknown account_id: 'nobody-onboarded'. No default/BSE fallback is applied -- add an entry to 'accounts.json' to onboard this account.
+
+== (e) malformed accounts file fails at load ==
+OK — resolve_account(..., path='invalid_json.json') raised AccountsFileError: Accounts file 'C:\Users\Lachlan\AppData\Local\Temp\meridian_prompt31_phase2_check\invalid_json.json' is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+OK — resolve_account(..., path='missing_field.json') raised AccountsFileError: Accounts file 'C:\Users\Lachlan\AppData\Local\Temp\meridian_prompt31_phase2_check\missing_field.json': entry 'x' is missing required field(s): corpus_id, requested_binding_mode
+OK — resolve_account(..., path='bad_mode.json') raised AccountsFileError: Accounts file 'C:\Users\Lachlan\AppData\Local\Temp\meridian_prompt31_phase2_check\bad_mode.json': entry 'x' has invalid requested_binding_mode 'nope' -- must be one of: production, validation
+OK — resolve_account(..., path='not_an_object.json') raised AccountsFileError: Accounts file 'C:\Users\Lachlan\AppData\Local\Temp\meridian_prompt31_phase2_check\not_an_object.json' must be a JSON object keyed by account_id, got list
+
+ALL CHECKS PASSED

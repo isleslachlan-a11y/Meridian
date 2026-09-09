@@ -26,9 +26,35 @@ usage_logs/
 training_data/
 documents/ocr_processed/
 
+# Engineering-project + decision-capture + conversation-history data
+# (Prompt 29) — real client/project data, unlike the committed
+# knowledge_cards.json seed content.
+projects.json
+decisions.json
+conversation_messages.json
+
 # Eval run output — real query/response data + represents API spend.
 # evals/golden_set.jsonl and evals/baseline.json ARE committed (regression contract).
 evals/runs/
+
+# Denial log — may contain sensitive access-attempt details. Broadened to the
+# whole directory: also covers demo_requests.jsonl (never commit, per
+# CLAUDE.md) and query_log.jsonl/retrieval_misses.log/timeout.log, which
+# carry real query/response content never previously committed.
+logs/
+
+# AIRAH-licensed design-condition spreadsheets — never commit to a public repo.
+data/
+
+# Retired flat-file accounts layer (fully replaced by Supabase JWT +
+# entitlements, per CLAUDE.md's Auth & Entitlements section) — must not be
+# recreated as a tracked artifact.
+accounts.json
+
+# Standalone marketing site — its own app, own node_modules, lives on its
+# own branch (see CLAUDE.md / CHANGELOG for the marketing scaffold prompt),
+# not part of main's tree.
+marketing/
 
 # OS
 .DS_Store

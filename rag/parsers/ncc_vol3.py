@@ -299,6 +299,13 @@ class NCCVol3Parser(NCCVol1Parser):
         pending_state_markers: list[str] = []
         table_accum: dict[str, dict] = {}
 
+        # Clause-header positional capture (Prompt 35)
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
         def _current_context() -> dict:
             return {
                 "section_title": current_section_title,
@@ -372,6 +379,8 @@ class NCCVol3Parser(NCCVol1Parser):
                         is_table=False,
                         is_appendix=False,
                         cross_refs=self._extract_cross_refs(chunk_text),
+                        page_number=pending_header_page,
+                        bbox=pending_header_bbox,
                         source_file=source_file,
                         ncc_content_type=clause_meta.get("ncc_content_type", ""),
                         ncc_part=clause_meta.get("ncc_part", current_part),
@@ -423,10 +432,20 @@ class NCCVol3Parser(NCCVol1Parser):
             if new_data:
                 table_accum[tbl_id]["rows"] = table_accum[tbl_id]["rows"] + new_data
 
+        def _capture_header_bbox(first_token: str, page_num: int) -> None:
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = page_num
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
+
         for page_data in pages:
             page_num = page_data["page_num"]
             raw_text = page_data["text"]
             page_tables = page_data["tables"]
+            _page_words = page_data.get("words", [])
+            _page_width = page_data.get("width", 1.0)
+            _page_height = page_data.get("height", 1.0)
 
             for tbl in page_tables:
                 tbl_id = tbl.get("raw_id", "").strip()
@@ -480,6 +499,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 m = SECTION_HEADING_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox("Section", page_num)
                     current_section = m.group(1).upper()
                     current_section_title = self._section_title(
                         current_section, m.group(2).strip()
@@ -492,6 +512,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 m = SPEC_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox("Specification", page_num)
                     spec_num = m.group(1)
                     spec_title = m.group(2).strip()
                     spec_title, _ = self._extract_legacy_ref(spec_title)
@@ -509,6 +530,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 m = PART_RE.match(line)
                 if m:
                     _emit_clause()
+                    _capture_header_bbox("Part", page_num)
                     part_id = m.group(1)
                     part_title = m.group(2).strip()
                     part_title, _ = self._extract_legacy_ref(part_title)
@@ -533,6 +555,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 if m:
                     _emit_clause()
                     clause_id = m.group(1)
+                    _capture_header_bbox(clause_id, page_num)
                     title_raw = m.group(2).strip()
                     title_clean, leg_ref = self._extract_legacy_ref(title_raw)
                     type_letter = clause_id[2] if len(clause_id) > 2 else ""
@@ -640,6 +663,20 @@ class NCCVol3Parser(NCCVol1Parser):
         current_clause_title = ""
         current_text_lines: list[str] = []
         current_page = start_page_num
+        # Clause-header positional capture (Prompt 35)
+        pending_header_page: int = 0
+        pending_header_bbox: tuple[float, float, float, float] | None = None
+        _page_words: list[dict] = []
+        _page_width: float = 1.0
+        _page_height: float = 1.0
+
+        def _capture_sched_bbox(first_token: str) -> None:
+            nonlocal pending_header_page, pending_header_bbox
+            pending_header_page = current_page
+            pending_header_bbox = self._locate_header_bbox(
+                first_token, _page_words, _page_width, _page_height
+            )
+
         # Every state schedule opens with a table-of-contents page (1-2 pages for
         # states with many departures, e.g. TAS/VIC) that lists each clause title
         # as a standalone heading-style line with no body — these lines match
@@ -702,7 +739,8 @@ class NCCVol3Parser(NCCVol1Parser):
                     is_table=False,
                     is_appendix=False,
                     cross_refs=self._extract_cross_refs(text),
-                    page_number=current_page,
+                    page_number=pending_header_page,
+                    bbox=pending_header_bbox,
                     source_file="",
                     is_state_schedule=True,
                     state=state_code,
@@ -725,6 +763,9 @@ class NCCVol3Parser(NCCVol1Parser):
 
         for page_idx, page in enumerate(pages):
             current_page = start_page_num + page_idx
+            _page_words = page.extract_words()
+            _page_width = float(page.width)
+            _page_height = float(page.height)
             raw_text = page.extract_text() or ""
             cleaned = self._clean_page_text(raw_text)
 
@@ -737,6 +778,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 if m:
                     in_toc = False
                     emit_chunk()
+                    _capture_sched_bbox("Delete")
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_full"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
@@ -749,6 +791,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 if m:
                     in_toc = False
                     emit_chunk()
+                    _capture_sched_bbox("Delete")
                     current_base_clause = m.group(1)
                     current_mod_type = "replace_sub"
                     current_state_clause_id = f"{m.group(2)} {m.group(1)}"
@@ -761,6 +804,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 if m:
                     in_toc = False
                     emit_chunk()
+                    _capture_sched_bbox("Insert")
                     current_state_clause_id = m.group(1)
                     current_base_clause = m.group(2)
                     current_mod_type = "insert"
@@ -775,6 +819,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 m = STATE_CLAUSE_RE.match(line_stripped)
                 if m and m.group(1) == state_code:
                     emit_chunk()
+                    _capture_sched_bbox(state_code)
                     current_base_clause = m.group(2)
                     current_state_clause_id = f"{m.group(1)} {m.group(2)}"
                     current_clause_title = m.group(3)
@@ -790,6 +835,7 @@ class NCCVol3Parser(NCCVol1Parser):
                 m = STATE_PART_RE.match(line_stripped)
                 if m and m.group(1) == state_code:
                     emit_chunk()
+                    _capture_sched_bbox(state_code)
                     current_base_clause = f"Part {m.group(2)}"
                     current_state_clause_id = f"{m.group(1)} Part {m.group(2)}"
                     current_clause_title = m.group(3)

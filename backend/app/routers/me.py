@@ -55,7 +55,14 @@ from pydantic import BaseModel
 from backend.app.context import RequestContext, get_request_context
 from backend.app.entitlements import get_tenant_name, list_authorized_corpora
 from backend.app.jwt_verify import AuthenticationError, verify_jwt
-from backend.app.profile_store import DISCIPLINE_OPTIONS, get_user_discipline, set_user_discipline
+from backend.app.profile_store import (
+    DISCIPLINE_OPTIONS,
+    TERMS_VERSION,
+    get_terms_acceptance,
+    get_user_discipline,
+    record_terms_acceptance,
+    set_user_discipline,
+)
 from corpus import CORPUS_REGISTRY, CorpusStatus
 
 router = APIRouter(tags=["me"])
@@ -180,6 +187,15 @@ class ProfileInfo(BaseModel):
     # DB-resident value here as the meaningful reading of "role claim" --
     # see this endpoint's docstring and the Phase 1 report.
     role: str
+    # Answer surface chrome, Phase 2 -- terms acceptance. None means the
+    # user has never accepted any version (normal for every user before
+    # this feature shipped). The frontend compares this against
+    # terms_current_version itself rather than the backend deciding
+    # "needs acceptance" as a bool -- so a future terms bump is visible
+    # here without a second round-trip once the client already has both
+    # values.
+    terms_accepted_version: str | None
+    terms_current_version: str
 
 
 @router.get("/me/profile", response_model=ProfileInfo)
@@ -220,6 +236,7 @@ def get_my_profile(
 
     display_name = _extract_display_name(payload)
     initials = _compute_initials(display_name)
+    terms_accepted_version = get_terms_acceptance(user_id)
 
     return ProfileInfo(
         email=email,
@@ -228,6 +245,8 @@ def get_my_profile(
         initials=initials,
         discipline=discipline,
         role=role,
+        terms_accepted_version=terms_accepted_version,
+        terms_current_version=TERMS_VERSION,
     )
 
 
@@ -288,3 +307,25 @@ def put_my_discipline(
         set_user_discipline(user_id, body.discipline)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/me/profile/accept-terms", status_code=204)
+def accept_terms(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> None:
+    """Record that the authenticated caller has accepted the CURRENT terms
+    version (profile_store.TERMS_VERSION) at this moment. No body -- there
+    is nothing to accept except "the terms as they exist right now", so
+    there is no client-supplied version to trust or validate. Answer
+    surface chrome, Phase 2.
+
+    Same auth/entitlement posture as the discipline write endpoint: verify
+    the JWT directly, then call list_authorized_corpora() purely for its
+    existing UnknownTenantError guarantee (a real, provisioned user must
+    already have an app_users row) before touching user_profiles.
+    """
+    payload = verify_jwt(authorization)
+    user_id: str = payload["sub"]
+    list_authorized_corpora(user_id)  # raises UnknownTenantError if unprovisioned
+
+    record_terms_acceptance(user_id)

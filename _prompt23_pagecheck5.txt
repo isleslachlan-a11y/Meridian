@@ -1,0 +1,132 @@
+--- page 220 (1103 chars) ---
+New South Wales
+Schedule 5 New South Wales
+Introduction
+Section A Governing requirements
+Part A6 Building classification
+NSW A6G7 Class 6 buildings
+Section H Class 1 and 10 buildings
+Part H1 Structure
+H1D4 Footings and slabs
+Part H2 Damp and weatherproofing
+NSW H2P3 Rising damp
+Part H3 Fire safety
+NSW H3D5 Fire separation of garage top dwellings
+Part H7 Ancillary provisions and additional construction requirements
+NSW H7P1 Swimming pool access
+NSW H7D2 Swimming pools
+NSW H7D4 Construction in bushfire prone areas
+NSW Part H8 Livable housing design
+NSW Part H6 Energy efficiency
+Performance Requirements
+NSW H6P1 Building fabric
+NSW H6P2 Building sealing
+NSW H6P3 Services
+Verification Methods
+NS
+
+--- page 221 (1119 chars) ---
+New South Wales
+NSW Introduction
+The NSW Building Code technical package consists of—
+(a) the Building Code of Australia (BCA) Volume One and Volume Two; and
+(b) the New South Wales BCA Appendix which contains variations to the requirements of the BCA and additional
+provisions applicable in New South Wales.
+The technical package is accompanied by administrative provisions contained within the Environmental Planning and
+Assessment (EP&A) Act 1979, the Environmental Planning and Assessment (EP&A) Regulation 2021 and the
+Environmental Planning and Assessment (EP&A) (Development Certification and Fire Safety) Regulation 2021
+Note:
+Where NSW has inserted or replaced a whole clause or part, the cl
+
+--- page 222 (687 chars) ---
+New South Wales
+Section A Governing requirements
+Part A6 Building classification
+Delete A6G7 and insert NSW A6G7 as follows:
+NSW A6G7 Class 6 buildings
+[2019: NSW A6.6]
+A Class 6 building is a shop or other building for sale of goods by retail or the supply of services direct to the public,
+including—
+(a) an eating room, cafe, restaurant, milk or soft drink bar; or
+(b) a dining room, bar, shop or kiosk part of a hotel or motel; or
+(c) a hairdresser’s or barber’s shop, public laundry, or undertaker’s establishment; or
+(d) market or sale room, showroom, or service station; or
+(e) small live music or arts venue.
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 222
+
+--- page 223 (1943 chars) ---
+New South Wales
+Section H Class 1 and 10 buildings
+Part H1 Structure
+H1D4 Footings and slabs
+[2019: 3.2.0, 3.2.1]
+Delete H1D4(1) and insert NSW H1D4(1) as follows:
+(1) Performance Requirement H1P1 is satisfied for footings and slabs if they are installed in accordance with either (a)
+or (b):
+(a) One of the following:
+(i) AS 2870 except that for the purposes of Clause 5.3.3.1 of AS 2870 a damp-proofing membrane is required
+to be provided.
+(ii) AS 3600 except that barriers installed beneath slab on ground construction must have a high resistance to
+damage during construction.
+(b) Subject to (2), Section 4 of the ABCB Housing Provisions.
+Part H2 Damp and weatherproofing
+Delete H2P3 and insert N
+
+--- page 248 (556 chars) ---
+Queensland
+Schedule 7 Queensland
+Section H Class 1 and 10 buildings
+Part H1 Structure
+QLD H1P2 Buildings in flood areas
+QLD H1P3 Termite management measures
+H1D3 Site preparation
+H1D6 Framing
+QLD H1D10 Flood hazard areas
+Part H7 Ancillary provisions and additional construction requirements
+QLD H7P1 Swimming pool access
+H7D2 Swimming pools
+H7D4 Construction in bushfire prone areas
+Schedule 1 Definitions
+Schedule 2 Referenced documents
+Footnote: Other legislation affecting buildings
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 248
+
+--- page 249 (3271 chars) ---
+Queensland
+Section H Class 1 and 10 buildings
+Part H1 Structure
+Delete H1P2 and insert QLD H1P2 as follows:
+QLD H1P2 Buildings in flood areas
+This clause has deliberately been left blank.
+Building work in designated flood hazard areas is regulated by the Building Act 1975 and Development Code 3.5 -
+Construction of buildings in flood hazard areas.
+Insert QLD H1P3 as follows:
+QLD H1P3 Termite management measures
+[2019: QLD P2.1.3]
+(1) The risk of primary building element in a Class 1 or 10 building being damaged by subterranean termites must be
+adequately minimised by the use of a suitable termite management measure that—
+(a) if it serves a non-temporary Class 1 building, has a design life of 
+
+--- page 250 (2515 chars) ---
+H1D3
+Queensland
+H1D3 Site preparation
+[2019: 3.1.1, 3.1.2, 3.1.4]
+Delete H1D3(3) and insert QLD H1D3(3) as follows:
+(3) Compliance with Part 3.4 of the ABCB Housing Provisions satisfies Performance Requirement H1P1 and QLD H1P3.
+H1D6 Framing
+[2019: 3.4.0, 3.4.2-3.4.4]
+Delete H1D6(4) and insert QLD H1D6(4) as follows:
+(4) Performance Requirement H1P1 is satisfied for a timber frame if it is designed and constructed in accordance with
+the following, as appropriate:
+(a) Design of timber structures: AS 1720.1.
+(b) Design of nailplated timber roof trusses: AS 1720.5.
+(c) Residential timber-framed construction – non-cyclonic areas: AS 1684.2.
+(d) Residential timber-framed construction – cyclonic a
+
+--- page 251 (182 chars) ---
+H7D4
+Queensland
+(excluding wet sclerophyll forest types), mangrove communities or grasslands under 300 mm high.
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 251
+

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getConversation, postCitationClick, streamQuery } from "@/lib/api";
+import { categorizeError, CATEGORY_LABEL, type ApiErrorCategory } from "@/lib/apiErrors";
 import { resolveCitation } from "@/lib/citations";
-import { useStandardsLayout } from "@/lib/standardsLayoutContext";
+import { useRotatingPlaceholder } from "@/lib/useRotatingPlaceholder";
 import type {
   DoneEventData,
   MetaEventData,
@@ -11,14 +12,23 @@ import type {
   PrecedentRecord,
   ResponseMode,
   SourceItem,
+  StageEventData,
 } from "@/lib/types";
 import MessageContent from "./MessageContent";
 import FeedbackButtons from "./FeedbackButtons";
 import PrecedentPanel from "./precedents/PrecedentPanel";
 import MeridianMark from "./MeridianMark";
-import MeridianIdleCursor from "./MeridianIdleCursor";
 import SourcesInScope from "./SourcesInScope";
+import StageProgress from "./StageProgress";
+import VerificationNoticeIcon from "./VerificationNoticeIcon";
 import PdfViewerPanel, { type PdfViewerPanelProps } from "./workspace/PdfViewerPanel";
+
+// Answer surface chrome (Phase 1): routing telemetry is developer
+// instrumentation, not user-facing content -- gated behind this build-time
+// flag rather than deleted or always-shown. Same NEXT_PUBLIC_* convention
+// as API_BASE (frontend/lib/api.ts); read once at module scope since it
+// never changes at runtime.
+const DEBUG_ROUTING = process.env.NEXT_PUBLIC_DEBUG_ROUTING === "1";
 
 // Same derivation RightPanelTabs.tsx uses -- PdfViewerPanel's own props
 // minus the onDismiss callback, which the panel host (this component)
@@ -36,6 +46,13 @@ interface DisplayMessage {
   queryId?: string;
   logId?: string;
   error?: string;
+  // Response animation (backed by real SSE stage events) -- every "stage"
+  // SSE event received for this turn, in arrival order. Absent/[] both mean
+  // "none yet" to StageProgress.tsx, which itself distinguishes "still
+  // loading, nothing arrived yet" from "never will" via its own unmount
+  // check -- never rehydrated from a reloaded past conversation (a
+  // finished answer has no in-progress state to show).
+  stages?: StageEventData[];
   // Firm Precedent Register (demo-tier) -- populated only if a "precedent"
   // SSE event arrives for this turn; absent (undefined) otherwise, never an
   // empty array standing in for "checked, found nothing" (PrecedentPanel
@@ -49,31 +66,77 @@ interface DisplayMessage {
   sources?: SourceItem[];
 }
 
-const MODE_META: Record<ResponseMode, { label: string; speed: string }> = {
-  concise: { label: "Concise", speed: "fast — ~2-5s" },
-  standard: { label: "Standard", speed: "balanced — ~10-30s" },
-  detailed: { label: "Detailed", speed: "thorough — ~30-60s" },
+// Composer redesign: `description` is the one-line "what this actually
+// costs/changes" text, surfaced both as each <option>'s native `title`
+// (hover) and as always-visible text for the currently-selected mode
+// below the dropdown -- relying on hover alone excludes touch/keyboard
+// users from ever seeing it. Values here describe REAL differences
+// (retrieval depth, iteration budget, synthesis instruction -- see
+// agent/orchestrator.py's _MODE_CONFIGS / agent/prompts.py's
+// RESPONSE_MODES), not just speed. Model mapping and depth are unchanged
+// by this prompt -- see CLAUDE.md's mode contract for the source of truth.
+const MODE_META: Record<ResponseMode, { label: string; speed: string; description: string }> = {
+  concise: {
+    label: "Concise",
+    speed: "~2-5s",
+    description: "One paragraph, the key clause only. Fastest, least thorough.",
+  },
+  standard: {
+    label: "Standard",
+    speed: "~10-30s",
+    description: "Proportionate detail for most questions. The default.",
+  },
+  detailed: {
+    label: "Detailed",
+    speed: "~30-60s",
+    description: "Full working, every exception, a Key Actions list. Slowest, most thorough.",
+  },
 };
 
-// Mirrors RESPONSE_DISCLAIMER in streamlit_app/pages/01_Standards_Specialist.py --
-// rendered as a separate footer (not stored in message content) rather than
-// appended to the response text, so it never gets sent back as conversation
-// history on the next turn.
-const RESPONSE_DISCLAIMER =
-  "Preliminary reference only. All clause numbers, table references and calculated " +
-  "values must be verified against the current adopted edition of the relevant standard " +
-  "before use in design documentation. This output does not constitute professional " +
-  "engineering advice.";
+// Composer redesign: three placeholder strings describing the SHAPE of
+// what can be asked, not curated queries known to succeed -- replaces the
+// deleted SUGGESTED_QUESTIONS chips, which this prompt's own reasoning
+// (and Phase 0's confirmation that they're referenced nowhere else --
+// no tests, no onboarding) explicitly rejected as biasing feedback toward
+// known-good paths.
+const ROTATING_PLACEHOLDERS = [
+  "Ask about a clause, its scope, and what it actually requires…",
+  "Describe a system and ask whether it complies…",
+  "Give inputs and ask for a calculation with its basis…",
+] as const;
 
-const SUGGESTED_QUESTIONS = [
-  "What ventilation rate does AS 1668.2 require for an open plan office?",
-  "Is a TMV required on all hot water outlets under NCC?",
-  "What are the backflow prevention requirements for a commercial kitchen?",
-  "Size a copper pipe for 12 private WCs and 12 basins",
-];
+const COMPOSER_MAX_HEIGHT_PX = 240;
 
 function newId() {
   return crypto.randomUUID();
+}
+
+// Send icon -- an arrow, replacing the old "Send" text button. Same
+// hand-rolled inline-SVG convention as every other icon in this codebase
+// (AppRail.tsx, HistorySection.tsx, etc.) -- there is no icon package
+// dependency anywhere in this project to reuse, so "the existing icon
+// library" means this established pattern, not an npm package.
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M12 19V5M12 5l-6 6M12 5l6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// Loading state for the send button while a response streams -- a plain
+// spinning ring (Tailwind's animate-spin, no new dependency). Neither
+// existing loading idiom in this codebase fits a small round icon button:
+// .meridian-cursor's breathing pulse is reserved for the answer/composer-
+// glyph context, and the skeleton animate-pulse shapes are for
+// content-shaped placeholders, not a single small control.
+function SendLoadingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" className="animate-spin" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 interface ChatProps {
@@ -98,12 +161,32 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   // file because none is needed once the parent keys correctly.
   const [mode, setMode] = useState<ResponseMode>("standard");
   const [input, setInput] = useState("");
+  const [composerFocused, setComposerFocused] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>(initialConversationId);
-  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<{ category: ApiErrorCategory; message: string } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(!!initialConversationId);
   const sessionId = useRef(newId());
   const abortRef = useRef<AbortController | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Tracks the previous streaming value so the autofocus-after-response
+  // effect can detect the true→false transition specifically, not just
+  // "streaming is currently false" (which is also true before the very
+  // first message and would otherwise fight the mount-time autofocus).
+  const wasStreamingRef = useRef(false);
+
+  // Rotating placeholder animates only while the composer is both empty
+  // AND unfocused -- pauses/clears the instant either condition changes,
+  // per the explicit requirement. `input` (not a separate "has typed"
+  // flag) is the single source of truth for emptiness, matching what the
+  // textarea itself already tracks.
+  const placeholderActive = !composerFocused && input === "";
+  const rotatingPlaceholder = useRotatingPlaceholder(ROTATING_PLACEHOLDERS, placeholderActive);
+  // Guards a manually-triggered Retry against a stale in-flight response --
+  // subsumes the effect's own cancelled-on-unmount check below, since
+  // loadConversation() is now called from both the effect and the retry
+  // button, not just the effect.
+  const loadIdRef = useRef(0);
 
   // PDF source viewer panel state (ported from WorkspaceConversation.tsx) --
   // null when the panel is closed. Single instance, never a stack: opening a
@@ -114,28 +197,63 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   const [notInSourcesNotice, setNotInSourcesNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { setHistoryCollapsed } = useStandardsLayout();
-
   useEffect(() => {
     return () => {
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     };
   }, []);
 
-  // Recover QueryHistoryPanel's desktop column width while the viewer panel
-  // is open (Phase 0 width audit) -- mirrors, not shares, activeViewer's
-  // open/closed state.
+  // Composer redesign: autofocus on mount, so the caret is visibly
+  // blinking and the user can type immediately -- but only if nothing else
+  // already has deliberate focus (document.activeElement defaults to
+  // <body> when nothing has been focused yet; a genuinely different
+  // focused element means don't steal it).
   useEffect(() => {
-    setHistoryCollapsed(activeViewer !== null);
-  }, [activeViewer, setHistoryCollapsed]);
-
-  // Never leave QueryHistoryPanel collapsed after this component unmounts
-  // (e.g. navigating to Calculators) -- the collapse is this component's to
-  // own for its lifetime, not a state the layout should be left holding.
-  useEffect(() => {
-    return () => setHistoryCollapsed(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (document.activeElement === document.body || document.activeElement === null) {
+      textareaRef.current?.focus();
+    }
+    // Mount-only -- this is specifically about page load, not every
+    // historyLoading/historyError re-render. No exhaustive-deps suppression
+    // needed: document is a global and textareaRef is a ref, neither is
+    // something this rule ever asks to be listed.
   }, []);
+
+  // Refocus after a response completes -- same "don't steal focus" rule,
+  // checked at the moment streaming actually transitions true -> false
+  // (wasStreamingRef), not just "streaming is currently false" (true
+  // before the first message is ever sent too, which would refire this on
+  // an unrelated re-render).
+  useEffect(() => {
+    if (wasStreamingRef.current && !streaming) {
+      if (document.activeElement === document.body || document.activeElement === null) {
+        textareaRef.current?.focus();
+      }
+    }
+    wasStreamingRef.current = streaming;
+  }, [streaming]);
+
+  // Auto-grow the textarea to fit its content, capped at
+  // COMPOSER_MAX_HEIGHT_PX with internal scroll beyond that -- re-measured
+  // on every input change, including the reset to "" after submit (which
+  // must shrink the box back down, not leave it tall).
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT_PX)}px`;
+  }, [input]);
+
+  // App shell consolidation: the old "collapse QueryHistoryPanel's desktop
+  // column to recover width for the PDF viewer" mechanism (StandardsLayoutContext,
+  // setHistoryCollapsed) is REMOVED, not preserved. It existed because
+  // QueryHistoryPanel was a separate ~256px column competing with this
+  // component's own content area for the same horizontal budget the PDF
+  // viewer also needed. History now lives inside AppRail.tsx's own fixed
+  // 60-210px sidebar footprint (a vertical sub-region, not extra
+  // horizontal width) -- this component's available width is
+  // [viewport - rail width] regardless of the sidebar's history scroll
+  // state, so there is nothing left to recover. See AppRail.tsx's own
+  // header comment for the fuller reasoning.
 
   function handleCitationClick(citationText: string, sources: SourceItem[], queryId?: string) {
     const result = resolveCitation(citationText, sources);
@@ -191,12 +309,18 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
     }
   }
 
-  useEffect(() => {
-    if (!initialConversationId) return;
-    let cancelled = false;
-    getConversation(initialConversationId)
+  // Extracted from the effect so a Retry button can re-issue the exact same
+  // request without reloading the page. loadIdRef guards both the
+  // effect-driven load and a manual retry against a stale response landing
+  // after something newer has already superseded it (unmount, or a second
+  // retry click before the first one resolved).
+  function loadConversation(id: string) {
+    const loadId = ++loadIdRef.current;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    getConversation(id)
       .then((conv) => {
-        if (cancelled) return;
+        if (loadIdRef.current !== loadId) return;
         const loaded: DisplayMessage[] = conv.messages.map((m) => ({
           id: m.id,
           role: m.role,
@@ -213,13 +337,20 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
         setHistoryLoading(false);
       })
       .catch((err) => {
-        if (cancelled) return;
-        setHistoryError(err instanceof Error ? err.message : String(err));
+        if (loadIdRef.current !== loadId) return;
+        setHistoryError(categorizeError(err));
         setHistoryLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+  }
+
+  useEffect(() => {
+    if (!initialConversationId) return;
+    // Deferred to a microtask rather than called synchronously in the
+    // effect body -- avoids react-hooks/set-state-in-effect's cascading-
+    // render warning (same pattern used in QueryHistoryPanel.tsx and
+    // workspace/[projectId]/page.tsx). Resolves before the next paint, so
+    // this is not a visible delay.
+    Promise.resolve().then(() => loadConversation(initialConversationId));
   }, [initialConversationId]);
 
   function updateMessage(id: string, patch: Partial<DisplayMessage>) {
@@ -279,6 +410,15 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
               routeReason: meta.route_reason ?? undefined,
               detectedStandards: meta.detected_standards,
             });
+            break;
+          }
+          case "stage": {
+            const stage = evt.data as unknown as StageEventData;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, stages: [...(m.stages ?? []), stage] } : m,
+              ),
+            );
             break;
           }
           case "token":
@@ -346,10 +486,29 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
     void submit(input);
   }
 
+  // A <textarea> never submits its form on Enter by default (unlike the
+  // old <input type="text">, which did) -- Enter must be handled
+  // explicitly here to keep keyboard-only submission working: Enter alone
+  // sends, Shift+Enter inserts a real newline (preventDefault only in the
+  // former case, so the latter falls through to the textarea's own native
+  // behaviour untouched).
+  function handleComposerKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void submit(input);
+    }
+  }
+
   if (historyLoading) {
     return (
-      <div className="mx-auto max-w-3xl px-6 py-12 text-center text-muted text-sm">
-        Loading conversation…
+      <div className="mx-auto max-w-3xl px-6 py-12 text-center">
+        {/* Reuses the exact same .meridian-cursor.is-loading treatment
+            (breathing pulse) applied to the streaming-answer placeholder
+            below in this same file, rather than inventing a second loading
+            style for what is, to the user, the same kind of wait. */}
+        <p role="status" aria-live="polite" className="meridian-cursor is-loading text-text-muted text-sm italic">
+          Loading conversation…
+        </p>
       </div>
     );
   }
@@ -357,9 +516,25 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   if (historyError) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-12 text-center">
-        <p role="alert" className="text-error text-sm">
-          Couldn&rsquo;t load this conversation: {historyError}
+        <p role="alert" className="text-error text-sm font-medium">
+          Couldn&rsquo;t load this conversation — {CATEGORY_LABEL[historyError.category]}
         </p>
+        <p className="text-text-muted text-sm mt-1">
+          {historyError.category === "network" &&
+            "Meridian couldn't reach the server. Check your connection and try again."}
+          {historyError.category === "auth" && "Your session may have expired. Try signing in again."}
+          {historyError.category === "server" && "The server had a problem loading this. Try again in a moment."}
+          {historyError.category === "unknown" && "Something went wrong loading this conversation."}
+        </p>
+        {initialConversationId && (
+          <button
+            type="button"
+            onClick={() => loadConversation(initialConversationId)}
+            className="mt-4 text-sm font-medium text-normative hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 rounded"
+          >
+            Retry
+          </button>
+        )}
       </div>
     );
   }
@@ -391,26 +566,21 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
           </button>
         </div>
       )}
+      {/* Composer redesign: the example-question chip grid is deleted, not
+          hidden -- a curated question set both misrepresents capability
+          and biases feedback toward known-good paths (this prompt's own
+          stated reasoning; confirmed in Phase 0 that SUGGESTED_QUESTIONS
+          was referenced nowhere else -- no tests, no onboarding). The
+          rotating placeholder in the composer below now carries the
+          "what can I ask" job instead. */}
       {messages.length === 0 && (
         <div className="text-center py-12">
           <h1 className="font-display font-semibold text-3xl text-pine-900 mb-2">
             <MeridianMark /> Standards Specialist
           </h1>
-          <p className="text-muted mb-8">
+          <p className="text-muted">
             Ask a compliance question. Every answer cites the exact clause.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl mx-auto">
-            {SUGGESTED_QUESTIONS.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => void submit(q)}
-                className="text-left text-sm border border-border rounded-lg px-4 py-3 bg-bone hover:border-pine-700 transition-colors"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -430,34 +600,46 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
               // reaching for a second visual device would mean the spacing
               // is wrong. PrecedentPanel is explicitly exempted: it keeps its
               // own cordoned border/fill, never flush on this plane.
-              <div>
-                {m.detectedStandards && m.detectedStandards.length > 0 && (
+              <div className="relative group">
+                {/* `group` here is what FeedbackButtons.tsx's
+                    group-hover/group-focus-within reveal is scoped to --
+                    the whole answer block, not just the button row itself,
+                    so hovering anywhere over the answer (not just hunting
+                    for the tiny controls) reveals them. */}
+                {/* Answer surface chrome: routing telemetry (detected
+                    standards + route) is no longer shown to the user by
+                    default -- it's internal instrumentation, not something
+                    an engineer reading a compliance answer needs to see.
+                    The underlying write to logs/query_log.jsonl is
+                    unaffected: query_logic.py/dual_logging.py populate that
+                    file from outcome.route/.detected_standards regardless
+                    of what this component renders, and scripts/
+                    routing_report.py reads only that file -- confirmed via
+                    Phase 0 recon, not assumed. Gated behind
+                    NEXT_PUBLIC_DEBUG_ROUTING (build-time env var, same
+                    NEXT_PUBLIC_* convention as API_BASE) rather than
+                    deleted outright or always-on, per this prompt's
+                    explicit instruction -- a developer debugging routing
+                    still has a minimal way to see it. */}
+                {DEBUG_ROUTING && m.detectedStandards && m.detectedStandards.length > 0 && (
                   <p className="text-xs text-text-muted mb-2">
                     Detected: {m.detectedStandards.join(", ")}
                     {m.route && ` · route: ${m.route}`}
                   </p>
                 )}
+                <VerificationNoticeIcon />
                 {m.streaming && m.content === "" ? (
-                  // One honest static string -- not a timer cycling through
-                  // plausible-sounding stages. Recon (Phase 0) confirmed the
-                  // SSE stream emits no in-progress stage events (meta fires
-                  // once, after routing already resolved; nothing marks
-                  // retrieval/clause-resolution/drafting as "happening now"),
-                  // so a per-stage status line would be fabricated. Known,
-                  // named gap this leaves open: on agent/detailed routes the
-                  // silent window between meta and first token is 30-120s,
-                  // and one static string is thin cover for that -- the
-                  // honest fix is a backend prompt that emits real stage
-                  // events (meta already carries route, so even a coarse
-                  // route-derived line would be truthful and free). Not
-                  // solved here.
-                  <p
-                    role="status"
-                    aria-live="polite"
-                    className="meridian-cursor is-loading text-text-muted text-sm italic"
-                  >
-                    Preparing your answer…
-                  </p>
+                  // Response animation (backed by real SSE stage events):
+                  // replaces the old static "Preparing your answer..."
+                  // string this comment used to explain the absence of.
+                  // StageProgress.tsx renders ONLY stages the backend has
+                  // actually reported (routing/retrieval/reranking/
+                  // calculation/synthesis, each a real transition in
+                  // query_logic.py/agent/orchestrator.py) and degrades to
+                  // the same honest indeterminate treatment on a route
+                  // that emits none. See CLAUDE.md's "Response Animation"
+                  // section for the full stage enumeration and contract.
+                  <StageProgress stages={m.stages ?? []} />
                 ) : (
                   <MessageContent
                     text={m.content}
@@ -471,12 +653,6 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
                 )}
                 {m.error && (
                   <p role="alert" className="text-error text-sm mt-2">⚠ {m.error}</p>
-                )}
-                {!m.streaming && !m.error && m.content && (
-                  <>
-                    <hr className="border-rule my-3" />
-                    <p className="text-xs text-text-muted italic">⚠ {RESPONSE_DISCLAIMER}</p>
-                  </>
                 )}
                 {!m.streaming && !m.error && m.queryId && m.logId && (
                   <div className="mt-3">
@@ -499,48 +675,72 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="sticky bottom-6 flex flex-col gap-2">
+      <form onSubmit={handleSubmit} className="sticky bottom-6 flex flex-col gap-2.5">
         {/* Sources In Scope (Phase 7) -- above the mode-selector row so it's
             visible on every screen state (not just the empty-state header),
             right where the user is about to ask a question. Confirmed
             anchor via explicit sign-off before this was built. */}
         <SourcesInScope />
-        <div className="flex gap-2 text-xs">
-          {(Object.keys(MODE_META) as ResponseMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              className={`px-2.5 py-1 rounded-full border transition-colors ${
-                mode === m
-                  ? "border-pine-800 bg-pine-900 text-cream"
-                  : "border-border text-muted hover:border-pine-700"
-              }`}
-            >
-              {MODE_META[m].label}
-            </button>
-          ))}
-          <span className="text-muted self-center">{MODE_META[mode].speed}</span>
+
+        {/* Mode selector -- a compact native <select>, not the old button
+            group. Per-conversation only: lives in this component's own
+            state (declared above), reset on every fresh conversation
+            because chat/[conversationId]/page.tsx remounts this whole
+            component per key={conversationId} -- see that state's own
+            comment for the fuller reasoning (Mode Control, Phase 6,
+            unchanged by this redesign). The description line is always
+            visible for whichever mode is currently selected, not
+            hover-only -- a native `title` tooltip on each <option> is
+            hover/keyboard-accessible too, but relying on that alone would
+            leave touch users guessing. */}
+        <div className="flex items-center gap-2 text-xs">
+          <label htmlFor="mode-select" className="text-muted font-medium shrink-0">
+            Mode
+          </label>
+          <select
+            id="mode-select"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as ResponseMode)}
+            className="border border-border rounded-md pl-2 pr-6 py-1 bg-cream text-text-primary focus:outline-none focus:border-pine-700"
+          >
+            {(Object.keys(MODE_META) as ResponseMode[]).map((m) => (
+              <option key={m} value={m} title={MODE_META[m].description}>
+                {MODE_META[m].label} ({MODE_META[m].speed})
+              </option>
+            ))}
+          </select>
+          <span className="text-muted truncate">{MODE_META[mode].description}</span>
         </div>
-        <div className="flex gap-2 items-center">
-          {/* Idle Meridian cursor -- only while no query is in flight; the
-              in-flight representation is the ::after cursor on the answer
-              itself (see globals.css), not this element blinking alongside it. */}
-          {!streaming && <MeridianIdleCursor />}
-          <input
-            type="text"
+
+        <div className="flex gap-2 items-end">
+          {/* Enlarged, auto-growing composer -- reads as the primary
+              surface, not a footer strip. rows=3 sets a taller default
+              than the old single-line input; the height-effect above caps
+              growth at COMPOSER_MAX_HEIGHT_PX and switches to internal
+              scroll beyond that (overflow-y-auto), never pushing the send
+              button or page layout around. No caret-color/overlay
+              anywhere in this codebase suppresses the native caret
+              (confirmed by grep) -- nothing to fix there. */}
+          <textarea
+            ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => setComposerFocused(true)}
+            onBlur={() => setComposerFocused(false)}
+            onKeyDown={handleComposerKeyDown}
             disabled={streaming}
-            placeholder="Ask a compliance question or request a calculation..."
-            className="flex-1 border border-border rounded-lg px-4 py-2.5 bg-cream focus:outline-none focus:border-pine-700 disabled:opacity-60"
+            placeholder={rotatingPlaceholder}
+            rows={3}
+            className="flex-1 resize-none border border-border rounded-2xl px-4 py-3.5 text-base leading-relaxed bg-cream focus:outline-none focus:border-pine-700 disabled:opacity-60 overflow-y-auto"
+            style={{ maxHeight: COMPOSER_MAX_HEIGHT_PX }}
           />
           <button
             type="submit"
             disabled={streaming || !input.trim()}
-            className="px-5 py-2.5 rounded-lg bg-pine-900 text-cream disabled:opacity-50 hover:bg-pine-800 transition-colors"
+            aria-label={streaming ? "Sending…" : "Send message"}
+            className="shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-pine-900 text-cream disabled:opacity-50 hover:bg-pine-800 transition-colors"
           >
-            {streaming ? "..." : "Send"}
+            {streaming ? <SendLoadingIcon /> : <SendIcon />}
           </button>
         </div>
       </form>

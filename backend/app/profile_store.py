@@ -67,6 +67,14 @@ DISCIPLINE_OPTIONS: dict[str, str] = {
     UNDISCLOSED_DISCIPLINE: "Prefer not to say",
 }
 
+# Answer surface chrome, Phase 2 -- the current terms version. The ONLY
+# source of truth for what "current" means; bump this string (and only this
+# string) to re-prompt every user regardless of what they previously
+# accepted. GET /me/profile compares a user's stored terms_accepted_version
+# against this value; the frontend never hardcodes it, it reads
+# ProfileInfo.terms_current_version.
+TERMS_VERSION = "2026-09-08"
+
 
 def _connect():
     """Same connection recipe as entitlements.py's/precedent_store.py's own
@@ -144,6 +152,56 @@ def set_user_discipline(user_id: str, discipline: str | None) -> None:
                     SET discipline = EXCLUDED.discipline, updated_at = now()
                 """,
                 (user_id, discipline),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_terms_acceptance(user_id: str) -> str | None:
+    """Return the terms version this user has accepted, or None if they
+    have no public.user_profiles row yet or have never accepted any
+    version -- both normal, expected states (every user before this
+    feature shipped), not errors. Compare the return value against
+    TERMS_VERSION at the call site to decide whether re-acceptance is due;
+    this function does not make that decision itself.
+    """
+    conn = _connect()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT terms_accepted_version FROM public.user_profiles WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            return str(row["terms_accepted_version"]) if row and row["terms_accepted_version"] else None
+    finally:
+        conn.close()
+
+
+def record_terms_acceptance(user_id: str) -> None:
+    """Record that the caller has just accepted TERMS_VERSION, now, at the
+    current timestamp. Always records the CURRENT version -- there is no
+    parameter to accept an older or arbitrary version, since acceptance is
+    only ever meaningful against whatever text the user was actually shown.
+
+    Upserts, same as set_user_discipline() -- a user's first acceptance is
+    exactly the moment public.user_profiles gets a row for them, same as
+    their first discipline write.
+    """
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.user_profiles (user_id, terms_accepted_version, terms_accepted_at, updated_at)
+                VALUES (%s, %s, now(), now())
+                ON CONFLICT (user_id) DO UPDATE
+                    SET terms_accepted_version = EXCLUDED.terms_accepted_version,
+                        terms_accepted_at = EXCLUDED.terms_accepted_at,
+                        updated_at = now()
+                """,
+                (user_id, TERMS_VERSION),
             )
         conn.commit()
     finally:

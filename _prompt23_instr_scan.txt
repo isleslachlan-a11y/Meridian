@@ -1,0 +1,16 @@
+Matched counts: {'full': 24, 'sub': 11, 'subclause_insert': 15, 'new_clause_insert': 5}
+
+UNMATCHED instruction-like lines: 13
+  ('NSW', 232, 'Insert NSW Table 1 as follows:')
+  ('NT', 244, 'Insert NT Table 1 as follows:')
+  ('QLD', 253, 'Insert QLD Table 1 as follows:')
+  ('SA', 266, 'Insert SA Figure 1 as follows:')
+  ('SA', 267, 'Insert SA Table SA 1 as follows:')
+  ('SA', 268, 'Insert SA Table 1 as follows:')
+  ('TAS', 278, 'Insert TAS Table 1 as follows:')
+  ('VIC', 289, 'Insert VIC Table 1 as follows:')
+  ('WA', 301, 'Insert Table H1D7 as follows:')
+  ('WA', 302, 'Insert Figure H1D7a as follows:')
+  ('WA', 302, 'Insert Figure H1D7b as follows:')
+  ('WA', 307, 'Insert WA Table 4 as follows:')
+  ('WA', 308, 'Insert WA Table 1 as follows:')

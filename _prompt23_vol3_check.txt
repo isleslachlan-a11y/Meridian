@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "C:\Users\Lachlan\Documents\Programming\Xpert\meridian\scripts\_ncc_vol3_smoke_test.py", line 24, in <module>
+    from rag.parsers.ncc_vol3 import NCCVol3Parser, NCCVol3ParsedChunk
+ModuleNotFoundError: No module named 'rag'

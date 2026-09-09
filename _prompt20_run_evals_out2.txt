@@ -1,0 +1,103 @@
+======================================================================
+B1  [baseline_pass]
+--
+======================================================================
+  Loading existing index from 'index_storage\standards' ...
+--
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=29.2s
+response: 'For operating rooms (healthcare), the minimum is **20 L/s.person** [AS 1668.2-2012 Table A1], and for delivery rooms also **20 L/s.person** [AS 1668.2-2012 Table A1]. The majority of occupancy types l'
+
+======================================================================
+B2  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: AS 1668.2-2012
+--
+route=fast_path (expected fast_path, confidence=0.92)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=6.3s
+response: 'For Type A effluent, the air velocity entering the capture device shall be **not less than 0.5 m/s** averaged across each opening in the capture device [AS 1668.2-2012 Cl. 3.3.2.2].\n\nFor hoods over no'
+
+======================================================================
+B3  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: AS/NZS 3500.1:2021
+--
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=3.2s
+response: '50 kPa (5 m head) at the flow rate specified in [AS/NZS 3500.1:2021 Cl. 3.3.2 Table 3.2.1]. This applies at the furthermost or most disadvantaged fixture or outlet.'
+
+======================================================================
+B4  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: AS/NZS 3500.4:2021
+--
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=3.9s
+response: 'The delivery temperature flowing from a water heater, bank of water heaters or a heated water storage vessel shall be not less than 60 °C [AS/NZS 3500.4:2021 Cl. 10.2]. The return water temperature to'
+
+======================================================================
+B5  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: NCC 2022 Volume One
+--
+route=fast_path (expected fast_path, confidence=0.85)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=7.0s
+response: 'Under the Queensland variation, a swimming pool water recirculation system must incorporate safety measures to avoid entrapment of, or injury to, a person [NCC 2022 Volume One Cl. QLD::G1P2 p.727]. Th'
+
+======================================================================
+B6  [baseline_pass]
+--
+======================================================================
+Agent [standard] built: model=claude-sonnet-4-6 agent_budget_s=150.0s max_tokens=2048
+--
+route=agent (expected agent, confidence=0.88)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=37.8s
+response: '**Requirement:** NCC 2022 Volume One Cl. E2D12 requires a Class 7a building (including basement carparks) provided with mechanical ventilation to comply with **AS 1668.1 Cl. 5.5** (smoke hazard manage'
+
+======================================================================
+B7  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: AIRAH Technical Handbook 4th Edition
+--
+route=fast_path (expected fast_path, confidence=0.88)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=5.8s
+response: 'The preliminary cooling load check figures are for preliminary estimates only and must be followed by a detailed heat load estimate based on an accurate survey of the space to be air-conditioned [ref '
+
+======================================================================
+B8  [baseline_pass]
+--
+======================================================================
+[fast_path] document_id: AS/NZS 3500.2:2021
+--
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=True  route_match=True  latency=6.6s
+response: 'For a DN 100 drain (the most common size), the minimum grade is **1.65%**, reducing to **1.25%** for DN 125, **1.00%** for DN 150, **0.65%** for DN 225, and **0.40%** for DN 300 [ref — verify in curre'
+
+======================================================================
+S5  [known_gap]
+--
+======================================================================
+[fast_path] document_id: AS/NZS 3500.4:2021
+--
+route=fast_path (expected fast_path, confidence=0.95)
+retrieval_hit=True  answer_hit=False  route_match=True  latency=5.5s
+response: 'The excerpts provided do not contain a clause specifying the maximum outlet temperature for a thermostatic mixing valve. The retrieved text references that a TMV requires a minimum 10 °C temperature d'
+
+======================================================================
+S4  [known_gap]
+--
+======================================================================
+[fast_path] document_id: AS 1668.2-2012
+--
+route=fast_path (expected fast_path, confidence=0.92)
+retrieval_hit=True  answer_hit=False  route_match=True  latency=6.0s
+response: 'The retrieved excerpts reference carpark ventilation under AS 1668.2 (noting "See Section 4" for automotive/garage types in Table B1), but do not contain the specific minimum air change rate figure fo'
+
+Full run written to evals\runs\20260616T081955.json
+
+No baseline found -- this run has become the new baseline (evals\baseline.json).

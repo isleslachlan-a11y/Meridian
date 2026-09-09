@@ -3,6 +3,12 @@ both feedback schemas for one feedback submission -- constraint #3 of the
 Prompt 27 migration. Neither schema changes; this module only threads the
 two independent ID systems (query_id / log_id) through from the FastAPI
 request/response cycle instead of Streamlit session state.
+
+Prompt 33 Phase 2: log_completed_query() now also persists both messages to
+Postgres via pg_store.persist_query().  The Postgres write is wrapped in a
+try/except so a DB blip after streaming ends never surfaces to the client --
+file logs (query_log.jsonl / sessions.jsonl) are always written first and
+always succeed independently.  Returns (log_id, conversation_id | None).
 """
 
 from __future__ import annotations
@@ -10,9 +16,10 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import sys
 
-from backend.app.query_logic import QueryOutcome
-from utils.query_logger import QueryRecord, log_query
+from backend.app.query_logic import QueryOutcome, build_sources_payload
+from utils.query_logger import QueryRecord, compute_stage_timings_ms, log_query
 from utils.usage_logger import log_feedback_with_context, log_query_response
 
 FEEDBACK_LOG = "feedback.jsonl"  # same path/schema as streamlit_app/pages/01_Standards_Specialist.py
@@ -25,11 +32,24 @@ def log_completed_query(
     user_id: str,
     session_id: str,
     project_info: dict | None,
-) -> str:
-    """Append to logs/query_log.jsonl (query_id-keyed) and usage_logs/sessions.jsonl
-    (log_id-keyed). Returns the log_id so the caller can hand it back to the
-    client for later /feedback calls -- query_id alone is not enough to
-    satisfy log_feedback_with_context()'s schema.
+    tenant_id: str = "default",
+    corpus_id: str = "bse",
+    binding_mode: str = "production",
+    corpus_watermark: bool = False,
+    conversation_id: str | None = None,
+) -> tuple[str, str | None]:
+    """Append to logs/query_log.jsonl and usage_logs/sessions.jsonl, then
+    persist both messages to Postgres.
+
+    Returns (log_id, conversation_id).  log_id is always a non-empty string
+    (from the sessions log).  conversation_id is the UUID of the persisted
+    conversation row, or None if the Postgres write failed (file logs always
+    succeed first and independently).
+
+    tenant_id/corpus_id/binding_mode/corpus_watermark (Prompt 30 Phase 3)
+    come from the caller's RequestContext -- defaults only exist so this
+    signature still works when called without a context (e.g. Streamlit pages,
+    which never call log_completed_query directly, but for defensiveness).
     """
     inst = outcome.instrumentation or {}
     timings = inst.get("timings_ms") or {}
@@ -37,6 +57,10 @@ def log_completed_query(
     record = QueryRecord(
         query_id=outcome.query_id,
         user_id=user_id,
+        tenant_id=tenant_id,
+        corpus_id=corpus_id,
+        binding_mode=binding_mode,
+        corpus_watermark=corpus_watermark,
         query=clean_query,
         response=outcome.display_response,
         response_mode=mode,
@@ -57,6 +81,7 @@ def log_completed_query(
         token_counts=inst.get("token_counts") or {
             "input": None, "output": None, "cache_read": None, "cache_write": None,
         },
+        stage_timings_ms=compute_stage_timings_ms(inst.get("stage_events") or []),
         error=outcome.error,
     )
     log_query(record)
@@ -77,7 +102,35 @@ def log_completed_query(
         project_info=project_info,
         retrieved_chunk_ids=retrieved_chunk_ids,
     )
-    return log_id
+
+    # Postgres persistence -- must come after file logs so a DB failure never
+    # prevents query_log.jsonl / sessions.jsonl writes.  Swallowed here; the
+    # client already received "done" before this runs.
+    resolved_conv_id: str | None = None
+    try:
+        from backend.app import pg_store  # local import avoids circular dep at module load
+        payload = {
+            "sources": build_sources_payload(inst),
+            "calculations": inst.get("calculations", []),
+            "route": outcome.route,
+            "route_confidence": outcome.route_confidence,
+            "detected_standards": outcome.detected_standards,
+            "binding_mode": binding_mode,
+            "corpus_watermark": corpus_watermark,
+            "query_id": outcome.query_id,
+        }
+        resolved_conv_id = pg_store.persist_query(
+            tenant_id=tenant_id,
+            conversation_id=conversation_id,
+            title=clean_query[:120],
+            user_content=clean_query,
+            assistant_content=outcome.display_response,
+            payload=payload,
+        )
+    except Exception as exc:
+        print(f"[pg_store] conversation persistence failed: {exc}", file=sys.stderr)
+
+    return log_id, resolved_conv_id
 
 
 def log_feedback_both_schemas(

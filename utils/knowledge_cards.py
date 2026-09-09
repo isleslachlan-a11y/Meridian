@@ -1,20 +1,59 @@
 """
 Meridian — Knowledge card data model and storage.
 
-Cards are stored as a flat JSON array in knowledge_cards.json.
-No database required — the file is loaded on every read and rewritten on every write.
-Session-scale performance is fine for typical knowledge base sizes (<500 cards).
+Repointed from the flat knowledge_cards.json file to tenant-scoped Postgres
+(Knowledge Hub migration, Phase 2). knowledge_cards.json is retained on disk
+as a backup only -- it is never read or written by this module anymore, and
+must not be reintroduced as a write target.
+
+Every function's PUBLIC CONTRACT (signature, defaults, return shape) is
+preserved exactly as it was for the JSON-backed version, so
+streamlit_app/pages/03_Knowledge_Hub.py and utils/seed_cards.py keep working
+completely unchanged -- both call these functions with zero tenant_id
+arguments today, and continue to. Each function gained one new trailing
+optional keyword, `tenant_id: str | None = None`; when omitted, it resolves
+to MERIDIAN_DEFAULT_TENANT_ID (required env var -- fails loud, never
+guesses "the sole tenant", since more than one tenant already exists in this
+project). A future caller with real tenant context (e.g. a FastAPI route)
+can pass tenant_id explicitly.
+
+One pre-existing quirk, preserved deliberately rather than "fixed": the
+former load_cards() docstring said "pinned first, then updated_at
+descending", but the actual sort was ascending overall on
+(not pinned, updated_at) -- i.e. oldest-updated-first within each pin tier,
+not newest-first. That is the real, observable behaviour Streamlit has
+always shown, so this version reproduces it exactly (see load_cards()).
+
+get_all_topics/get_all_tags/get_all_disciplines are pure functions over an
+already-fetched card list and are completely unchanged -- they never talk to
+storage.
 """
 
 from __future__ import annotations
 
-import json
 import os
-import uuid
 from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import urlparse
 
-CARDS_FILE = "knowledge_cards.json"
+import psycopg2
+import psycopg2.extras
+from dotenv import load_dotenv
+
+# Neither streamlit_app/app.py nor streamlit_app/pages/03_Knowledge_Hub.py
+# import config.py (the module that normally calls load_dotenv() for the
+# rest of the app) -- the JSON-backed version of this module never needed
+# any env var, so that gap was invisible. Now that this module talks to
+# Postgres directly, it must not depend on some OTHER page having been
+# visited first in the same Streamlit session to populate os.environ.
+# Confirmed live: navigating straight to /Knowledge_Hub as the first page in
+# a fresh session raised "MERIDIAN_DEFAULT_TENANT_ID is not set" even with a
+# correct .env, purely because load_dotenv() had never run yet. Calling it
+# here, at import time, is idempotent and safe regardless of what else has
+# or hasn't already loaded it.
+load_dotenv()
+
+CARDS_FILE = "knowledge_cards.json"  # retained on disk as a backup only -- not read/written here
 
 DISCIPLINE_COLOURS: dict[str, str] = {
     "mechanical":  "#00B4A0",   # Teal — Meridian brand
@@ -49,6 +88,20 @@ TOPIC_ICONS: dict[str, str] = {
     "default":       "📋",
 }
 
+_SELECT_COLUMNS = """
+    id::text, title, topic, discipline, tags, summary, content, source,
+    source_page, pinned, ai_generated, colour, icon,
+    created_at::text, updated_at::text
+"""
+
+# Columns update_card() is allowed to write -- whitelisted against the exact
+# fields streamlit_app/pages/03_Knowledge_Hub.py's edit form and pin-toggle
+# actually send, so an arbitrary key in `updates` can never reach raw SQL.
+_UPDATABLE_COLUMNS = {
+    "title", "topic", "discipline", "tags", "summary", "content", "source",
+    "source_page", "pinned", "ai_generated", "colour", "icon",
+}
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -64,20 +117,54 @@ def _assign_icon(title: str) -> str:
     return TOPIC_ICONS["default"]
 
 
-def load_cards() -> list[dict]:
-    """Load all cards from CARDS_FILE. Returns [] if file does not exist.
+def _connect():
+    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
+    ref = urlparse(supabase_url).hostname.split(".")[0]
+    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
+    return psycopg2.connect(
+        host=host,
+        port=5432,
+        dbname="postgres",
+        user=f"postgres.{ref}",
+        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
+        connect_timeout=5,
+        sslmode="require",
+    )
 
-    Sort order: pinned first, then by updated_at descending.
+
+def _resolve_tenant(tenant_id: str | None) -> str:
+    if tenant_id:
+        return tenant_id
+    default = os.environ.get("MERIDIAN_DEFAULT_TENANT_ID")
+    if not default:
+        raise RuntimeError(
+            "MERIDIAN_DEFAULT_TENANT_ID is not set and no tenant_id was passed. "
+            "Set it in .env to the tenant Streamlit's Knowledge Hub should use "
+            "-- there is more than one tenant in this project, so this can no "
+            "longer be guessed as 'the sole tenant'."
+        )
+    return default
+
+
+def load_cards(tenant_id: str | None = None) -> list[dict]:
+    """Load all cards for a tenant.
+
+    Sort order: pinned first, then by updated_at -- reproducing the exact
+    (not-quite-as-documented) sort the JSON-backed version always actually
+    performed: ascending overall on (not pinned, updated_at), i.e.
+    oldest-updated-first within each pin tier. See module docstring.
     """
-    if not os.path.isfile(CARDS_FILE):
-        return []
+    tid = _resolve_tenant(tenant_id)
+    conn = _connect()
     try:
-        with open(CARDS_FILE, encoding="utf-8") as f:
-            cards = json.load(f)
-        if not isinstance(cards, list):
-            return []
-    except (json.JSONDecodeError, OSError):
-        return []
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"SELECT {_SELECT_COLUMNS} FROM public.knowledge_cards WHERE tenant_id = %s",
+                (tid,),
+            )
+            cards = [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
 
     return sorted(
         cards,
@@ -86,27 +173,96 @@ def load_cards() -> list[dict]:
     )
 
 
-def save_cards(cards: list[dict]) -> None:
-    """Write the full cards list to CARDS_FILE."""
-    with open(CARDS_FILE, "w", encoding="utf-8") as f:
-        json.dump(cards, f, indent=2, ensure_ascii=False)
+def save_cards(cards: list[dict], tenant_id: str | None = None) -> None:
+    """Bulk-upsert cards for a tenant. No external caller uses this today
+    (only add_card/update_card/delete_card called it internally in the
+    JSON-backed version, to persist the full rewritten list) -- kept as a
+    reasonable bulk-upsert analog rather than removed outright, in case
+    something external relies on the public name.
+    """
+    tid = _resolve_tenant(tenant_id)
+    if not cards:
+        return
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            for card in cards:
+                _upsert_one(cur, card, tid)
+        conn.commit()
+    finally:
+        conn.close()
 
 
-def get_card(card_id: str) -> Optional[dict]:
-    """Return the card with matching id, or None."""
-    for card in load_cards():
-        if card.get("id") == card_id:
-            return card
-    return None
+def _upsert_one(cur, card: dict, tenant_id: str) -> None:
+    """INSERT ... ON CONFLICT (id) DO UPDATE -- used by save_cards() and the
+    Phase 2 data migration script. card['id'] must already be a valid UUID
+    string (add_card() always assigns one before this is reached).
+    """
+    cur.execute(
+        """
+        INSERT INTO public.knowledge_cards
+            (id, tenant_id, title, topic, discipline, tags, summary, content,
+             source, source_page, pinned, ai_generated, colour, icon,
+             created_at, updated_at)
+        VALUES (%(id)s, %(tenant_id)s, %(title)s, %(topic)s, %(discipline)s,
+                %(tags)s, %(summary)s, %(content)s, %(source)s,
+                %(source_page)s, %(pinned)s, %(ai_generated)s, %(colour)s,
+                %(icon)s, %(created_at)s, %(updated_at)s)
+        ON CONFLICT (id) DO UPDATE SET
+            title = EXCLUDED.title, topic = EXCLUDED.topic,
+            discipline = EXCLUDED.discipline, tags = EXCLUDED.tags,
+            summary = EXCLUDED.summary, content = EXCLUDED.content,
+            source = EXCLUDED.source, source_page = EXCLUDED.source_page,
+            pinned = EXCLUDED.pinned, ai_generated = EXCLUDED.ai_generated,
+            colour = EXCLUDED.colour, icon = EXCLUDED.icon,
+            updated_at = EXCLUDED.updated_at
+        """,
+        {
+            "id": card["id"],
+            "tenant_id": tenant_id,
+            "title": card.get("title", ""),
+            "topic": card.get("topic", ""),
+            "discipline": card.get("discipline", "general"),
+            "tags": card.get("tags") or [],
+            "summary": card.get("summary", ""),
+            "content": card.get("content", ""),
+            "source": card.get("source", ""),
+            "source_page": card.get("source_page", ""),
+            "pinned": card.get("pinned", False),
+            "ai_generated": card.get("ai_generated", False),
+            "colour": card.get("colour"),
+            "icon": card.get("icon"),
+            "created_at": card.get("created_at") or _now_iso(),
+            "updated_at": card.get("updated_at") or _now_iso(),
+        },
+    )
 
 
-def add_card(card: dict) -> dict:
-    """Add a new card. Generates id, timestamps, colour, and icon if missing."""
-    cards = load_cards()
+def get_card(card_id: str, tenant_id: str | None = None) -> Optional[dict]:
+    """Return the card with matching id (scoped to tenant), or None."""
+    tid = _resolve_tenant(tenant_id)
+    conn = _connect()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"SELECT {_SELECT_COLUMNS} FROM public.knowledge_cards WHERE id = %s AND tenant_id = %s",
+                (card_id, tid),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+    finally:
+        conn.close()
 
+
+def add_card(card: dict, tenant_id: str | None = None) -> dict:
+    """Add a new card. Generates id, timestamps, colour, and icon if missing
+    -- identical default-filling logic to the JSON-backed version."""
+    import uuid as _uuid
+
+    tid = _resolve_tenant(tenant_id)
     now = _now_iso()
     card = dict(card)
-    card.setdefault("id", str(uuid.uuid4()))
+    card.setdefault("id", str(_uuid.uuid4()))
     card.setdefault("created_at", now)
     card.setdefault("updated_at", now)
     card.setdefault("pinned", False)
@@ -117,38 +273,121 @@ def add_card(card: dict) -> dict:
     card.setdefault("colour", DISCIPLINE_COLOURS.get(discipline, DISCIPLINE_COLOURS["general"]))
     card.setdefault("icon", _assign_icon(card.get("title", "")))
 
-    cards.append(card)
-    save_cards(cards)
-    return card
+    conn = _connect()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                INSERT INTO public.knowledge_cards
+                    (id, tenant_id, title, topic, discipline, tags, summary,
+                     content, source, source_page, pinned, ai_generated,
+                     colour, icon, created_at, updated_at)
+                VALUES (%(id)s, %(tenant_id)s, %(title)s, %(topic)s,
+                        %(discipline)s, %(tags)s, %(summary)s, %(content)s,
+                        %(source)s, %(source_page)s, %(pinned)s,
+                        %(ai_generated)s, %(colour)s, %(icon)s,
+                        %(created_at)s, %(updated_at)s)
+                RETURNING {_SELECT_COLUMNS}
+                """,
+                {
+                    "id": card["id"],
+                    "tenant_id": tid,
+                    "title": card.get("title", ""),
+                    "topic": card.get("topic", ""),
+                    "discipline": discipline,
+                    "tags": card.get("tags") or [],
+                    "summary": card.get("summary", ""),
+                    "content": card.get("content", ""),
+                    "source": card.get("source", ""),
+                    "source_page": card.get("source_page", ""),
+                    "pinned": card["pinned"],
+                    "ai_generated": card["ai_generated"],
+                    "colour": card["colour"],
+                    "icon": card["icon"],
+                    "created_at": card["created_at"],
+                    "updated_at": card["updated_at"],
+                },
+            )
+            row = dict(cur.fetchone())
+        conn.commit()
+        return row
+    finally:
+        conn.close()
 
 
-def update_card(card_id: str, updates: dict) -> Optional[dict]:
-    """Apply updates to a card by id. Returns updated card or None if not found."""
-    cards = load_cards()
-    for i, card in enumerate(cards):
-        if card.get("id") == card_id:
-            cards[i] = {**card, **updates, "updated_at": _now_iso()}
-            save_cards(cards)
-            return cards[i]
-    return None
+def update_card(card_id: str, updates: dict, tenant_id: str | None = None) -> Optional[dict]:
+    """Apply updates to a card by id (scoped to tenant). Returns the updated
+    card, or None if not found. Unknown keys in `updates` are silently
+    ignored (whitelisted against _UPDATABLE_COLUMNS) rather than raising --
+    matches the JSON-backed version's behaviour of accepting any dict via
+    plain `**updates` merge, just now safe against arbitrary SQL columns.
+    """
+    tid = _resolve_tenant(tenant_id)
+    set_cols = [k for k in updates if k in _UPDATABLE_COLUMNS]
+    if not set_cols:
+        return get_card(card_id, tenant_id=tid)
+
+    set_clause = ", ".join(f"{col} = %({col})s" for col in set_cols)
+    params = {col: updates[col] for col in set_cols}
+    params["updated_at"] = _now_iso()
+    params["card_id"] = card_id
+    params["tenant_id"] = tid
+
+    conn = _connect()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                UPDATE public.knowledge_cards
+                   SET {set_clause}, updated_at = %(updated_at)s
+                 WHERE id = %(card_id)s AND tenant_id = %(tenant_id)s
+                 RETURNING {_SELECT_COLUMNS}
+                """,
+                params,
+            )
+            row = cur.fetchone()
+            if row is None:
+                conn.rollback()
+                return None
+            conn.commit()
+            return dict(row)
+    finally:
+        conn.close()
 
 
-def delete_card(card_id: str) -> bool:
-    """Delete a card by id. Returns True if found and removed."""
-    cards = load_cards()
-    new_cards = [c for c in cards if c.get("id") != card_id]
-    if len(new_cards) == len(cards):
-        return False
-    save_cards(new_cards)
-    return True
+def delete_card(card_id: str, tenant_id: str | None = None) -> bool:
+    """Delete a card by id (scoped to tenant). Returns True if found and removed."""
+    tid = _resolve_tenant(tenant_id)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM public.knowledge_cards WHERE id = %s AND tenant_id = %s",
+                (card_id, tid),
+            )
+            deleted = cur.rowcount > 0
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
 
 
 def search_cards(
     query: str,
     discipline: Optional[str] = None,
     tags: Optional[list[str]] = None,
+    tenant_id: str | None = None,
 ) -> list[dict]:
     """Search cards with relevance scoring.
+
+    tenant_id and the discipline/tags exact-match filters are pushed to SQL
+    (cheap, exact predicates). The free-text `query` scoring is done
+    IN-PROCESS, over the already tenant+filter-scoped result set, reusing
+    the exact same scoring weights as the JSON-backed version (title=3,
+    tag=2 each, summary=1, content=1) -- reproducing this in raw SQL risked
+    subtle behavioural drift from what Streamlit has always shown, and the
+    known data volume here is small (<500 cards per tenant), so in-process
+    scoring costs nothing measurable while guaranteeing identical results.
 
     Scores:
       - Title match:   3 points
@@ -158,18 +397,28 @@ def search_cards(
 
     Results sorted by score descending, pinned first within each score tier.
     """
-    cards = load_cards()
+    tid = _resolve_tenant(tenant_id)
+    conn = _connect()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            clauses = ["tenant_id = %s"]
+            params: list = [tid]
+            if discipline and discipline != "All":
+                clauses.append("discipline = %s")
+                params.append(discipline)
+            if tags:
+                clauses.append("tags @> %s")
+                params.append(list(tags))
+            where = " AND ".join(clauses)
+            cur.execute(
+                f"SELECT {_SELECT_COLUMNS} FROM public.knowledge_cards WHERE {where}",
+                params,
+            )
+            cards = [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
     q = query.lower().strip() if query else ""
-
-    if discipline and discipline != "All":
-        cards = [c for c in cards if c.get("discipline") == discipline]
-
-    if tags:
-        cards = [
-            c for c in cards
-            if all(t in c.get("tags", []) for t in tags)
-        ]
-
     if not q:
         return cards
 

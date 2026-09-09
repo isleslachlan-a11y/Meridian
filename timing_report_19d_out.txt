@@ -1,0 +1,19 @@
+Meridian -- Query Timing Report
+================================
+Source: logs\query_log.jsonl
+Total queries: 35
+
+Latency (ms)
+  Total       p50=67492.1  p90=123281.9  (n=35)
+  First token p50=17029.1  p90=49392.6  (n=13)
+
+Agent
+  Mean iterations: 1.57
+  Mean retrieval time (ms):  1811.9  (n=35)
+  Mean agent_loop time (ms): 87411.9  (n=18)
+  Mean synthesis time (ms):  37061.2  (n=18)
+
+Prompt cache
+  Cache hit rate: 65.5% (19/29 with cache data)
+
+Errors: 3 / 35

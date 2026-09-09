@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  getMe,
   getMeCorpora,
   getProfile,
   getProfileOptions,
   updateDiscipline,
   type CorpusInfo,
   type DisciplineOption,
+  type MeInfo,
   type ProfileInfo,
 } from "@/lib/api";
 import { createClient } from "@/lib/supabase/browser";
@@ -45,10 +47,20 @@ import FooterPopoverButton from "./FooterPopoverButton";
 // StatusBadge/corpusLabel below are relocated verbatim from the now-deleted
 // /settings page -- this popover's admin-only section is their only
 // remaining call site.
+//
+// App shell consolidation: also the "single consistent home" for the
+// binding_mode indicator that used to live in ContextBar.tsx's tenant ·
+// binding chip (deleted along with the rest of the top bar). Rather than
+// invent a new standalone icon+popover elsewhere in the sidebar, this
+// popover already showed organisation_name (the same underlying tenant
+// identity) -- adding binding_mode alongside it consolidates into an
+// existing home instead of scattering. Fetches GET /me (unchanged,
+// pre-existing endpoint) purely for this one field; no backend change.
 export default function AccountFooterPopover({ expanded }: { expanded: boolean }) {
   const router = useRouter();
   const [profile, setProfile] = useState<ProfileInfo | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [me, setMe] = useState<MeInfo | null>(null);
 
   const [disciplineOptions, setDisciplineOptions] = useState<DisciplineOption[] | null>(null);
   const [discipline, setDiscipline] = useState<string | null>(null);
@@ -75,6 +87,13 @@ export default function AccountFooterPopover({ expanded }: { expanded: boolean }
     getProfileOptions()
       .then(setDisciplineOptions)
       .catch((err: Error) => setDisciplineError(err.message));
+    // Silent on failure -- binding_mode is a supplementary display detail
+    // here, not the primary identity content; ContextBar.tsx's old
+    // meFailed alert had no equivalent replacement elsewhere, and adding
+    // one here for a field this secondary isn't warranted.
+    getMe()
+      .then(setMe)
+      .catch(() => setMe(null));
   }, []);
 
   useEffect(() => {
@@ -134,7 +153,22 @@ export default function AccountFooterPopover({ expanded }: { expanded: boolean }
                 </span>
                 <div className="min-w-0">
                   <p className="font-medium text-text-primary truncate">{label}</p>
-                  <p className="text-xs text-text-muted truncate">{profile.organisation_name}</p>
+                  <p className="text-xs text-text-muted truncate">
+                    {profile.organisation_name}
+                    {me && (
+                      <>
+                        {" · "}
+                        {/* Same corpus-status axis as StatusBadge below, not
+                            trust-tier -- mirrors ContextBar.tsx's old chip
+                            exactly (text-amber-700 for "validation", not
+                            retokenised -- see that chip's own contrast
+                            finding, unchanged here). */}
+                        <span className={me.binding_mode === "validation" ? "text-amber-700" : undefined}>
+                          {me.binding_mode === "validation" ? "Validation" : "Production"}
+                        </span>
+                      </>
+                    )}
+                  </p>
                 </div>
               </div>
 

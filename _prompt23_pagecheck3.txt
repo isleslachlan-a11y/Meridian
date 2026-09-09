@@ -1,0 +1,190 @@
+--- page 76 (1176 chars) ---
+Class 1 and 10 buildings
+Section H Class 1 and 10 buildings
+Part H1 Structure
+Objectives
+H1O1 Objective
+Functional Statements
+H1F1 Functional Statements
+Performance Requirements
+H1P1 Structural reliability and resistance
+H1P2 Buildings in flood areas
+Verification Methods
+H1V1 Structural reliability
+H1V2 Structural robustness
+Deemed-to-Satisfy Provisions
+H1D1 Deemed-to-Satisfy Provisions
+H1D2 Structural provisions
+H1D3 Site preparation
+H1D4 Footings and slabs
+H1D5 Masonry
+H1D6 Framing
+H1D7 Roof a
+
+--- page 77 (1395 chars) ---
+Class 1 and 10 buildings
+H2D3 Footings and slabs
+H2D4 Masonry
+H2D5 Subfloor ventilation
+H2D6 Roof and wall cladding
+H2D7 Glazing
+H2D8 External waterproofing
+Part H3 Fire safety
+Objectives
+H3O1 Objective
+Functional Statements
+H3F1 Protection from the spread of fire
+H3F2 Fire detection and early warning
+Performance Requirements
+H3P1 Spread of fire
+H3P2 Automatic warning for occupants
+Verification Methods
+H3V1 Avoidance of spread of fire between buildings on one allotment
+H3V2 Avoidance of spread o
+
+--- page 78 (1264 chars) ---
+Class 1 and 10 buildings
+Performance Requirements
+H4P1 Wet areas
+H4P2 Room heights
+H4P3 Personal hygiene and other facilities
+H4P4 Lighting
+H4P5 Ventilation
+H4P6 Sound insulation
+H4P7 Condensation and water vapour management
+Verification Methods
+H4V1 Room or space height
+H4V2 Verification of suitable natural light
+H4V3 Verification of indoor air quality
+H4V4 Sound insulation
+H4V5 Verification of condensation management
+Deemed-to-Satisfy Provisions
+H4D1 Deemed-to-Satisfy Provisions
+H4D2 Wet areas
+
+--- page 205 (2106 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 3959 2018 Construction of buildings in bushfire-prone C2D14, F8D5, H7D4 10.8.3 B1D4, B2D10,
+areas (incorporating amendments 1 and 2) G5D2, G5D3, B3D4, C1D4,
+Spec 43 C2D5
+AS/NZS 4020 2018 Testing of products for use in contact with A5G4 A5G4 N/A A5G4
+drinking water (See Note 6)
+AS 4055 2021 Wind loads for housing Schedule 1 H1D6, H1D8, 2.2.3, Schedule 1 Schedule 1
+Schedule 1
+AS 4072 Part 1 2005 Components for the protection o
+
+--- page 206 (2121 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AS 4654 Part 1 2012 Waterproofing membranes for external F1D5 H2D8 N/A N/A
+above-ground use — Materials
+AS 4654 Part 2 2012 Waterproofing membranes for external C2D14, F1D4, H2D8 N/A N/A
+above-ground use — Design and installation F1D5
+AS 4678 2002 Earth-retaining structures N/A H1D3 N/A N/A
+AS 4773 Part 1 2015 Masonry in small buildings — Design N/A H1D5, H2D4 5.6.3, 12.4.3 N/A
+(incorporating amendment 1)
+AS 4773 Part 2 2015 Ma
+
+--- page 207 (2009 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+AIRAH-DA09 1998 Air conditioning load estimation Spec 35 N/A N/A N/A
+AIRAH-DA28 2011 Building management and control systems Spec 34 N/A N/A N/A
+ANSI/ASHRAE 2013 Thermal environmental conditions for human Schedule 1 Schedule 1 Schedule 1 Schedule 1
+Standard 55 occupancy
+ANSI/ASHRAE 2007 Standard method of test for the evaluation of J1V1, J1V2, H6V2 N/A N/A
+Standard 140 building energy analysis computer programs J1V3, J1V5
+ASTM 
+
+--- page 208 (1025 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+N/A 2002 Disability Standards for Accessible Public F4D12, I2D1 N/A N/A N/A
+Transport
+N/A 2010 Education and Care Services National Law Schedule 1 Schedule 1 Schedule 1 Schedule 1
+Act (Vic)
+European Union 2012 Eco-design requirements for water pumps J6D8 N/A N/A N/A
+Commission
+Regulation
+547/2012
+European Union 2012 Eco-design requirements for glandless J6D8 N/A N/A N/A
+Commission standalone circulators and glandless
+Regulation
+
+--- page 209 (1787 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+FPAA101H 2018 Automatic Fire Sprinkler System Design and C1V3, C2D6, N/A N/A B4D3
+Installation — Hydrant Water Supply C2D13, C3D2,
+(incorporating amendment 1) C3D7, C3D8,
+Spec 5, Spec 7,
+Spec 17, Spec
+18, E2D8, E2D9,
+E2D13, E2D14,
+E2D15, E2D16,
+E2D17, E2D19,
+E2D20, Spec 20,
+G3D1, G3D6,
+Spec 31, I1D2
+ISO 140 Part 6 1998E Acoustics — Measurement of sound Spec 29 N/A N/A N/A
+insulation in buildings and of building
+elements — Labor
+
+--- page 210 (3113 chars) ---
+No. Date Title Volume One Volume Two Housing Provisions Volume Three
+WMK NOD 2021 WaterMark Notice of Direction 2021/4.2 A5G4 A5G4 N/A A5G4
+2021/4.2 Certification transition arrangements for lead
+free plumbing products
+Table Notes
+(1) For AS/NZS ISO 717.1:
+(a) Test reports based on AS 1276—1979 and issued prior to AS/NZS 1276.1—1999 being referenced in the NCC remain valid.
+(b) The STC values in reports based on AS 1276—1979 must be considered to be equivalent to Rw values.
+(c) Test reports base
+
+--- page 211 (794 chars) ---
+(8) Tests carried out based on AS/NZS 2918—2001 and issued prior to AS/NZS 2918—2018 being referenced in the NCC remain valid. Reports relating to tests
+carried out after the NCC reference date for AS/NZS 2918 must relate to the revised Standard.
+(9) For AS 2699 Parts 1 and 3:
+(a) For AS 2699.1, the 2000 edition has been retained for a transitional period ending on 30 April 2025.
+(b) For AS 2699.3, the 2002 edition has been retained for a transitional period ending on 30 April 2025.
+(10) For AS 
+
+--- page 212 (151 chars) ---
+NSW Table 1
+NT Table 1
+QLD Table 1
+SA Table 1
+TAS Table 1
+VIC Table 1
+WA Table 1
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 212
+
+--- page 213 (194 chars) ---
+Commonwealth of Australia
+Schedule 3 Commonwealth of Australia
+Footnote: Other legislation and policies affecting buildings
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 213
+
+--- page 214 (1950 chars) ---
+Commonwealth of Australia
+Footnote: Other legislation and policies affecting buildings
+In addition to any applicable provisions of this Code, there are a number of other legislative technical requirements and
+policies affecting the design, construction and/or performance of buildings that practitioners may need to be aware of,
+including, but not necessarily limited to, the following list. Additional legislative instruments such as regulations, codes and
+standards may exist under the legislation 
+
+--- page 215 (1350 chars) ---
+Commonwealth of Australia
+Disability Standards for Education 2005, noting this:
+• does not affect the application of premises standards to building work (including construction of a new building)
+undertaken as an adjustment or part of an adjustment; and
+• does not require the building work to meet specifications more onerous than those required by the premises standards.
+4.Environment
+Administering Agency
+Department of Climate Change, Energy, the Environment and Water
+Relevant Policy
+Energy Effi
+
+--- page 216 (200 chars) ---
+Australian Capital Territory
+Schedule 4 Australian Capital Territory
+Introduction
+Footnote: Other legislation affecting buildings
+NCC 2022 Volume Two - Building Code of Australia (1 May 2023) Page 216
+

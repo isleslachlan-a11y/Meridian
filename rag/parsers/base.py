@@ -39,6 +39,11 @@ class ParsedChunk:
 
     page_number: int = 0
     source_file: str = ""
+    # Normalised clause-header bounding box: (x0, top, x1, bottom) in 0-1 space,
+    # top-left origin, captured at header-detection time (Prompt 35).  None when
+    # not yet captured (existing indexes) or when the header line could not be
+    # located among pdfplumber word objects.
+    bbox: tuple[float, float, float, float] | None = None
 
     # State schedule fields — only populated for state variation chunks
     is_state_schedule: bool = False
@@ -65,6 +70,7 @@ class ParsedChunk:
             "cross_refs": self.cross_refs,
             "page_number": self.page_number,
             "source_file": self.source_file,
+            "bbox": self.bbox,
             "is_state_schedule": self.is_state_schedule,
             "state": self.state,
             "state_name": self.state_name,
@@ -83,6 +89,46 @@ class DocumentParser(ABC):
     The indexer calls parse() and converts chunks to LlamaIndex TextNode objects,
     bypassing SimpleDirectoryReader and pdf_utils entirely for this document.
     """
+
+    def _locate_header_bbox(
+        self,
+        first_token: str,
+        words: list[dict],
+        width: float,
+        height: float,
+    ) -> "tuple[float, float, float, float] | None":
+        """Return the normalised bbox of the clause-header line, or None.
+
+        Searches pdfplumber word objects for the first occurrence of
+        first_token that is the leftmost word on its baseline (top ±3 pt).
+        The leftmost check distinguishes a clause header (token IS the first
+        word at the left margin) from the same token appearing in a cross-
+        reference mid-sentence.  Returns None when no qualifying match is
+        found or page dimensions are degenerate.
+
+        Coordinate convention: (x0, top, x1, bottom) in 0-1 space,
+        top-left origin — matches pdfplumber's native origin.
+        """
+        if not words or width <= 0 or height <= 0 or not first_token:
+            return None
+        anchor = None
+        for w in words:
+            if w.get("text", "").strip() != first_token:
+                continue
+            top_ref = w["top"]
+            line_words = [lw for lw in words if abs(lw.get("top", 0) - top_ref) <= 3]
+            if not any(lw["x0"] < w["x0"] - 2 for lw in line_words if lw is not w):
+                anchor = w
+                break
+        if anchor is None:
+            return None
+        top_ref = anchor["top"]
+        line_words = [w for w in words if abs(w.get("top", 0) - top_ref) <= 3]
+        x0 = min(w["x0"] for w in line_words)
+        top = min(w["top"] for w in line_words)
+        x1 = max(w["x1"] for w in line_words)
+        bottom = max(w["bottom"] for w in line_words)
+        return (x0 / width, top / height, x1 / width, bottom / height)
 
     @abstractmethod
     def parse(self, filepath: str | Path) -> list[ParsedChunk]:

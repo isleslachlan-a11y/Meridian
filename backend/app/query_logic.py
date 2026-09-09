@@ -11,6 +11,7 @@ the SSE router. Engine code (agent/, rag/) is called, never modified.
 
 from __future__ import annotations
 
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Generator, Iterable, Literal
@@ -22,13 +23,31 @@ from agent.direct_retriever import (
     answer_multi_doc,
 )
 from agent.memory import build_context_window, extract_topics, should_summarise
-from agent.orchestrator import get_query_instrumentation, run_query, set_retrieval_mode
+from agent.orchestrator import (
+    get_query_instrumentation,
+    reset_query_instrumentation,
+    run_query,
+    set_retrieval_mode,
+)
+from agent.stage_events import StageEvent
 from agent.preprocessor import detect_query_context
 from agent.prompts import GROUNDING_INSTRUCTION, RESPONSE_MODES
 from agent.response_extraction import extract_final_answer
 from rag.router import RouteDecision, classify_query
 
 Message = dict  # {"role": "user" | "assistant", "content": str}
+
+# Fixed redirect for route == "out_of_scope" (rag/router.py). Product copy,
+# not an error string -- delivered as a normal "token" SSE event so the
+# client renders it identically to any other answer (no separate error
+# state). classify_query() is the SOLE authority on this decision; nothing
+# here re-derives or second-guesses scope from retrieval/BM25/vector score.
+OUT_OF_SCOPE_REDIRECT = (
+    "Meridian answers questions about Australian building services "
+    "standards, compliance, and your project work — that one sits outside "
+    "what I cover. Try me on a clause lookup, a calculation, or a "
+    "compliance question."
+)
 
 # A second occurrence of any of these after streaming has begun means the
 # ReAct agent has started a new Thought/Action/Observation/Answer cycle --
@@ -88,6 +107,7 @@ def _build_context_prefix(project_info: dict | None) -> str:
     building_class = project_info.get("building_class") or "Not specified"
     disciplines = project_info.get("disciplines") or []
     location = (project_info.get("location") or "").strip()
+    jurisdiction = (project_info.get("jurisdiction") or "").strip()
 
     if project_name:
         ref = project_name
@@ -98,6 +118,13 @@ def _build_context_prefix(project_info: dict | None) -> str:
         parts.append(f"Building class: {building_class}.")
     if disciplines:
         parts.append(f"Disciplines: {', '.join(disciplines)}.")
+    if jurisdiction:
+        # Prompt-only hint for the LLM's own reasoning -- does NOT feed
+        # agent/state_detector.py's detect_state(), which scans the
+        # clean_query text, not this prefix (that's a deeper retrieval-side
+        # integration than Phase 2 scope; the LLM still benefits from seeing
+        # the project's jurisdiction stated plainly).
+        parts.append(f"Jurisdiction: {jurisdiction}.")
     if location:
         parts.append(f"Location: {location}.")
 
@@ -181,10 +208,25 @@ def _stream_direct(
     start_time: float,
 ) -> Generator[SSEEvent, None, None]:
     """fast_path / multi_doc: no marker to strip -- the generator's output IS
-    the final answer. FastPathEscalate/MultiDocEscalate are allowed to
-    propagate to the caller (nothing is yielded here before they would raise,
-    by the underlying generators' own contract)."""
-    for token in gen:
+    the final answer.
+
+    Response animation: the underlying generator (answer_fast_path()/
+    answer_multi_doc()) now also yields StageEvent objects at real
+    retrieval/reranking/synthesis transitions, interleaved with str tokens
+    -- translated to SSEEvent("stage", ...) here, never accumulated into
+    outcome.full_response or counted as a first token.
+
+    FastPathEscalate/MultiDocEscalate can now be raised AFTER one or more
+    stage events have already been yielded (retrieval/reranking really did
+    happen before the escalation-triggering check further down in those
+    functions) -- but still before any TEXT token, which is the invariant
+    that actually matters for a clean, flicker-free fallback to the agent
+    path. See answer_fast_path()'s own updated docstring."""
+    for item in gen:
+        if isinstance(item, StageEvent):
+            yield SSEEvent("stage", {"stage": item.stage, "transition": item.transition, "ts_ms": item.ts_ms})
+            continue
+        token = item
         outcome.full_response += token
         if outcome.first_token_ms is None:
             outcome.first_token_ms = (time.perf_counter() - start_time) * 1000
@@ -265,8 +307,21 @@ def _stream_agent_or_concise(
             return safe_end, outcome.full_response[yielded_len:safe_end], False
         return yielded_len, None, False
 
+    # Response animation: True only when THIS function is the one that
+    # detected the Answer: marker and emitted "synthesis started" itself
+    # (the agent route, expect_react_cycles=True) -- gates whether it must
+    # also emit "synthesis completed" once the generator is exhausted.
+    # Concise mode's synthesis start/completed events are recorded inside
+    # _run_concise_direct() and simply passed through below untouched, so
+    # this function must not emit a second, redundant pair for it.
+    emitted_synthesis_start_here = False
+
     try:
-        for token in run_query(full_query=full_query, mode=mode, clean_query=clean_query, history=history):
+        for item in run_query(full_query=full_query, mode=mode, clean_query=clean_query, history=history):
+            if isinstance(item, StageEvent):
+                yield SSEEvent("stage", {"stage": item.stage, "transition": item.transition, "ts_ms": item.ts_ms})
+                continue
+            token = item
             outcome.full_response += token
 
             if not marker_found:
@@ -274,6 +329,17 @@ def _stream_agent_or_concise(
                 if idx != -1:
                     marker_found = True
                     yielded_len = idx + len("Answer:")
+                    if expect_react_cycles:
+                        # The Answer: marker is exactly the boundary
+                        # query_logic.py already uses to distinguish ReAct
+                        # reasoning/tool-calling from the real answer --
+                        # reused here rather than re-derived, so no engine
+                        # change was needed to observe this transition.
+                        emitted_synthesis_start_here = True
+                        yield SSEEvent(
+                            "stage",
+                            {"stage": "synthesis", "transition": "started", "ts_ms": (time.perf_counter() - start_time) * 1000},
+                        )
 
             if correction_mode or not marker_found:
                 continue
@@ -309,6 +375,12 @@ def _stream_agent_or_concise(
             streamed_text += chunk
             yield SSEEvent("token", {"text": chunk})
 
+    if emitted_synthesis_start_here:
+        yield SSEEvent(
+            "stage",
+            {"stage": "synthesis", "transition": "completed", "ts_ms": (time.perf_counter() - start_time) * 1000},
+        )
+
     if streamed_text == "":
         # No 'Answer:' marker ever seen (shouldn't happen outside errors, but
         # mirrors the page's fallback at lines 817-821).
@@ -323,13 +395,66 @@ def _stream_agent_or_concise(
             outcome.display_response = streamed_text.strip()
 
 
+_MAX_SOURCES = 12
+
+
+def _build_precedent_clause_refs(sources: list[dict]) -> list[str]:
+    """Derive "{document_id}::{clause_id}" precedent lookup keys from the
+    SAME sources list already computed for the "sources" SSE event -- reuses
+    exactly what retrieval already resolved for this answer, no independent
+    re-extraction and no extra retrieval call.
+    """
+    refs: list[str] = []
+    for s in sources:
+        document_id = s.get("document_id")
+        clause_id = s.get("clause_id")
+        if document_id and clause_id:
+            refs.append(f"{document_id}::{clause_id}")
+    return refs
+
+
+def build_sources_payload(instrumentation: dict) -> list[dict]:
+    """Build the client-facing "sources" list (Prompt 29 Phase 2) from the
+    "context_nodes" instrumentation key (agent/orchestrator.py
+    _record_context_nodes()) -- the exact final chunk set that informed the
+    synthesized answer, not the raw retrieval hits. Deduped by clause_id
+    (falling back to chunk_id for chunks with no clause_id, e.g. generic
+    chunks), highest score wins, sorted by score descending, capped at
+    _MAX_SOURCES so the panel stays scannable.
+    """
+    nodes = instrumentation.get("context_nodes") or []
+    deduped: dict[str, dict] = {}
+    for n in nodes:
+        key = n.get("clause_id") or n.get("chunk_id") or str(id(n))
+        existing = deduped.get(key)
+        score = n.get("score") if n.get("score") is not None else -1.0
+        existing_score = existing.get("score") if existing and existing.get("score") is not None else -1.0
+        if existing is None or score > existing_score:
+            deduped[key] = n
+    ordered = sorted(
+        deduped.values(),
+        key=lambda n: n.get("score") if n.get("score") is not None else -1.0,
+        reverse=True,
+    )
+    return ordered[:_MAX_SOURCES]
+
+
 def process_query(
     outcome: QueryOutcome,
     clean_query: str,
+    # Same three permitted values as routers/query.py's ResponseMode/
+    # DEFAULT_MODE -- duplicated here, not imported, since routers/query.py
+    # already imports THIS module (importing back would be circular). No
+    # required-vs-default distinction to name here: this parameter has no
+    # default of its own -- the caller (routers/query.py) already resolved
+    # DEFAULT_MODE before reaching this function, so `mode` arriving here
+    # is always already a concrete, validated value.
     mode: Literal["concise", "standard", "detailed"],
     history: list[Message],
     force_route: str = "auto",
     project_info: dict | None = None,
+    binding: object | None = None,
+    tenant_id: str | None = None,
 ) -> Generator[SSEEvent, None, None]:
     """Drives one query end-to-end and yields SSEEvents for the SSE router to
     forward. The caller creates ``outcome = QueryOutcome(query_id=...)`` and
@@ -337,6 +462,15 @@ def process_query(
     caller can read the final route/response/instrumentation straight off
     that same object once the generator is exhausted -- one outcome object
     per request/call, so concurrent requests never share mutable state.
+
+    tenant_id (optional -- callers without one, e.g. Streamlit, simply never
+    get a "precedent" event) gates the Firm Precedent Register lookup that
+    runs after the answer is finalised, alongside the "sources"/"calculation"
+    events and before "done". This is additive and non-blocking by
+    construction: the entire lookup is wrapped in one try/except that emits
+    nothing on any failure (logged to stderr only) -- see CLAUDE.md's
+    "additive + non-blocking" hard constraint. Nothing above this point in
+    the function is touched by tenant_id at all.
     """
     start_time = time.perf_counter()
 
@@ -346,12 +480,38 @@ def process_query(
 
     set_retrieval_mode(mode)
 
+    # Response animation: "routing" (classify_query()'s real Haiku call) is
+    # the one stage that happens before any engine call resets the shared
+    # instrumentation dict (reset_query_instrumentation() runs inside
+    # answer_fast_path()/run_query(), both called AFTER routing already
+    # resolved) -- so it's timed and emitted directly here rather than via
+    # the module-global stage_events mechanism the other stages use, and
+    # captured into _pre_engine_stage_events so it survives that later
+    # reset for query_log.jsonl's per-stage latency (merged back in below,
+    # once outcome.instrumentation is set).
+    #
+    # Mirrors _resolve_route()'s own skip condition exactly -- concise mode
+    # and a sidebar-forced "agent" route both skip classify_query()
+    # entirely, so no "routing" stage may be emitted for either (Phase 1
+    # requirement #3: conditional stages emit only when they actually run).
+    _pre_engine_stage_events: list[dict] = []
+    _routing_will_run = mode != "concise" and force_route != "agent"
+    if _routing_will_run:
+        _rt_ms = (time.perf_counter() - start_time) * 1000
+        _pre_engine_stage_events.append({"stage": "routing", "transition": "started", "ts_ms": _rt_ms})
+        yield SSEEvent("stage", {"stage": "routing", "transition": "started", "ts_ms": _rt_ms})
+
     route, confidence, reason, route_decision = _resolve_route(
         mode, clean_query, trimmed_history, force_route
     )
     outcome.route = route
     outcome.route_confidence = confidence
     outcome.route_reason = reason
+
+    if _routing_will_run:
+        _rt_ms = (time.perf_counter() - start_time) * 1000
+        _pre_engine_stage_events.append({"stage": "routing", "transition": "completed", "ts_ms": _rt_ms})
+        yield SSEEvent("stage", {"stage": "routing", "transition": "completed", "ts_ms": _rt_ms})
 
     yield SSEEvent(
         "meta",
@@ -360,10 +520,28 @@ def process_query(
             "route_confidence": confidence,
             "route_reason": reason,
             "detected_standards": outcome.detected_standards,
+            "is_calculation_request": context["is_calculation_request"],
         },
     )
 
-    if route == "fast_path":
+    if route == "out_of_scope":
+        # Scope gate short-circuit -- classify_query() (rag/router.py) is the
+        # sole authority on this decision, evaluated above BEFORE this point.
+        # No retrieval, no agent/LLM call: nothing below this branch runs.
+        # reset_query_instrumentation() is required, not optional -- without
+        # it, get_query_instrumentation() at the bottom of this function
+        # would return whatever a PRIOR query on this process left behind
+        # (module-level global, never reset except by run_query()/
+        # answer_fast_path()/answer_multi_doc(), none of which this branch
+        # calls), leaking a stale response's sources/calculations into this
+        # one's "sources"/"calculation" SSE events.
+        reset_query_instrumentation(model="none")
+        outcome.full_response = OUT_OF_SCOPE_REDIRECT
+        outcome.display_response = OUT_OF_SCOPE_REDIRECT
+        if outcome.first_token_ms is None:
+            outcome.first_token_ms = (time.perf_counter() - start_time) * 1000
+        yield SSEEvent("token", {"text": OUT_OF_SCOPE_REDIRECT})
+    elif route == "fast_path":
         try:
             yield from _stream_direct(
                 answer_fast_path(clean_query, route_decision, history), outcome, start_time
@@ -383,12 +561,147 @@ def process_query(
             outcome.route_reason = f"escalated: {exc}"
             outcome.full_response = ""
             yield from _stream_agent_or_concise(full_query, mode, clean_query, history, outcome, start_time)
+    elif route == "calc_imperative":
+        # Lazy imports — these are only needed on the calc path.
+        from corpus_gate import BindingMode, bind_corpus as _bind_corpus  # noqa: PLC0415
+        from services.calc_extraction import extract as _calc_extract  # noqa: PLC0415
+
+        # Resolve binding — callers without a RequestContext (e.g. Streamlit)
+        # pass nothing; we default to BSE production, matching the existing
+        # single-tenant behaviour on that path.
+        effective_binding = binding if binding is not None else _bind_corpus("bse", BindingMode.PRODUCTION)
+
+        recent_hist = [
+            {"role": m["role"], "content": m["content"]}
+            for m in trimmed_history[-3:]
+        ]
+        extraction = _calc_extract(
+            turn_text=clean_query,
+            recent_history=recent_hist,
+            binding=effective_binding,
+        )
+
+        if extraction.calculator_id is None:
+            # No matching calculator — fall through to the standards agent so
+            # the user gets an answer rather than silence.
+            outcome.route = "calc_imperative_fallback"
+            outcome.route_reason = "no calculator matched — falling back to standards retrieval"
+            yield from _stream_agent_or_concise(full_query, mode, clean_query, history, outcome, start_time)
+        else:
+            # Build a deterministic acknowledgment from the extraction result
+            # so no extra LLM call is needed on this path.
+            try:
+                from calculators.registry import get_spec  # noqa: PLC0415
+                _spec = get_spec(extraction.calculator_id)
+                display_name = _spec.display_name or extraction.calculator_id
+            except Exception:
+                display_name = extraction.calculator_id
+
+            if not extraction.extractable:
+                missing_str = ", ".join(extraction.missing_required)
+                ack = (
+                    f"To run the {display_name} calculation I still need: "
+                    f"{missing_str}. Please provide these values."
+                )
+            elif extraction.requires_confirmation:
+                ack = (
+                    f"I've extracted the inputs for the {display_name} calculation. "
+                    "A few values are using defaults — please review and confirm below."
+                )
+            else:
+                ack = (
+                    f"Inputs for the {display_name} calculation look complete. "
+                    "Review below and confirm to run it."
+                )
+
+            outcome.full_response = ack
+            outcome.display_response = ack
+            if outcome.first_token_ms is None:
+                outcome.first_token_ms = (time.perf_counter() - start_time) * 1000
+            yield SSEEvent("token", {"text": ack})
+            # Emit the full extraction result for the frontend confirmation quiz.
+            # The frontend POSTs confirmed inputs to /calculators/execute — no
+            # execution happens here (prohibited: exec comes after user confirms).
+            yield SSEEvent("calc_extraction", {"extraction": extraction.to_dict()})
+
+    elif route == "calc_advisory":
+        # Run the normal standards path first — advisory turns get a retrieval
+        # answer. Use fast_path when the router named a target document; fall
+        # back to agent otherwise or on FastPathEscalate.
+        if route_decision and route_decision.target_documents:
+            try:
+                yield from _stream_direct(
+                    answer_fast_path(clean_query, route_decision, history),
+                    outcome,
+                    start_time,
+                )
+            except FastPathEscalate as exc:
+                outcome.route_reason = f"advisory escalated: {exc}"
+                outcome.full_response = ""
+                yield from _stream_agent_or_concise(
+                    full_query, mode, clean_query, history, outcome, start_time
+                )
+        else:
+            yield from _stream_agent_or_concise(
+                full_query, mode, clean_query, history, outcome, start_time
+            )
+        # Inert calc offer — no extraction is run here.  The frontend renders a
+        # "Would you like me to calculate this?" affordance; if the user accepts,
+        # the frontend calls POST /calculators/extract with turn_text.
+        yield SSEEvent("calc_offer", {"suggest_calculation": True, "turn_text": clean_query})
     else:
         yield from _stream_agent_or_concise(full_query, mode, clean_query, history, outcome, start_time)
 
     outcome.elapsed_ms = (time.perf_counter() - start_time) * 1000
 
     outcome.instrumentation = get_query_instrumentation() or {}
+    # Merge the "routing" stage timing captured above -- BEFORE the engine
+    # call's own reset_query_instrumentation() wiped the shared dict --
+    # back into it, so query_log.jsonl's per-stage latency (dual_logging.py)
+    # sees routing alongside retrieval/reranking/calculation/synthesis
+    # rather than silently losing it.
+    outcome.instrumentation.setdefault("stage_events", [])
+    outcome.instrumentation["stage_events"] = _pre_engine_stage_events + outcome.instrumentation["stage_events"]
+    sources_payload = build_sources_payload(outcome.instrumentation)
+    yield SSEEvent("sources", {"sources": sources_payload})
+    yield SSEEvent("calculation", {"calculations": outcome.instrumentation.get("calculations", [])})
+
+    # Firm Precedent Register (demo-tier) -- additive, non-blocking. Emitted
+    # as its own event, after the answer stream and "sources"/"calculation"
+    # have already gone out, never injected into the token stream (would
+    # interfere with the Answer-marker buffering / ReAct trace suppression
+    # in _stream_agent_or_concise() above). ANY failure here -- import error,
+    # Postgres connectivity, malformed data -- is caught, logged loudly to
+    # stderr, and produces NO event at all. The standards answer above this
+    # point has already been fully streamed and is provably unaffected.
+    if tenant_id:
+        try:
+            import json as _json  # noqa: PLC0415
+
+            from backend.app.precedent_store import lookup_precedents  # noqa: PLC0415
+
+            clause_refs = _build_precedent_clause_refs(sources_payload)
+            precedents = lookup_precedents(clause_refs, tenant_id) if clause_refs else []
+            if precedents:
+                event_data = {"precedents": precedents}
+                # Round-trip through json.dumps() HERE, inside this try block,
+                # rather than trusting the shared SSE-formatting layer
+                # downstream (backend/app/sse.py's format_sse(), which also
+                # formats "done" in the same caller loop) to catch a bad
+                # payload shape. A live test caught exactly this: a raw
+                # datetime value from Postgres was JSON-serializable-looking
+                # but wasn't, the resulting exception escaped this function
+                # entirely (it happened one stack frame up, at the format_sse()
+                # call site in query.py), and "done" never fired at all --
+                # the opposite of "fail loud in logs, fail silent in UI". This
+                # line guarantees any future non-serializable field in a
+                # precedent row is caught HERE, so "done" is unconditionally
+                # unaffected no matter what this block does.
+                _json.dumps(event_data)
+                yield SSEEvent("precedent", event_data)
+        except Exception as exc:  # noqa: BLE001 -- non-blocking by design, see CLAUDE.md
+            print(f"[precedent_store] lookup failed (non-blocking): {exc}", file=sys.stderr)
+
     yield SSEEvent(
         "done",
         {

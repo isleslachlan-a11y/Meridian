@@ -1,0 +1,338 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 3056.36it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-22 17:22:40.649 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:430: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+======================================================================
+PART 1 -- multi_doc candidate queries
+======================================================================
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 4660 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+[multi_doc] target_documents: ['AS 1668.2-2012', 'NCC 2022 Volume One']
+resource module not available on Windows
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [custom retriever] BM25 over 1623 nodes for 'NCC 2022 Volume One' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'NCC 2022 Volume One'
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 2407.54it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 1775.48it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [multi_doc] automerge_fusion[design_guides]: 12 nodes
+Query engine [standard]: top_k=12 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+  [multi_doc] automerge_fusion[standards]: 12 nodes
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 2818.28it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+2026-06-22 17:24:18.736 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+As bm25s.BM25 requires k less than or equal to number of nodes added. Overriding the value of similarity_top_k to number of nodes added.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\agent\orchestrator.py:1202: UserWarning: No documents indexed for 'firm_knowledge'. The 'firm_knowledge_base' tool will not be available.
+  agent = build_agent(mode)
+Reranker loaded: cross-encoder/ms-marco-MiniLM-L-6-v2
+  [fast_path] table injection: 2 table candidates for 'AS 1668.2-2012'
+  [fast_path] table injection: 2 table candidates for 'NCC 2022 Volume One'
+
+Query: Compare the outdoor-air requirement in AS 1668.2 with the equivalent requirement in the NCC for the same space type.
+  route=multi_doc confidence=0.90 target_documents=['AS 1668.2-2012', 'NCC 2022 Volume One']
+  reason=Two documents named up front; each outdoor-air requirement can be retrieved independently and compared once.
+  first_token=103.3s  total=142.7s
+  per_document_chunks={'AS 1668.2-2012': 22, 'NCC 2022 Volume One': 14, 'AIRAH Technical Handbook 4th Edition': 12}
+  response: '## Comparison: Outdoor Air Requirements — AS 1668.2-2012 vs NCC 2022 Volume One\n\n---\n\n### 1. What AS 1668.2-2012 Requires\n\nAS 1668.2-2012 sets **minimum effective outdoor air rates** for occupied spaces. The core framewo'
+[multi_doc] target_documents: ['AS 1668.2-2012', 'AS 1668.4-2012']
+  [custom retriever] BM25 over 9 nodes for 'AS 1668.4-2012' (top_k=12)
+  [multi_doc] custom_bm25: 9 nodes for 'AS 1668.4-2012'
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [multi_doc] automerge_fusion[design_guides]: 12 nodes
+  [multi_doc] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS 1668.2-2012'
+  [fast_path] table injection: 2 table candidates for 'AS 1668.4-2012'
+
+Query: What does AS 1668.2 and AS 1668.4 each say about ventilation arrangements for a Class 2 building -- mechanical vs natural?
+  route=multi_doc confidence=0.92 target_documents=['AS 1668.2-2012', 'AS 1668.4-2012']
+  reason=Two standards named up front; each document's requirements for Class 2 ventilation can be retrieved independently and compared.
+  first_token=7.4s  total=28.8s
+  per_document_chunks={'AS 1668.4-2012': 12, 'AS 1668.2-2012': 21, 'AIRAH Technical Handbook 4th Edition': 12}
+  response: '# Ventilation Arrangements for Class 2 Buildings: AS 1668.2 vs AS 1668.4\n\n## What AS 1668.2-2012 Says\n\nAS 1668.2-2012 governs **mechanical ventilation** systems. Its scope explicitly states it sets out "design requiremen'
+[multi_doc] target_documents: ['AS 1668.2-2012', 'AS/NZS 3500.1:2021', 'NCC 2022 Volume One']
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [custom retriever] BM25 over 304 nodes for 'AS/NZS 3500.1:2021' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [multi_doc] custom_bm25: 12 nodes for 'AS/NZS 3500.1:2021'
+  [custom retriever] BM25 over 1623 nodes for 'NCC 2022 Volume One' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'NCC 2022 Volume One'
+  [multi_doc] automerge_fusion[design_guides]: 12 nodes
+  [multi_doc] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS 1668.2-2012'
+  [fast_path] table injection: 2 table candidates for 'AS/NZS 3500.1:2021'
+  [fast_path] table injection: 2 table candidates for 'NCC 2022 Volume One'
+
+Query: What does AS 1668.2, AS 3500.1, and the NCC each require regarding mechanical services penetrations through fire-rated construction?
+  route=multi_doc confidence=0.90 target_documents=['AS 1668.2-2012', 'AS/NZS 3500.1:2021', 'NCC 2022 Volume One']
+  reason=Three documents named up front; each requirement can be retrieved independently and compared once — no sequential dependency.
+  first_token=13.2s  total=37.5s
+  per_document_chunks={'AS 1668.2-2012': 13, 'AS/NZS 3500.1:2021': 12, 'NCC 2022 Volume One': 22, 'AIRAH Technical Handbook 4th Edition': 12, 'NCC 2022 Volume Three': 1}
+  response: '## Mechanical Services Penetrations Through Fire-Rated Construction\n\n### 1. NCC 2022 Volume One — Primary Requirement\n\nThe NCC is the governing document for fire-rated penetration requirements. **NCC 2022 Volume One Cl. '
+[multi_doc] target_documents: ['AS/NZS 3500.2:2021', 'AS/NZS 3500.1:2021']
+  [custom retriever] BM25 over 304 nodes for 'AS/NZS 3500.1:2021' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS/NZS 3500.1:2021'
+  [custom retriever] BM25 over 661 nodes for 'AS/NZS 3500.2:2021' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS/NZS 3500.2:2021'
+  [multi_doc] automerge_fusion[design_guides]: 12 nodes
+  [multi_doc] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS/NZS 3500.2:2021'
+  [fast_path] table injection: 2 table candidates for 'AS/NZS 3500.1:2021'
+
+Query: What grade does AS/NZS 3500.2 require for sanitary drainage pipes, and separately what residual pressure does AS/NZS 3500.1 require at the furthest fixture?
+  route=multi_doc confidence=0.92 target_documents=['AS/NZS 3500.2:2021', 'AS/NZS 3500.1:2021']
+  reason=Two distinct standards named up front; each query is a single-value lookup within its respective document, retrievable independently and in parallel.
+  first_token=7.2s  total=27.0s
+  per_document_chunks={'AS/NZS 3500.1:2021': 12, 'AS/NZS 3500.2:2021': 24, 'AIRAH Technical Handbook 4th Edition': 12}
+  response: '## Grading Requirements — AS/NZS 3500.2:2021\n\nAS/NZS 3500.2:2021 provides grading requirements in two separate tables depending on the application context:\n\n### Standard Minimum Grades (Discharge Pipes)\n\n**AS/NZS 3500.2:'
+[multi_doc] target_documents: ['AS/NZS 3500.4:2021', 'NCC 2022 Volume One']
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [custom retriever] BM25 over 1623 nodes for 'NCC 2022 Volume One' (top_k=12)
+  [multi_doc] custom_bm25: 12 nodes for 'NCC 2022 Volume One'
+  [multi_doc] automerge_fusion[design_guides]: 12 nodes
+  [multi_doc] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS/NZS 3500.4:2021'
+  [fast_path] table injection: 2 table candidates for 'NCC 2022 Volume One'
+
+Query: What does AS/NZS 3500.4 require for hot water storage temperature, and separately what does the NCC require for accessible sanitary facilities?
+  route=multi_doc confidence=0.92 target_documents=['AS/NZS 3500.4:2021', 'NCC 2022 Volume One']
+  reason=Two distinct documents named up front; each requirement can be retrieved independently (hot water storage temperature from AS/NZS 3500.4, accessible sanitary facilities from NCC) and reported separately without sequential dependency.
+  first_token=8.7s  total=24.2s
+  per_document_chunks={'AS/NZS 3500.4:2021': 22, 'NCC 2022 Volume One': 12, 'AIRAH Technical Handbook 4th Edition': 12, 'NCC 2022 Volume Three': 2}
+  response: '## AS/NZS 3500.4:2021 — Hot Water Storage Temperature\n\nThe retrieved excerpts from AS/NZS 3500.4:2021 provide only **partial** information on this topic:\n\n- **AS/NZS 3500.4:2021 Cl. 10.3.2 (Notes)** states: *"A water hea'
+
+======================================================================
+PART 2 -- deferral-chain query (must stay agent)
+======================================================================
+Agent [standard] built: model=claude-sonnet-4-6 agent_budget_s=150.0s max_tokens=2048
+  [agent:standard] calling agent.run(user_msg=..., max_iterations=3)
+[tick] add: AgentWorkflowStartEvent(user_msg='\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer:...', chat_history=None, memory=None, max_iterations=3, early_stopping_method=None)
+[init_run:0] started from AgentWorkflowStartEvent
+[init_run:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 295, 'output_tokens': 526}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(bl...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.4 TMV outlet temperature deferral'}, tool_id='b9197224-93b1-4fef-82fc-730eff94c628')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+Loading weights:   0%|          | 0/105 [00:00<?, ?it/s]Loading weights: 100%|##########| 105/105 [00:00<00:00, 3250.97it/s]
+[1mBertForSequenceClassification LOAD REPORT[0m from: cross-encoder/ms-marco-MiniLM-L-6-v2
+Key                          | Status     |  | 
+-----------------------------+------------+--+-
+bert.embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Query engine [standard]: top_k=6 | bm25=on | automerge=on | reranker=on | cutoff=0.15
+HyDE disabled for index_storage\standards [standard] — using base engine
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.4 TMV outlet temperature deferral'}, tool_id='b9197224-93b1-4fef-82fc-730eff94c628', tool_output=ToolOutput(block...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1392, 'output_tokens': 652}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='as3500_tmv_requirement', tool_kwargs={'supply_temp_c': 60, 'outlet_type': 'general_residential'}, tool_id='b0d29065-2abc-422d-8a0f-2b6989cd90a7')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='as3500_tmv_requirement', tool_kwargs={'supply_temp_c': 60, 'outlet_type': 'general_residential'}, tool_id='b0d29065-2abc-422d-8a0f-2b6989cd90a7', tool_output=ToolOutput(bl...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1808, 'output_tokens': 317}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[result] StopEvent(result=AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 296, 'output_tokens': 278}, 'stop_reason': 'end_turn'}, blo...
+[parse_agent_output:0] complete with StopEvent
+  [agent:standard] completed — 88 streaming tokens
+route=agent confidence=0.95 reason=Sequential dependency — must retrieve AS 3500.4's deferral clause first to identify the target document, then retrieve and synthesise that document's requirement. Cannot be parallelised.
+response: 'Thought: I need to look up AS 3500.4 TMV outlet temperature deferral in the standards knowledge base.\nAction: standards_knowledge_base\nAction Input: {"query": "AS 3500.4 TMV outlet temperature deferral"}\n\nObservation: AS'
+
+======================================================================
+PART 3 -- borderline query (conservative bias -> agent)
+======================================================================
+  [agent:standard] calling agent.run(user_msg=..., max_iterations=3)
+[tick] add: AgentWorkflowStartEvent(user_msg='\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer:...', chat_history=None, memory=None, max_iterations=3, early_stopping_method=None)
+[init_run:0] started from AgentWorkflowStartEvent
+[init_run:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 308, 'output_tokens': 615}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(bl...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='standards_knowledge_base', tool_kwargs={'query': 'carpark ventilation AS 1668.2 NCC which standard governs conflict reconciliation'}, tool_id='5fb2619a-bf0a-4f2d-8f11-9435b4fc02...
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='standards_knowledge_base', tool_kwargs={'query': 'carpark ventilation AS 1668.2 NCC which standard governs conflict reconciliation'}, tool_id='5fb2619a-bf0a-4f2d-8f11-9435...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1379, 'output_tokens': 330}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[result] StopEvent(result=AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 1379, 'output_tokens': 330}, 'stop_reason': 'end_turn'}, bl...
+[parse_agent_output:0] complete with StopEvent
+  [agent:standard] completed — 50 streaming tokens
+route=agent confidence=0.85 reason=Two documents are named, but the question asks about precedence and conflict reconciliation between them — that requires reasoning about their relationship and regulatory hierarchy, not two independent lookups.
+response: 'Thought: I need to search the standards knowledge base for carpark ventilation governance under AS 1668.2 and NCC.\nAction: standards_knowledge_base\nAction Input: {"query": "carpark ventilation AS 1668.2 NCC which standar'
+
+======================================================================
+PART 4 -- regression: previously-fast_path queries
+======================================================================
+[fast_path] document_id: AS/NZS 3500.1:2021
+  [custom retriever] BM25 over 304 nodes for 'AS/NZS 3500.1:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.1:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.1:2021'
+
+Query: What is the minimum residual pressure required at the furthest fixture under AS 3500.1?
+  route=fast_path confidence=0.95 total=4.2s
+[fast_path] document_id: AS 1668.2-2012
+  [custom retriever] BM25 over 377 nodes for 'AS 1668.2-2012' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS 1668.2-2012'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 2 table candidates for 'AS 1668.2-2012'
+
+Query: What face velocity does AS 1668.2 require for the capture device of a commercial kitchen exhaust hood?
+  route=fast_path confidence=0.92 total=7.5s
+[fast_path] document_id: AS/NZS 3500.4:2021
+  [custom retriever] BM25 over 319 nodes for 'AS/NZS 3500.4:2021' (top_k=12)
+  [fast_path] custom_bm25: 12 nodes for 'AS/NZS 3500.4:2021'
+  [fast_path] automerge_fusion[design_guides]: 12 nodes
+  [fast_path] automerge_fusion[standards]: 12 nodes
+  [fast_path] table injection: 3 table candidates for 'AS/NZS 3500.4:2021'
+
+Query: What does AS/NZS 3500.4 require for hot water storage temperature?
+  route=fast_path confidence=0.95 total=3.6s
+
+======================================================================
+PART 5 -- regression: known multi-hop agent query
+======================================================================
+  [agent:standard] calling agent.run(user_msg=..., max_iterations=3)
+[tick] add: AgentWorkflowStartEvent(user_msg='\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer:...', chat_history=None, memory=None, max_iterations=3, early_stopping_method=None)
+[init_run:0] started from AgentWorkflowStartEvent
+[init_run:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 306, 'output_tokens': 571}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(bl...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='as3500_pipe_sizing_ht', tool_kwargs={5 keys}, tool_id='7e37aca4-2823-4f41-8fda-d7929427dbc7')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='as3500_pipe_sizing_ht', tool_kwargs={5 keys}, tool_id='7e37aca4-2823-4f41-8fda-d7929427dbc7', tool_output=ToolOutput(blocks=[TextBlock(block_type='text', text='AS 3500.1 P...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 704, 'output_tokens': 735}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(bl...
+[parse_agent_output:0] started from AgentOutput
+[tick] add: ToolCall(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.1 maximum flow velocity copper pipe cold water'}, tool_id='2d9553ed-5dcb-4e88-aca2-2456c737547a')
+[call_tool:0] started from ToolCall
+[parse_agent_output:0] complete with no result
+[call_tool:0] complete with ToolCallResult
+[tick] add: ToolCallResult(tool_name='standards_knowledge_base', tool_kwargs={'query': 'AS 3500.1 maximum flow velocity copper pipe cold water'}, tool_id='2d9553ed-5dcb-4e88-aca2-2456c737547a', tool_output=Too...
+[aggregate_tool_results:0] started from ToolCallResult
+[aggregate_tool_results:0] complete with AgentInput
+[tick] add: AgentInput(input=[ChatMessage(role=<MessageRole.USER: 'user'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text="\nRESPONSE MODE: STANDARD\n- HARD LIMIT: the Answer: block must not e...
+[setup_agent:0] started from AgentInput
+[setup_agent:0] complete with AgentSetup
+[tick] add: AgentSetup(input=[ChatMessage(role=<MessageRole.SYSTEM: 'system'>, additional_kwargs={}, blocks=[TextBlock(block_type='text', text='You are Meridian — a senior building services engineer with over ...
+[run_agent_step:0] started from AgentSetup
+[run_agent_step:0] complete with AgentOutput
+[tick] add: AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 2809, 'output_tokens': 332}, 'stop_reason': 'end_turn'}, blocks=[TextBlock(b...
+[parse_agent_output:0] started from AgentOutput
+[result] StopEvent(result=AgentOutput(response=ChatMessage(role=<MessageRole.ASSISTANT: 'assistant'>, additional_kwargs={'usage': {'input_tokens': 307, 'output_tokens': 701}, 'stop_reason': 'end_turn'}, blo...
+[parse_agent_output:0] complete with StopEvent
+  [agent:standard] completed — 108 streaming tokens
+route=agent confidence=0.95 total=50.2s
+
+Full results written to _prompt25_validation_results.json

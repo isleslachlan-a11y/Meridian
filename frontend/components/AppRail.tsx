@@ -3,55 +3,70 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { listConversations } from "@/lib/api";
+import { categorizeError, type ApiErrorCategory } from "@/lib/apiErrors";
+import type { ConversationSummary } from "@/lib/types";
 import MeridianMark from "./MeridianMark";
 import AccountFooterPopover from "./AccountFooterPopover";
 import SettingsFooterPopover from "./SettingsFooterPopover";
+import HistorySection, { type HistorySectionData } from "./HistorySection";
 
-// Prompt 32 Phase 1 -- collapsible left mode rail. Three surfaces only, per
-// the prompt's literal scope (Standards Specialist / Calculators / Knowledge
-// Hub) -- Workspace is deliberately NOT included here even though it's
-// documented elsewhere as Meridian's primary product surface; omitted on
-// explicit instruction rather than by oversight. Settings is not a rail
-// item either -- it folds into ContextBar.tsx's account section instead.
+// App shell consolidation: the single sidebar. Replaces the prior three-
+// region chrome (this feature rail, the separate QueryHistoryPanel.tsx
+// history sidebar, and ContextBar.tsx's top bar -- both now deleted) with
+// one column, four regions, top to bottom:
+//   1. Brand mark
+//   2. Primary navigation (one list now -- the old RAIL_ITEMS/
+//      PROVISIONAL_ITEMS split, with its own divider and muted styling for
+//      the "provisional" tier, is gone; every entry reads the same way)
+//   3. Conversation history (HistorySection.tsx) -- the ONLY scroller.
+//      Takes the remaining flexible height (flex-1 min-h-0) between fixed
+//      regions 2 and 4.
+//   4. Pinned bottom region -- account/settings popovers + the pin control,
+//      always visible regardless of how region 3 scrolls.
 //
-// Knowledge Hub RETARGETED (Knowledge Hub migration Phase 4) from an
-// external link to the Streamlit process to the internal /knowledge Next.js
-// route -- retarget only, per that phase's explicit instruction not to
-// restructure this rail. Streamlit's Manage mode (authoring) is still
-// reachable -- from within the /knowledge page itself now, via
-// lib/api.ts's KNOWLEDGE_HUB_URL, not from here.
+// The outer <aside> is h-screen (a hard viewport-height bound), not
+// min-h-screen -- region 3's flex-1 + min-h-0 + overflow-y-auto only
+// actually constrains and scrolls internally if the PARENT has a bounded
+// height; min-h-screen would let the whole column grow past the viewport
+// instead, which is exactly the "history pushes the bottom region
+// off-screen" failure this prompt's Phase 1 explicitly rules out.
+//
+// History is now GLOBAL (every route), not Standards-only -- Phase 0's
+// recon flagged this as the one real architectural fork the prompt's own
+// spec resolves unambiguously ("one sidebar... conversation history
+// directly below Precedents", not a route-conditional region).
+//
+// StandardsLayoutContext / the old historyCollapsed mechanism (Chat.tsx
+// asking QueryHistoryPanel to hide itself to recover width for the PDF
+// source viewer) is DELETED, not preserved -- the structural reason for it
+// no longer exists. That mechanism existed because QueryHistoryPanel was a
+// SEPARATE ~256px column competing with Chat's own content area for the
+// same horizontal budget the PDF viewer also needed. Now that history
+// lives inside this rail's own fixed 60-210px footprint (a vertical
+// sub-region, not extra horizontal width), the content area's available
+// width is [viewport - rail width] regardless of history's scroll state --
+// there is nothing left to recover. See HistorySection.tsx / Chat.tsx for
+// the removal on that side.
+const PIN_STORAGE_KEY = "meridian.rail.pinned";
 
 interface RailItem {
   key: string;
   label: string;
-  // Shorter label for the mobile bottom bar (Phase 3) -- "Knowledge Hub"
-  // wraps awkwardly in a narrow bottom-bar cell, unlike the full labels
-  // which have the full expanded rail width (210px) to work with.
-  shortLabel: string;
   href: string;
-  external?: boolean;
 }
 
-const RAIL_ITEMS: RailItem[] = [
-  { key: "standards", label: "Standards Specialist", shortLabel: "Standards", href: "/" },
-  { key: "calculators", label: "Calculators", shortLabel: "Calculators", href: "/calculators" },
-  { key: "knowledge-hub", label: "Knowledge Hub", shortLabel: "Knowledge", href: "/knowledge" },
-];
-
-// Provisional, self-contained sidebar entries -- MINIMAL additions that
-// respect this rail (Prompt 32) rather than restructure it. Deliberately NOT
-// merged into RAIL_ITEMS above (that 3-item set is Prompt 32's own literal
-// scope, Workspace omitted on purpose -- adding more peers there would be
-// exactly the "pre-empt/restructure the nav-rail layout" that prompt was
-// told not to do) and deliberately NOT added to the mobile bottom bar below
-// (same reason -- that 3-tab layout is also Prompt 32's design, unmodified
-// here). Rendered in their own small block, below a divider, so adding,
-// removing, or relocating any one of them (e.g. once Drawings/Precedents
-// fold into the migrated Knowledge Hub) is a one-array, one-block change,
-// not a rail-wide edit.
-const PROVISIONAL_ITEMS: RailItem[] = [
-  { key: "drawings", label: "Drawing Library", shortLabel: "Drawings", href: "/drawings" },
-  { key: "precedents", label: "Precedents", shortLabel: "Precedents", href: "/precedents" },
+// One list now, ending with Precedents per this prompt's explicit spec --
+// the old RAIL_ITEMS/PROVISIONAL_ITEMS split (a "Prompt 32 literal scope"
+// vs. "provisional, added later" distinction) no longer has a UI
+// consequence, only a historical one; kept as a single comment, not a
+// second array.
+const NAV_ITEMS: RailItem[] = [
+  { key: "standards", label: "Standards Specialist", href: "/" },
+  { key: "calculators", label: "Calculators", href: "/calculators" },
+  { key: "knowledge-hub", label: "Knowledge Hub", href: "/knowledge" },
+  { key: "drawings", label: "Drawing Library", href: "/drawings" },
+  { key: "precedents", label: "Precedents", href: "/precedents" },
 ];
 
 function PrecedentsIcon() {
@@ -74,8 +89,6 @@ function DrawingsIcon() {
     </svg>
   );
 }
-
-const PIN_STORAGE_KEY = "meridian.rail.pinned";
 
 function StandardsIcon() {
   return (
@@ -135,6 +148,48 @@ function PinIcon({ pinned }: { pinned: boolean }) {
   );
 }
 
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NavList({ expanded, pathname, onNavigate }: { expanded: boolean; pathname: string | null; onNavigate?: () => void }) {
+  return (
+    <nav aria-label="Main navigation" className="flex flex-col gap-0.5 px-2 mt-1">
+      {NAV_ITEMS.map((item) => {
+        const Icon = ICONS[item.key];
+        const isActive = pathname === item.href;
+        return (
+          <Link
+            key={item.key}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={isActive ? "page" : undefined}
+            title={!expanded ? item.label : undefined}
+            className={`flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 ${
+              isActive ? "bg-normative text-on-normative" : "text-text-primary hover:bg-surface"
+            }`}
+          >
+            <span className="shrink-0 flex items-center justify-center w-6 h-6">
+              <Icon />
+            </span>
+            <span
+              className={`whitespace-nowrap overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
+                expanded ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              {item.label}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export default function AppRail() {
   const pathname = usePathname();
   const [pinned, setPinned] = useState(false);
@@ -144,6 +199,64 @@ export default function AppRail() {
   // so touch devices never get a stuck "hover" state with no corresponding
   // pointer-leave event.
   const [finePointer, setFinePointer] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // History fetch/state lives HERE, once, rather than inside HistorySection
+  // itself -- see HistorySection.tsx's own module docstring for why: it's
+  // rendered in two places (desktop column, mobile drawer) and only one is
+  // ever visually relevant, but the desktop <aside> stays mounted (just
+  // CSS-hidden) even on a narrow viewport, so two self-fetching instances
+  // would double the request frequency for no reason. One fetch, two
+  // render locations -- same property the old single-component
+  // QueryHistoryPanel had via its shared `listBody` variable.
+  const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
+  const [errorInfo, setErrorInfo] = useState<{ category: ApiErrorCategory; message: string } | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+
+  function refetchHistory({ showLoading = conversations === null }: { showLoading?: boolean } = {}) {
+    if (showLoading) {
+      setHistoryLoading(true);
+      setErrorInfo(null);
+    }
+    listConversations()
+      .then((c) => {
+        setConversations(c);
+        setErrorInfo(null);
+        setHistoryLoading(false);
+      })
+      .catch((err) => {
+        setErrorInfo(categorizeError(err));
+        setHistoryLoading(false);
+      });
+  }
+
+  // Refetch on every navigation app-wide -- cheap, and picks up a
+  // conversation created moments ago on the previous route. Unlike the old
+  // QueryHistoryPanel (scoped to the Standards route group), this now
+  // fires everywhere, matching history's new always-mounted status.
+  useEffect(() => {
+    Promise.resolve().then(() => refetchHistory());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  // A fresh "/" chat's first turn creates a conversation server-side
+  // without any navigation happening (the URL stays at "/") -- Chat.tsx
+  // fires this event the moment it learns the new conversation_id so
+  // history picks it up without the user having to navigate or refresh.
+  useEffect(() => {
+    function onUpdate() {
+      refetchHistory();
+    }
+    window.addEventListener("meridian:conversation-updated", onUpdate);
+    return () => window.removeEventListener("meridian:conversation-updated", onUpdate);
+  }, []);
+
+  const historyData: HistorySectionData = {
+    conversations,
+    errorInfo,
+    loading: historyLoading,
+    onRetry: () => refetchHistory({ showLoading: true }),
+  };
 
   useEffect(() => {
     setPinned(localStorage.getItem(PIN_STORAGE_KEY) === "true");
@@ -157,6 +270,13 @@ export default function AppRail() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // Close the drawer on every navigation -- a selected row/nav item means
+  // the user is done with it. Deferred to a microtask, matching the
+  // established pattern for setState-in-effect elsewhere in this codebase.
+  useEffect(() => {
+    Promise.resolve().then(() => setDrawerOpen(false));
+  }, [pathname]);
+
   function togglePin() {
     setPinned((prev) => {
       const next = !prev;
@@ -169,179 +289,126 @@ export default function AppRail() {
 
   return (
     <>
-    <aside
-      aria-label="Main navigation"
-      onMouseEnter={() => setHovering(true)}
-      onMouseLeave={() => setHovering(false)}
-      className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-surface-recessed transition-[width] duration-200 ease-out motion-reduce:transition-none ${
-        expanded ? "w-[210px]" : "w-[60px]"
-      }`}
-    >
-      <Link href="/" className="flex items-center gap-2.5 px-4 py-4 shrink-0 overflow-hidden">
-        <span className="font-display font-semibold text-normative shrink-0">
-          <MeridianMark size="xl" />
-        </span>
-        <span
-          className={`font-display font-semibold text-lg text-normative whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none ${
-            expanded ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          Meridian
-        </span>
-      </Link>
-
-      <nav className="flex flex-col gap-0.5 px-2 mt-1">
-        {RAIL_ITEMS.map((item) => {
-          const Icon = ICONS[item.key];
-          const isActive = !item.external && pathname === item.href;
-          const content = (
-            <>
-              <span className="shrink-0 flex items-center justify-center w-6 h-6">
-                <Icon />
-              </span>
-              <span
-                className={`whitespace-nowrap overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
-                  expanded ? "opacity-100" : "opacity-0"
-                }`}
-              >
-                {item.label}
-              </span>
-            </>
-          );
-          const className = `flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 ${
-            isActive ? "bg-normative text-on-normative" : "text-text-primary hover:bg-surface"
-          }`;
-
-          return item.external ? (
-            <a
-              key={item.key}
-              href={item.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={className}
-              title={!expanded ? item.label : undefined}
-            >
-              {content}
-            </a>
-          ) : (
-            <Link
-              key={item.key}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={className}
-              title={!expanded ? item.label : undefined}
-            >
-              {content}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* Provisional -- see PROVISIONAL_ITEMS comment above. */}
-      <div className="mx-3 my-1 border-t border-rule" aria-hidden="true" />
-      <nav className="flex flex-col gap-0.5 px-2">
-        {PROVISIONAL_ITEMS.map((item) => {
-          const Icon = ICONS[item.key];
-          const isActive = pathname === item.href;
-          const className = `flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 ${
-            isActive ? "bg-normative text-on-normative" : "text-text-muted hover:bg-surface hover:text-text-primary"
-          }`;
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={className}
-              title={!expanded ? item.label : undefined}
-            >
-              <span className="shrink-0 flex items-center justify-center w-6 h-6">
-                <Icon />
-              </span>
-              <span
-                className={`whitespace-nowrap overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
-                  expanded ? "opacity-100" : "opacity-0"
-                }`}
-              >
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* Account & Settings Chrome Rework, Phase 3 -- footer region, two
-          controls in this order: Account, then Settings. Both open a
-          popover, neither navigates. Collapsed state (60px, icon-only,
-          title tooltip) follows the exact same pattern as the Pin control
-          directly below and every nav item above -- FooterPopoverButton
-          takes the same `expanded` prop RAIL_ITEMS' own rendering already
-          threads through this component. Desktop-only, like the rest of
-          this <aside> (hidden md:flex) -- the mobile bottom tab bar has no
-          footer region at all (see Phase 0 recon) and is unchanged here;
-          mobile's account entry point remains ContextBar.tsx's top-right
-          link, itself untouched and still visible at every breakpoint. */}
-      <div className="mt-auto px-2 pb-1 flex flex-col gap-0.5">
-        <AccountFooterPopover expanded={expanded} />
-        <SettingsFooterPopover expanded={expanded} />
-      </div>
-
-      <div className="px-2 pb-3">
-        <button
-          type="button"
-          onClick={togglePin}
-          aria-pressed={pinned}
-          title={pinned ? "Unpin sidebar" : "Pin sidebar open"}
-          className="flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm text-text-muted hover:bg-surface hover:text-normative transition-colors w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1"
-        >
-          <span className="shrink-0 flex items-center justify-center w-6 h-6">
-            <PinIcon pinned={pinned} />
+      {/* Desktop -- persistent column, h-screen so region 3 (history) is
+          the only scroller; regions 1/2/4 stay fixed and the bottom region
+          never gets pushed off-screen regardless of history length. */}
+      <aside
+        aria-label="Main navigation"
+        onMouseEnter={() => setHovering(true)}
+        onMouseLeave={() => setHovering(false)}
+        className={`hidden md:flex flex-col h-screen shrink-0 border-r border-rule bg-surface-recessed transition-[width] duration-200 ease-out motion-reduce:transition-none ${
+          expanded ? "w-[210px]" : "w-[60px]"
+        }`}
+      >
+        <Link href="/" className="flex items-center gap-2.5 px-4 py-4 shrink-0 overflow-hidden">
+          <span className="font-display font-semibold text-normative shrink-0">
+            <MeridianMark size="xl" />
           </span>
           <span
-            className={`whitespace-nowrap overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
+            className={`font-display font-semibold text-lg text-normative whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none ${
               expanded ? "opacity-100" : "opacity-0"
             }`}
           >
-            {pinned ? "Unpin" : "Pin open"}
+            Meridian
           </span>
-        </button>
-      </div>
-    </aside>
+        </Link>
 
-    {/* Phase 3 -- below tablet, the persistent rail collapses to a fixed
-        bottom tab bar. No hover/pin here -- a bottom bar is always fully
-        labelled and always visible, so there's nothing to expand. */}
-    <nav
-      aria-label="Main navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-20 flex border-t border-rule bg-surface-recessed"
-    >
-      {RAIL_ITEMS.map((item) => {
-        const Icon = ICONS[item.key];
-        const isActive = !item.external && pathname === item.href;
-        const className = `flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 ${
-          isActive ? "text-normative font-medium" : "text-text-muted"
-        }`;
-        const content = (
-          <>
-            <Icon />
-            <span>{item.shortLabel}</span>
-          </>
-        );
-        return item.external ? (
-          <a key={item.key} href={item.href} target="_blank" rel="noopener noreferrer" className={className}>
-            {content}
-          </a>
-        ) : (
-          <Link
-            key={item.key}
-            href={item.href}
-            aria-current={isActive ? "page" : undefined}
-            className={className}
+        <NavList expanded={expanded} pathname={pathname} />
+
+        <HistorySection expanded={expanded} pathname={pathname} data={historyData} />
+
+        <div className="shrink-0 px-2 pb-1 pt-1 flex flex-col gap-0.5">
+          <AccountFooterPopover expanded={expanded} />
+          <SettingsFooterPopover expanded={expanded} />
+        </div>
+
+        <div className="shrink-0 px-2 pb-3">
+          <button
+            type="button"
+            onClick={togglePin}
+            aria-pressed={pinned}
+            title={pinned ? "Unpin sidebar" : "Pin sidebar open"}
+            className="flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm text-text-muted hover:bg-surface hover:text-normative transition-colors w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1"
           >
-            {content}
-          </Link>
-        );
-      })}
-    </nav>
+            <span className="shrink-0 flex items-center justify-center w-6 h-6">
+              <PinIcon pinned={pinned} />
+            </span>
+            <span
+              className={`whitespace-nowrap overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
+                expanded ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              {pinned ? "Unpin" : "Pin open"}
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile -- no persistent chrome at all (no top bar, no bottom tab
+          bar) -- a single small floating trigger opens the same four
+          regions as a full drawer. Replaces BOTH of the old separate
+          mobile patterns (AppRail's bottom tab bar, QueryHistoryPanel's own
+          trigger-bar+overlay) with one. Fixed positioning, small footprint,
+          top-left -- conventional "open menu" placement, and deliberately
+          not overlapping the composer/content area at any width. */}
+      <button
+        type="button"
+        onClick={() => setDrawerOpen(true)}
+        aria-label="Open menu"
+        aria-haspopup="dialog"
+        aria-expanded={drawerOpen}
+        className="md:hidden fixed top-3 left-3 z-40 flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-rule text-text-primary shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1"
+      >
+        <MenuIcon />
+      </button>
+
+      {drawerOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            className="absolute inset-0 bg-scrim"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            aria-label="Main navigation"
+            className="relative w-72 max-w-[85vw] h-full bg-surface-recessed flex flex-col shadow-xl"
+          >
+            <div className="flex items-center justify-between px-4 py-4 shrink-0">
+              <Link href="/" onClick={() => setDrawerOpen(false)} className="flex items-center gap-2.5">
+                <span className="font-display font-semibold text-normative">
+                  <MeridianMark size="xl" />
+                </span>
+                <span className="font-display font-semibold text-lg text-normative">Meridian</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close menu"
+                className="text-text-muted hover:text-normative transition-colors p-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <NavList expanded pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+
+            <HistorySection
+              expanded
+              pathname={pathname}
+              data={historyData}
+              onNavigate={() => setDrawerOpen(false)}
+            />
+
+            {/* No pin control here -- "pin the rail open" is a hover-peek
+                concept specific to the desktop rail; the drawer is already
+                either fully open or fully closed, nothing to pin. */}
+            <div className="shrink-0 px-2 pb-3 pt-1 flex flex-col gap-0.5">
+              <AccountFooterPopover expanded />
+              <SettingsFooterPopover expanded />
+            </div>
+          </aside>
+        </div>
+      )}
     </>
   );
 }

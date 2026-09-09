@@ -1,0 +1,55 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 5450.38it/s]
+[1mBertModel LOAD REPORT[0m from: BAAI/bge-small-en-v1.5
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+C:\Users\Lachlan\Documents\Programming\Xpert\meridian\rag\indexer.py:669: UserWarning: No PDF files found in 'documents\firm_knowledge'. Add licensed PDFs to this folder then run rebuild_index().
+  result[category] = build_or_load_index(docs_dir, index_dir)
+Loading 'standards' index ...
+  Loading existing index from 'index_storage\standards' ...
+  Index loaded from 'index_storage\standards'.
+  Repopulated node cache: 4660 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+Loading 'design_guides' index ...
+  Loading existing index from 'index_storage\design_guides' ...
+  Index loaded from 'index_storage\design_guides'.
+  Repopulated node cache: 1978 nodes
+  Custom node cache: 377 nodes for 'AS 1668.2-2012'
+  Custom node cache: 9 nodes for 'AS 1668.4-2012'
+  Custom node cache: 304 nodes for 'AS/NZS 3500.1:2021'
+  Custom node cache: 661 nodes for 'AS/NZS 3500.2:2021'
+  Custom node cache: 407 nodes for 'AS/NZS 3500.3:2021'
+  Custom node cache: 319 nodes for 'AS/NZS 3500.4:2021'
+  Custom node cache: 1623 nodes for 'NCC 2022 Volume One'
+  Custom node cache: 492 nodes for 'NCC 2022 Volume Two'
+  Custom node cache: 468 nodes for 'NCC 2022 Volume Three'
+  Custom node cache: 1978 nodes for 'AIRAH Technical Handbook 4th Edition'
+Loading 'firm_knowledge' index ...
+Indexes ready: standards, design_guides
+No documents yet for: firm_knowledge
+Volume Two clause_ids starting with B (section B does not exist in Vol Two): []
+
+=== Searching literal "B2D5" against Volume Three retriever (correct scope) ===
+resource module not available on Windows
+  [custom retriever] BM25 over 468 nodes for 'NCC 2022 Volume Three' (top_k=3)
+  [0] clause_id='NSW::B2D5' doc='NCC 2022 Volume Three'
+  [1] clause_id='VIC::B2D5' doc='NCC 2022 Volume Three'
+  [2] clause_id='SA::B2D5' doc='NCC 2022 Volume Three'
+
+=== Confirm Volume Two retriever cannot produce a B2D5 hit (no such clause exists there) ===
+  [custom retriever] BM25 over 492 nodes for 'NCC 2022 Volume Two' (top_k=3)
+  [0] clause_id='Schedule1::main' doc='NCC 2022 Volume Two'
+  [1] clause_id='SA::H9D3' doc='NCC 2022 Volume Two'
+  [2] clause_id='Schedule1::main' doc='NCC 2022 Volume Two'
