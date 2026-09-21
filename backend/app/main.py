@@ -24,6 +24,7 @@ from db import announce_mode, check_connection
 from backend.app.denial_logging import log_denial
 from backend.app.entitlements import EntitlementError, UnknownTenantError
 from backend.app.jwt_verify import AuthenticationError
+from backend.app.pg_store import check_persistence_path
 from backend.app.routers import (
     calc_chains,
     calc_extraction,
@@ -71,6 +72,15 @@ async def lifespan(app: FastAPI):
     # now caught here, at boot, instead of silently waiting for the first
     # real request to hit one of the eight Postgres-backed modules.
     check_connection()
+    # Silent failure audit, Phase 3: check_connection() above proves
+    # connectivity only (SELECT 1) -- it never touches the tables/trigger
+    # persist_query() actually writes through. This proves the write path
+    # itself is usable (table shapes, INSERT grants, the
+    # messages_bump_conversation trigger) via a rollback-only transaction,
+    # so a broken persistence path halts the app at boot instead of
+    # failing silently on every completed query afterward. See
+    # pg_store.check_persistence_path()'s own docstring.
+    check_persistence_path()
     warm_up()  # loads indexes (FAISS if present) + builds the standard agent
     yield
 

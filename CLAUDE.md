@@ -506,7 +506,10 @@ boot, not on whatever request happens to hit it first. Both are called explicitl
 `backend/app/main.py`'s `lifespan()` (before `warm_up()`) and from `utils/knowledge_cards.py`'s own
 import-time block (Streamlit has no lifespan hook of its own) — never automatically inside
 `get_connection()` itself, since "at startup" means tied to the process's real startup point, not to
-whenever the first query happens to run.
+whenever the first query happens to run. `lifespan()` also calls `pg_store.check_persistence_path()`
+right after `check_connection()` — `SELECT 1` proves connectivity only, never the actual
+tables/trigger/grants the write path depends on; see "Silent Failure Audit" below for what it checks
+and why connectivity and write-path health are genuinely separate questions.
 
 **Enforced, not remembered:** `scripts/check_single_db_factory.py` (grep-based, zero dependencies) fails
 CI (`.github/workflows/db-factory-check.yml`, runs on every push/PR to `main`) if any `.py` file under
@@ -543,7 +546,7 @@ problem.
 
 Both stay live — one is not a migration path for the other. Postgres schema: `public.conversations` (`id`, `tenant_id` FK, `title`, `primary_standard`, timestamps) and `public.messages` (`id`, `conversation_id` FK ON DELETE CASCADE, `role` CHECK IN `('user','assistant')`, `content`, `payload jsonb` — sources/calculations/route/route_confidence/detected_standards/binding_mode/corpus_watermark/query_id). An AFTER INSERT trigger bumps the parent conversation's `updated_at`. RLS is enabled with no policies — FastAPI reads via the service-role key (bypasses RLS), so this is defense-in-depth only; access control is still `RequestContext`/`corpus_gate`.
 
-`pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
+`pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). That failure is no longer silent, though — see "Silent Failure Audit" below for what it's logged/counted/surfaced as instead, and why "must not fail the query" and "must not be visible at all" are different requirements. `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
 
 `GET /conversations`/`GET /conversations/{id}` now have a real frontend consumer — `AppRail.tsx`'s `HistorySection.tsx` (App Shell Consolidation) — this store is no longer write-only in practice; the line above stating otherwise was stale.
 
@@ -556,6 +559,103 @@ console on every failure, and warns loudly at module load if the resolved `NEXT_
 doesn't match the page's own origin — both specifically so the next occurrence of this failure class,
 whatever its real cause, identifies itself immediately instead of requiring the same from-the-wire
 diagnosis again. The user-facing message is unaffected either way.
+
+---
+
+## Silent Failure Audit — Write-Path Failure Visibility
+
+**The incident this closes.** The connection-factory outage documented above (`pg_store.py` keeping a
+stale connection recipe) took out both the read path and the write path at the same time. Only the read
+path said so — `GET /conversations` threw and surfaced a visible 500. The write path's own `try/except`
+in `dual_logging.py` caught the identical failure and printed it to stderr: not leveled, not counted, not
+surfaced to the user. Queries silently stopped saving for an unknown window until the read-path symptom
+got reported separately and the two were connected by re-deriving the affected window empirically
+(cross-referencing `logs/query_log.jsonl` against live Postgres via `payload->>'query_id'`, not from git
+history — there was only ever one commit for `pg_store.py`, already broken).
+
+**The rule: the `try/except` on a write path stays. The silence goes.** A caught exception that
+persists/logs data must never be swallowed to a bare `print()`/`pass` — it must route through
+`persistence_failures.record_persistence_failure(operation, exc, **context)` (repo root, alongside
+`db.py` and for the same reason — imported bare by both `backend/app/*.py` and `utils/*.py`, which has
+no dependency on `backend/`). It logs at real `ERROR` level via Python's stdlib `logging` module — a
+deliberate, narrowly scoped departure from this codebase's otherwise-universal `print(..., file=sys.stderr)`
+convention, introduced only for this mechanism, not applied retroactively to pre-existing print
+statements elsewhere — and increments a per-operation counter (`_failure_counts`, a module-level dict
+behind a `threading.Lock()`) so a single blip is distinguishable from a sustained outage without reading
+logs line by line. `GET /health`'s `persistence_failures` field exposes the live counts
+(`get_persistence_failure_counts()`) — absent key = that operation has never failed since process
+startup; counts reset on restart, deliberately (this answers "is this happening right now," not "what's
+the all-time total").
+
+**"Must not fail the user's request" and "must not be visible" are different requirements — only the
+first one holds, and conflating them is the exact mistake that shipped.** The answer already streamed;
+a persistence failure must never turn into an error response — the try/except's presence is correct, not
+the defect. But the user must still be able to tell, quietly, that this specific turn wasn't saved. Every
+write-path swallow Phase 0 of this audit surfaced got the same treatment, not just `persist_query()`:
+
+| Site | Was | Now |
+|---|---|---|
+| `utils/query_logger.py` (`log_query`, `log_calc_extract`, `log_calc_execute`, `log_citation_click`) | `print(..., file=sys.stderr)` | `record_persistence_failure("query_logger.<fn>", exc, query_id=...)` |
+| `backend/app/dual_logging.py` (`pg_store.persist_query()`) | `print(..., file=sys.stderr)` | `record_persistence_failure("pg_store.persist_query", exc, query_id=..., tenant_id=..., conversation_id=...)` |
+| `backend/app/denial_logging.py` (`log_denial`) | bare `except Exception: pass` — completely silent | `record_persistence_failure("denial_logging.log_denial", exc, reason=..., user_id=..., tenant_id=...)` |
+| `frontend/components/workspace/WorkspaceConversation.tsx`'s `persist()` (`POST /projects/{id}/messages`) | `.catch(() => {})` — completely silent | sets `historyNotSaved` on the message so the render below can surface it |
+
+**A second, previously-undiscovered defect was found and fixed in the same pass, not named by the
+original audit but the exact mirror-image of its concern**: `dual_logging.py`'s call to
+`usage_logger.log_query_response()` had *no* `try/except` at all — the opposite problem, not swallowed
+but unguarded, so a `sessions.jsonl` write hiccup (a background logging concern) would propagate up
+through `log_completed_query()` and get caught by `routers/query.py`'s outer `except Exception` guard,
+mis-surfacing as a full SSE `"error"` event to a user who already had their complete, correct answer.
+Fixed by giving it its own `try/except` routed through `record_persistence_failure()`, same as every
+other site — `log_completed_query()`'s return type is now honestly `tuple[str | None, str | None]`;
+`log_id` was previously documented as "always a non-empty string," which was true only because this
+exact failure mode hadn't been considered.
+
+**The user-visible signal.** `"done"` SSE event's `conversation_id` (already nullable, pre-existing —
+see "Conversation Persistence" above) and `log_id` (newly nullable) are the two failure signals; both
+flow through untouched (`null` serializes correctly, no frontend logic change needed for the JSON shape
+itself). `Chat.tsx` renders a `role="status"` (never `role="alert"` — that's reserved for stream
+failures, see "Standards Specialist Theming") notice — "Not saved to conversation history — this answer
+is still complete and correct" — when `done.conversation_id === null`.
+
+**`WorkspaceConversation.tsx` deliberately does NOT reuse that same check.** Its actual saved history is
+`conversations_store.py`'s project-scoped store (`POST /projects/{id}/messages`, client-driven,
+completely independent of `pg_store`) — `done.conversation_id` is pg_store's tenant-scoped store, which
+this surface has never had a frontend consumer for (see "Conversation Persistence"). Reusing Chat.tsx's
+check here would have been actively misleading: a pg_store failure says nothing about whether
+Workspace's real save succeeded. While wiring this, a second, previously-undiscovered silent swallow was
+found in `WorkspaceConversation.tsx`'s own `persist()` — its `.catch(() => {})` matched the exact pattern
+this whole audit exists to close, just in the frontend. Fixed the same way: still swallowed (a failed
+history save must not break the live conversation), no longer invisible — sets `historyNotSaved` on the
+message, rendered as "Not saved to project history — this answer is still complete and correct," keyed
+off the write path that's actually relevant to this surface.
+
+**Recovering what was already lost.** `_silent_failure_audit_phase2_reconcile.py` (repo root, disposable,
+same one-off-script convention as `_knowledge_hub_phase2_migrate_data.py` — dry-run by default,
+`--execute` required to write) backfilled every `logs/query_log.jsonl` entry with a real `tenant_id` and
+no error that had no matching Postgres row (`payload->>'query_id'` cross-reference) — 24 records across
+two tenants, recovered 24/24. It does **not** reconstruct `sources`/`calculations`/`detected_standards` —
+`query_log.jsonl` never captured that data outside Postgres, and every reconciled payload says so
+explicitly (`"reconciled": true` + a `reconciliation_note` field) rather than defaulting those to `[]`
+and letting a future reader mistake "unknown" for "genuinely had none." Conversation grouping is also
+unrecoverable (`QueryRecord` carries no conversation/session linkage) — every reconciled query became its
+own standalone single-turn conversation. Idempotent: safe to re-run, verified live (0 reconcilable on a
+second dry-run immediately after execution, and again after Phase 3's own testing).
+
+**Boot-time detection of the write path itself, not just connectivity.** `db.py`'s `check_connection()`
+(above) proves a connection can be opened and a trivial query run — it never touches the tables the write
+path actually depends on. `pg_store.check_persistence_path()`, called from `backend/app/main.py`'s
+`lifespan()` right after `check_connection()`, runs the exact `INSERT` shape `persist_query()` uses
+(`conversations` → `messages` ×2, exercising the `messages_bump_conversation` trigger for real) against a
+real tenant pulled from `public.tenants`, inside a rollback-only transaction — proves table shapes,
+`INSERT` grants, and the trigger are all intact, then leaves zero trace. A genuinely broken write path
+(missing table, broken trigger, insufficient grant, schema drift) now halts the app at boot, same as a
+broken connection already does, instead of failing silently on every completed query afterward. If
+`public.tenants` has zero rows (a genuinely fresh install with nothing to test against), it logs and
+returns rather than raising — that's not a broken persistence path, there's nothing to exercise yet.
+Verified live via `_silent_failure_audit_phase4_verify.py` (repo root, disposable): a forced write-path
+failure raises uncaught through `check_persistence_path()` while still closing/rolling back the
+connection; the zero-tenant-rows branch returns cleanly without attempting a write.
 
 ---
 
@@ -1397,6 +1497,7 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 - **Never delete the Streamlit Knowledge Hub** — it remains the sole write-path (upload, index management, card add/edit/delete) until a dedicated write-path prompt lands for Next.js. Do not decommission or unlink it as a side effect of unrelated work.
 - **The Next.js Knowledge Hub (`/knowledge`) is read-only** — no add/edit/delete UI, no write endpoint. Do not add one without that being its own deliberate, separately-authorised prompt — see "Deferred" in the Knowledge Hub section below.
 - **Postgres connections are constructed in exactly one module: `db.py`.** Never write a second `psycopg2.connect(...)` call or a local `_connect()` helper anywhere else — import `get_connection()` from `db.py` instead. This rule exists because it was violated once already: `entitlements.py` fixed a broken connection recipe and `pg_store.py` silently kept the old one, which took down `GET /conversations` in production-shaped conditions. `scripts/check_single_db_factory.py` enforces this in CI — see "Postgres Connections" above for the full incident, the three connection modes, and the no-fallback-between-modes rule.
+- **A `try/except` on a write path must never swallow silently — route it through `persistence_failures.record_persistence_failure(operation, exc, **context)`.** The `try/except` itself is correct and must stay (a persistence failure must never fail the user's already-completed request); a bare `print()`/`pass` in its place is the defect, not the catch. This rule exists because the connection-factory outage above took out the write path identically to the read path, but only the read path said so — the write path's swallow hid it until the two symptoms were connected separately. See "Silent Failure Audit" below for the full incident, every site fixed, and the "must not fail" vs "must not be visible" distinction that governs this.
 - **Calc-chain clause resolution has exactly one resolver** — `rag/indexer.py`'s `resolve_clause(document_id, clause_id)` is the sole authority for whether a calc-chain input step's candidate clause reference is known to the corpus. `corpus_gate` is a *different* gate (whole-corpus servability, checked earlier in the request) — never conflate the two, and never add a second resolver or a "trust the typed text" fallback anywhere in `calc_chain_store.py` or its callers.
 - **A calc-chain step may never be persisted `trust_tier='normative'` without a resolved corpus binding with positional provenance** (`document_id`, `clause_id`, and `page` all non-null) — enforced structurally by the `calc_steps_normative_requires_binding` DB CHECK constraint (`supabase/migrations/0006_calc_chains.sql`), not merely by convention in `calc_chain_store.py`. An unresolved or fabricated clause reference must persist `trust_tier='precedent'` + `unverified_reference=true`, never rejected and never upgraded to normative by any later step.
 - **Compute steps invoke calculators only through the existing execute path** — `add_compute_step()` calls `calculators.registry.get_spec()` + `services.calc_extraction.normalise_confirmed_inputs()`, the same functions `POST /calculators/execute` uses, in-process. Never perform model arithmetic or a new/parallel compute path for calc-chain steps.

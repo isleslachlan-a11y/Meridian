@@ -52,6 +52,14 @@ interface DisplayMessage {
   extraction?: CalcExtractionResult;
   // calc_advisory: offer banner (session-only, not persisted to history)
   calcOffer?: CalcOfferEventData;
+  // Silent failure audit: set when persist()'s POST /projects/{id}/messages
+  // fails. This is the write-path that actually matters for Workspace --
+  // NOT DoneEventData.conversation_id, which is pg_store's separate,
+  // tenant-scoped store with no frontend consumer here (see CLAUDE.md's
+  // "Conversation Persistence" section). Previously this failure was
+  // silently swallowed by persist()'s own .catch(); still swallowed (must
+  // not break the live conversation) but no longer invisible.
+  historyNotSaved?: boolean;
 }
 
 // Slim banner rendered on calc_advisory turns — invites the user to follow up
@@ -217,9 +225,13 @@ export default function WorkspaceConversation({
       sources: m.sources ?? [],
       calculations: m.calculations,
     }).catch(() => {
-      // History persistence must never break the live conversation --
-      // same swallow-and-continue principle as the backend's own
-      // logging failure handling.
+      // History persistence must never break the live conversation -- same
+      // swallow-and-continue principle as the backend's own logging failure
+      // handling -- but per the silent failure audit, silent and invisible
+      // are different things. Mark this turn so the render below can tell
+      // the user their answer streamed correctly but this turn's project
+      // history save failed.
+      updateMessage(m.id, { historyNotSaved: true });
     });
   }
 
@@ -384,7 +396,7 @@ export default function WorkspaceConversation({
           case "done": {
             const done = evt.data as unknown as DoneEventData;
             snapshot.route = done.route;
-            snapshot.logId = done.log_id;
+            snapshot.logId = done.log_id ?? undefined;
             snapshot.error = done.error ?? undefined;
             updateMessage(assistantId, {
               streaming: false,
@@ -518,6 +530,15 @@ export default function WorkspaceConversation({
                       <CalcOfferBanner turnText={m.calcOffer.turn_text} onSubmit={submit} />
                     )}
                     {m.error && <p className="text-error text-sm mt-2">⚠ {m.error}</p>}
+                    {!m.streaming && !m.error && m.historyNotSaved && (
+                      // role="status", not error -- the answer above is
+                      // correct and complete; only this turn's save to
+                      // project history failed. See Chat.tsx's identical
+                      // pattern for the reasoning.
+                      <p role="status" className="text-text-muted text-sm mt-2">
+                        Not saved to project history — this answer is still complete and correct.
+                      </p>
+                    )}
                     {followUps.length > 0 && (
                       <div className="flex flex-wrap gap-2 mt-3">
                         {followUps.map((f) => (

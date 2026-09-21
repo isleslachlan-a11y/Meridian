@@ -22,8 +22,21 @@ Public surface:
       Returns the conversation_id (str UUID).
       Callers MUST wrap this in try/except -- a Postgres failure here must
       never surface to the client (streaming already ended).
+
+  check_persistence_path() -> None
+      Silent failure audit Phase 3: boot-time proof that the write path
+      persist_query() actually depends on -- public.conversations,
+      public.messages, the messages_bump_conversation trigger, and this
+      role's INSERT grants on both tables -- is genuinely usable, not just
+      that a connection can be opened. Complements db.py's check_connection()
+      (a bare SELECT 1, proving connectivity/auth/pooler routing only; see
+      that function's own docstring). Call this from backend/app/main.py's
+      lifespan(), right after check_connection(). Raises uncaught on any
+      real failure -- same "halt at boot" behaviour as check_connection().
 """
 from __future__ import annotations
+
+import sys
 
 import psycopg2.extras
 
@@ -202,3 +215,70 @@ def persist_query(
         conn.close()
 
     return conversation_id
+
+
+def check_persistence_path() -> None:
+    """Prove the write path persist_query() depends on is actually usable --
+    table existence, column shapes, this role's INSERT grants, the
+    messages_bump_conversation trigger, and the tenant_id FK -- not merely
+    that a connection can be opened (db.py's check_connection() already
+    proves that, with a bare SELECT 1 that never touches these tables).
+
+    Runs the exact same three-INSERT shape persist_query() uses, against a
+    real tenant_id (any one row from public.tenants), inside a
+    ROLLBACK-only transaction -- so it exercises the trigger for real (a
+    broken trigger function raises synchronously, inside the same INSERT
+    statement that fires it, and that exception propagates here same as
+    any other) while leaving zero trace in the real tables.
+
+    If public.tenants has no rows at all -- a genuinely fresh install with
+    no tenant onboarded yet -- there is nothing to test against and that is
+    not a broken persistence path, so this logs and returns rather than
+    raising. Any other failure (missing table, missing/broken trigger,
+    insufficient grant, schema drift) raises uncaught -- same "halt at
+    boot, not at the first real request" behaviour as check_connection().
+    """
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT tenant_id FROM public.tenants LIMIT 1")
+            row = cur.fetchone()
+            if row is None:
+                print(
+                    "[pg_store] persistence path check skipped -- "
+                    "public.tenants has no rows yet",
+                    file=sys.stderr,
+                )
+                return
+            tenant_id = row[0]
+
+            cur.execute(
+                """
+                INSERT INTO public.conversations (tenant_id, title)
+                VALUES (%s, %s)
+                RETURNING id
+                """,
+                (tenant_id, "__meridian_boot_check__"),
+            )
+            conversation_id = cur.fetchone()[0]
+
+            cur.execute(
+                """
+                INSERT INTO public.messages (conversation_id, role, content)
+                VALUES (%s, 'user', %s)
+                """,
+                (conversation_id, "boot check"),
+            )
+            cur.execute(
+                """
+                INSERT INTO public.messages (conversation_id, role, content, payload)
+                VALUES (%s, 'assistant', %s, %s)
+                """,
+                (conversation_id, "boot check", psycopg2.extras.Json({"boot_check": True})),
+            )
+    finally:
+        # Always rollback, never commit -- this function's entire point is
+        # to prove the write path works without ever actually writing.
+        conn.rollback()
+        conn.close()
+    print("[pg_store] persistence path check passed", file=sys.stderr)

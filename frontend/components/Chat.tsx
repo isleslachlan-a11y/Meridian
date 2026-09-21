@@ -46,6 +46,12 @@ interface DisplayMessage {
   queryId?: string;
   logId?: string;
   error?: string;
+  // Silent failure audit: true only when the "done" event's own
+  // conversation_id came back explicitly null -- the backend's write-path
+  // persist (pg_store.persist_query()) failed after this answer already
+  // streamed successfully. Never inferred from logId/queryId; those two
+  // fail independently (see dual_logging.py's log_completed_query()).
+  notSaved?: boolean;
   // Response animation (backed by real SSE stage events) -- every "stage"
   // SSE event received for this turn, in arrival order. Absent/[] both mean
   // "none yet" to StageProgress.tsx, which itself distinguishes "still
@@ -444,8 +450,9 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
             updateMessage(assistantId, {
               streaming: false,
               route: done.route,
-              logId: done.log_id,
+              logId: done.log_id ?? undefined,
               error: done.error ?? undefined,
+              notSaved: done.conversation_id === null,
             });
             // First turn of a fresh chat has no conversationId yet -- the
             // server creates the row and returns its id here so every
@@ -653,6 +660,17 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
                 )}
                 {m.error && (
                   <p role="alert" className="text-error text-sm mt-2">⚠ {m.error}</p>
+                )}
+                {!m.streaming && !m.error && m.notSaved && (
+                  // role="status", not "alert" -- the answer above is
+                  // correct and complete; only this turn's save to
+                  // conversation history failed. Never dismissible: the
+                  // user should keep seeing this for as long as it's true
+                  // of this specific turn (CLAUDE.md's "role=alert is
+                  // reserved for stream failures" convention).
+                  <p role="status" className="text-text-muted text-sm mt-2">
+                    Not saved to conversation history — this answer is still complete and correct.
+                  </p>
                 )}
                 {!m.streaming && !m.error && m.queryId && m.logId && (
                   <div className="mt-3">

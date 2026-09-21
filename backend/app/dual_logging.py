@@ -15,10 +15,9 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
-import sys
 
 from backend.app.query_logic import QueryOutcome, build_sources_payload
+from persistence_failures import record_persistence_failure
 from utils.query_logger import QueryRecord, compute_stage_timings_ms, log_query
 from utils.usage_logger import log_feedback_with_context, log_query_response
 
@@ -37,14 +36,17 @@ def log_completed_query(
     binding_mode: str = "production",
     corpus_watermark: bool = False,
     conversation_id: str | None = None,
-) -> tuple[str, str | None]:
+) -> tuple[str | None, str | None]:
     """Append to logs/query_log.jsonl and usage_logs/sessions.jsonl, then
     persist both messages to Postgres.
 
-    Returns (log_id, conversation_id).  log_id is always a non-empty string
-    (from the sessions log).  conversation_id is the UUID of the persisted
-    conversation row, or None if the Postgres write failed (file logs always
-    succeed first and independently).
+    Returns (log_id, conversation_id). Both are nullable: log_id is None if
+    the sessions-log write (log_query_response()) failed; conversation_id is
+    None if the Postgres write failed. Neither failure raises -- both are
+    routed through persistence_failures.record_persistence_failure() (logged,
+    counted, never surfaced as a query error) since query_log.jsonl has
+    already been written by this point via log_query() above, which is
+    unconditional and always attempted first.
 
     tenant_id/corpus_id/binding_mode/corpus_watermark (Prompt 30 Phase 3)
     come from the caller's RequestContext -- defaults only exist so this
@@ -91,17 +93,31 @@ def log_completed_query(
     ]
     tools_called = [c.get("tool_name") for c in inst.get("tool_calls", []) if c.get("tool_name")]
 
-    log_id = log_query_response(
-        session_id=session_id,
-        query=clean_query,
-        full_query=outcome.full_query,
-        response=outcome.display_response,
-        response_mode=mode,
-        elapsed_seconds=outcome.elapsed_ms / 1000.0,
-        tools_called=tools_called,
-        project_info=project_info,
-        retrieved_chunk_ids=retrieved_chunk_ids,
-    )
+    # log_query_response() has no internal try/except of its own (unlike
+    # log_query() above) -- it must not be allowed to propagate uncaught,
+    # since the caller (routers/query.py) is already past the "done" event
+    # for the file-log write and would otherwise mis-surface a background
+    # logging hiccup as a full query failure to a user who already has
+    # their answer. log_id is therefore genuinely nullable now, same as
+    # conversation_id below -- callers must not assume it is always set.
+    log_id: str | None = None
+    try:
+        log_id = log_query_response(
+            session_id=session_id,
+            query=clean_query,
+            full_query=outcome.full_query,
+            response=outcome.display_response,
+            response_mode=mode,
+            elapsed_seconds=outcome.elapsed_ms / 1000.0,
+            tools_called=tools_called,
+            project_info=project_info,
+            retrieved_chunk_ids=retrieved_chunk_ids,
+        )
+    except Exception as exc:
+        record_persistence_failure(
+            "usage_logger.log_query_response", exc,
+            query_id=outcome.query_id, session_id=session_id,
+        )
 
     # Postgres persistence -- must come after file logs so a DB failure never
     # prevents query_log.jsonl / sessions.jsonl writes.  Swallowed here; the
@@ -128,7 +144,11 @@ def log_completed_query(
             payload=payload,
         )
     except Exception as exc:
-        print(f"[pg_store] conversation persistence failed: {exc}", file=sys.stderr)
+        record_persistence_failure(
+            "pg_store.persist_query", exc,
+            query_id=outcome.query_id, tenant_id=tenant_id,
+            conversation_id=conversation_id,
+        )
 
     return log_id, resolved_conv_id
 

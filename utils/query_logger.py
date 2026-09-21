@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+from persistence_failures import record_persistence_failure
 
 LOG_PATH = os.path.join("logs", "query_log.jsonl")
 
@@ -135,7 +136,7 @@ def log_query(record: QueryRecord) -> None:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception as exc:
-        print(f"[query_logger] failed to write query log: {exc}", file=sys.stderr)
+        record_persistence_failure("query_logger.log_query", exc, query_id=record.query_id)
 
 
 def log_calc_extract(
@@ -178,7 +179,7 @@ def log_calc_extract(
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:
-        print(f"[query_logger] failed to write calc_extract log: {exc}", file=sys.stderr)
+        record_persistence_failure("query_logger.log_calc_extract", exc, query_id=query_id)
 
 
 def log_calc_execute(
@@ -243,7 +244,7 @@ def log_calc_execute(
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:
-        print(f"[query_logger] failed to write calc_execute log: {exc}", file=sys.stderr)
+        record_persistence_failure("query_logger.log_calc_execute", exc, query_id=query_id)
 
 
 def log_citation_click(
@@ -277,4 +278,4 @@ def log_citation_click(
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:
-        print(f"[query_logger] failed to write citation click: {exc}", file=sys.stderr)
+        record_persistence_failure("query_logger.log_citation_click", exc, query_id=query_id)

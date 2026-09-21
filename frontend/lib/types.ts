@@ -72,7 +72,10 @@ export interface DoneEventData {
   elapsed_ms: number;
   first_token_ms: number | null;
   error: string | null;
-  log_id?: string;
+  // Both null when their respective write-path persist failed (silent
+  // failure audit) -- the backend still streamed the answer successfully.
+  // See dual_logging.py's log_completed_query().
+  log_id?: string | null;
   conversation_id?: string | null;
 }
 
