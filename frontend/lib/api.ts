@@ -29,6 +29,41 @@ import { ApiError, type ApiErrorCategory } from "./apiErrors";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
+// Query-history "Network error" diagnosis (second pass), Phase 3: warn at
+// app startup, not at first failure, if the resolved API base origin
+// differs from the page's own origin.
+//
+// Gated to non-development builds only -- local dev's frontend (:3000) and
+// backend (:8000) are DIFFERENT origins by design (CORS-mediated, see
+// CLAUDE.md's port-pinning note), so this would fire on every single local
+// dev session otherwise, training developers to ignore it. The single-
+// origin production deployment (Caddy fronting both under one hostname,
+// see DEPLOY.md) is the one place same-origin is actually required --
+// there, a mismatch here means NEXT_PUBLIC_API_BASE was baked into the
+// production bundle wrong at build time (see frontend/Dockerfile's own
+// build-arg comment), and would otherwise only surface later as a
+// misleading "Network error"/CORS-looking failure on whichever endpoint a
+// user happens to hit first -- exactly the failure class this whole
+// diagnosis pass was chasing.
+if (typeof window !== "undefined" && process.env.NODE_ENV !== "development") {
+  try {
+    const apiOrigin = new URL(API_BASE).origin;
+    if (apiOrigin !== window.location.origin) {
+      console.warn(
+        `[api.ts] API base origin (${apiOrigin}) differs from the page origin (${window.location.origin}). ` +
+          `In this app's single-origin production deployment these must match -- NEXT_PUBLIC_API_BASE was ` +
+          `almost certainly baked into this build with the wrong value. Every API call will fail (typically ` +
+          `surfacing as a CORS-looking "Network error", not an obviously-configuration error) until this is ` +
+          `fixed and the frontend is rebuilt.`,
+      );
+    }
+  } catch {
+    // API_BASE isn't a valid absolute URL at all -- an even more direct
+    // misconfiguration than an origin mismatch. Fail loud, not silent.
+    console.error(`[api.ts] NEXT_PUBLIC_API_BASE ("${API_BASE}") is not a valid URL.`);
+  }
+}
+
 /** Returns { Authorization: "Bearer <token>" } for the current session,
  *  or {} if there is no active session. The FastAPI backend will 401 in the
  *  latter case, which the proxy will catch and redirect to /login. */
@@ -93,18 +128,48 @@ export async function postDemoRequest(body: DemoRequestBody): Promise<void> {
 
 async function jsonFetch<TResult>(path: string, init?: RequestInit): Promise<TResult> {
   const ah = await authHeaders();
+  const url = `${API_BASE}${path}`;
   // A native fetch() failure (no HTTP response at all -- DNS/connection
   // refused, CORS block, mixed content) throws its own TypeError here,
-  // unmodified -- deliberately not caught/wrapped. That's what makes it
-  // distinguishable downstream (see lib/apiErrors.ts's categorizeError())
-  // from the ApiError this function throws below for a response that DID
-  // arrive, just with a non-ok status.
-  const resp = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...ah },
-  });
+  // unmodified -- deliberately not caught/wrapped as far as categorizeError()
+  // is concerned; the try/catch below only adds a console diagnostic before
+  // rethrowing the SAME error object, it never changes what's thrown or
+  // what category it resolves to.
+  //
+  // Query-history "Network error" diagnosis (second pass): the real root
+  // cause that prompted this logging turned out to be a backend crash
+  // (pg_store.py's own DB connection failing), not a frontend/CORS issue at
+  // all -- but "No Access-Control-Allow-Origin header" and a raw TypeError
+  // here are indistinguishable from a genuine network failure at this
+  // layer, and always will be for some future, different backend bug. This
+  // logging exists so the NEXT occurrence -- whatever its actual cause --
+  // identifies itself immediately in the console (attempted URL, page
+  // origin, status or its absence) instead of requiring this same
+  // from-the-wire investigation again. The user-facing message
+  // (HistorySection.tsx's CATEGORY_LABEL/ERROR_HINT) is completely
+  // unaffected -- this is console-only.
+  let resp: Response;
+  try {
+    resp = await fetch(url, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...ah },
+    });
+  } catch (err) {
+    console.error(
+      `[jsonFetch] No response received for ${url} (page origin: ${window.location.origin}). ` +
+        `Likely causes: backend unreachable/down, a CORS block, or -- as diagnosed for the query-history ` +
+        `"Network error" issue -- an unhandled backend exception, which Starlette returns without CORS ` +
+        `headers, which the browser then reports as a CORS failure regardless of the real cause. Check the ` +
+        `backend process's own terminal/logs for a traceback before assuming this is a frontend problem.`,
+      err,
+    );
+    throw err;
+  }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
+    console.error(
+      `[jsonFetch] ${url} responded ${resp.status} ${resp.statusText} (page origin: ${window.location.origin}).`,
+    );
     const category: ApiErrorCategory =
       resp.status === 401 || resp.status === 403 ? "auth" : resp.status >= 500 ? "server" : "unknown";
     throw new ApiError(extractErrorDetail(data), category, resp.status);
