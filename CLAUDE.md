@@ -467,6 +467,73 @@ Supabase JWT Bearer auth + direct Postgres entitlement reads (`psycopg2`, no ORM
 
 ---
 
+## Postgres Connections
+
+**Every Postgres connection in this project is constructed in exactly one place: `db.py` (repo root).**
+`get_connection()` is the only function anywhere allowed to know a Postgres host, port, or username
+format. `entitlements.py`, `pg_store.py`, `profile_store.py`, `drawings_store.py`, `precedent_store.py`,
+`knowledge_hub_store.py`, `calc_chain_store.py`, and `utils/knowledge_cards.py` all import it — none of
+them construct a connection of their own. **Adding a second connection recipe anywhere else is an
+architectural violation, not a style preference.** This rule exists because it was violated once,
+silently, and took down `GET /conversations` in production-shaped conditions: `entitlements.py` fixed a
+broken direct-connection recipe and documented the fix in its own docstring, but `pg_store.py` kept an
+independent copy of the *old* recipe, and nobody knew the two had diverged until it started throwing
+`psycopg2.OperationalError` on every request. Convention (two files that happen to agree) does not
+prevent this; a single shared factory does.
+
+**Three connection modes** — `MERIDIAN_PG_CONNECTION_MODE`, one of:
+
+| Mode | Path | Supports |
+|---|---|---|
+| `pooler_session` (recommended default) | Supavisor session-mode pooler, port 5432 | IPv4-safe. Full session-level Postgres — `LISTEN`/`NOTIFY`, session-scoped `SET`, advisory locks, cursors spanning transactions. |
+| `pooler_transaction` | Supavisor transaction-mode pooler, port 6543 | IPv4-safe. **No** session-level features — see above. `db.py` refuses to resolve this mode at startup if code requiring one of them exists (`_SESSION_FEATURE_DEPENDENCIES`); none does today. |
+| `direct` | `db.<ref>.supabase.co`, port 5432, user `postgres` | Full session-level Postgres, same as `pooler_session` — but **IPv6-only**. Confirmed not to resolve on at least one real local dev machine; may or may not resolve from a given VPS/region — never assume it works somewhere just because it might. This is the original outage's root cause, still fully supported as a deliberate, explicit choice (e.g. for a pooler incident), never reached by accident. |
+
+**Resolution rules, all structural, not conventions:** missing entirely → the one named default,
+`pooler_session` (`db.py`'s `_DEFAULT_MODE`, set once, never repeated inline elsewhere). Present but not
+one of the three values → `RuntimeError` at resolution time, halting the process — never a warning,
+never a silent fallback to the default. **There is no fallback between modes, ever, anywhere in `db.py`**
+— `get_connection()`'s `psycopg2.connect()` call has no surrounding `try/except`; a failed connection in
+the configured mode raises the real error to the caller, full stop. A pooler outage silently becoming a
+direct connection would be an invisible behaviour change and an unmonitored capacity change — the
+structural prohibition exists so that can't happen, not just so it's unlikely to.
+
+**Startup, not first-request:** `announce_mode()` resolves + validates + logs the active mode once
+(`[db] Postgres connection mode: ...`, stderr — appears in `docker compose logs api`).
+`check_connection()` goes further — one real connection, one `SELECT 1`, through the factory — so a
+genuinely unreachable database (bad password, blocked egress, a paused Supabase project) is caught at
+boot, not on whatever request happens to hit it first. Both are called explicitly from
+`backend/app/main.py`'s `lifespan()` (before `warm_up()`) and from `utils/knowledge_cards.py`'s own
+import-time block (Streamlit has no lifespan hook of its own) — never automatically inside
+`get_connection()` itself, since "at startup" means tied to the process's real startup point, not to
+whenever the first query happens to run.
+
+**Enforced, not remembered:** `scripts/check_single_db_factory.py` (grep-based, zero dependencies) fails
+CI (`.github/workflows/db-factory-check.yml`, runs on every push/PR to `main`) if any `.py` file under
+`backend/`, `utils/`, `scripts/`, or the repo root (excluding `db.py` itself and the disposable,
+`_`-prefixed one-off scripts already exempted elsewhere in this file) constructs a `psycopg2.connect(...)`
+or defines its own `_connect()`. This is the mechanism that would have caught the original incident
+before it shipped.
+
+**Environment configuration:** `MERIDIAN_PG_CONNECTION_MODE` is set explicitly in every environment —
+local dev (`.env.example`), Docker Compose (`.env` on the VPS, read into the `api` container via its
+existing `env_file: .env` — a runtime var, not a `NEXT_PUBLIC_*` build-arg). **Local dev and production
+run the same mode (`pooler_session`) by default, deliberately** — divergent defaults would mean testing
+locally stops validating production behaviour, which is exactly how the original broken recipe survived
+undetected. See `DEPLOY.md`'s own Postgres-connection-mode section for the full per-environment table and
+the pooler-incident switch procedure (including why `docker compose up -d api`, not `restart`, is required
+to pick up a changed value).
+
+**A general lesson from the same incident, worth restating on its own:** a browser console error
+reading "No 'Access-Control-Allow-Origin' header is present" is **not proof CORS is misconfigured.** An
+unhandled backend exception produces the identical symptom — Starlette's `ServerErrorMiddleware` sits
+*outside* `CORSMiddleware` in the stack, so a 500 generated by an exception nothing caught never passes
+back through `CORSMiddleware` and carries no CORS headers at all, indistinguishable from the real thing
+in the browser's console. Check the backend's own logs for a traceback before assuming a frontend/CORS
+problem.
+
+---
+
 ## Conversation Persistence (two independent stores)
 
 | Store | Scope | Driven by | Endpoints |
@@ -478,7 +545,17 @@ Both stay live — one is not a migration path for the other. Postgres schema: `
 
 `pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
 
-**Known gap:** `GET /conversations`/`GET /conversations/{id}` have no frontend consumer yet — this store is currently write-only in practice.
+`GET /conversations`/`GET /conversations/{id}` now have a real frontend consumer — `AppRail.tsx`'s `HistorySection.tsx` (App Shell Consolidation) — this store is no longer write-only in practice; the line above stating otherwise was stale.
+
+`pg_store.py` gets its Postgres connection from `db.py`'s `get_connection()`, same as every other
+Postgres-backed module — see "Postgres Connections" above for the full single-connection-factory rule,
+the incident that produced it, and the general "a CORS error in the console doesn't prove CORS is
+misconfigured" lesson that came out of diagnosing it. `frontend/lib/api.ts`'s `jsonFetch()` logs the
+attempted URL, page origin, and response status (or the raw error, if none arrived at all) to the
+console on every failure, and warns loudly at module load if the resolved `NEXT_PUBLIC_API_BASE` origin
+doesn't match the page's own origin — both specifically so the next occurrence of this failure class,
+whatever its real cause, identifies itself immediately instead of requiring the same from-the-wire
+diagnosis again. The user-facing message is unaffected either way.
 
 ---
 
@@ -1319,6 +1396,7 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 - **`knowledge_cards.json` is a backup only** — Postgres `public.knowledge_cards` is the single source of truth as of the Knowledge Hub migration. Never reintroduce the JSON file as a write target for any code path, present or future.
 - **Never delete the Streamlit Knowledge Hub** — it remains the sole write-path (upload, index management, card add/edit/delete) until a dedicated write-path prompt lands for Next.js. Do not decommission or unlink it as a side effect of unrelated work.
 - **The Next.js Knowledge Hub (`/knowledge`) is read-only** — no add/edit/delete UI, no write endpoint. Do not add one without that being its own deliberate, separately-authorised prompt — see "Deferred" in the Knowledge Hub section below.
+- **Postgres connections are constructed in exactly one module: `db.py`.** Never write a second `psycopg2.connect(...)` call or a local `_connect()` helper anywhere else — import `get_connection()` from `db.py` instead. This rule exists because it was violated once already: `entitlements.py` fixed a broken connection recipe and `pg_store.py` silently kept the old one, which took down `GET /conversations` in production-shaped conditions. `scripts/check_single_db_factory.py` enforces this in CI — see "Postgres Connections" above for the full incident, the three connection modes, and the no-fallback-between-modes rule.
 - **Calc-chain clause resolution has exactly one resolver** — `rag/indexer.py`'s `resolve_clause(document_id, clause_id)` is the sole authority for whether a calc-chain input step's candidate clause reference is known to the corpus. `corpus_gate` is a *different* gate (whole-corpus servability, checked earlier in the request) — never conflate the two, and never add a second resolver or a "trust the typed text" fallback anywhere in `calc_chain_store.py` or its callers.
 - **A calc-chain step may never be persisted `trust_tier='normative'` without a resolved corpus binding with positional provenance** (`document_id`, `clause_id`, and `page` all non-null) — enforced structurally by the `calc_steps_normative_requires_binding` DB CHECK constraint (`supabase/migrations/0006_calc_chains.sql`), not merely by convention in `calc_chain_store.py`. An unresolved or fabricated clause reference must persist `trust_tier='precedent'` + `unverified_reference=true`, never rejected and never upgraded to normative by any later step.
 - **Compute steps invoke calculators only through the existing execute path** — `add_compute_step()` calls `calculators.registry.get_spec()` + `services.calc_extraction.normalise_confirmed_inputs()`, the same functions `POST /calculators/execute` uses, in-process. Never perform model arithmetic or a new/parallel compute path for calc-chain steps.

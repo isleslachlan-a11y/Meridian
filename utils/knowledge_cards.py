@@ -34,11 +34,11 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 from typing import Optional
-from urllib.parse import urlparse
 
-import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
+
+from db import announce_mode, check_connection, get_connection
 
 # Neither streamlit_app/app.py nor streamlit_app/pages/03_Knowledge_Hub.py
 # import config.py (the module that normally calls load_dotenv() for the
@@ -52,6 +52,23 @@ from dotenv import load_dotenv
 # here, at import time, is idempotent and safe regardless of what else has
 # or hasn't already loaded it.
 load_dotenv()
+
+# Single connection factory, Phase 2: Streamlit has no equivalent of
+# FastAPI's lifespan startup hook, so this module's own first import is the
+# closest thing this entry point has to "process startup" -- resolve +
+# validate + log the active Postgres connection mode here, same as
+# backend/app/main.py's lifespan() does for the FastAPI process. Raises
+# uncaught on purpose: a misconfigured mode should stop this page from
+# loading at all, not fail confusingly on the first card fetch.
+announce_mode()
+
+# Single connection factory, Phase 4: same reasoning as
+# backend/app/main.py's lifespan() -- announce_mode() only validates
+# configuration, it never actually reaches Postgres. One real connection +
+# trivial query here, at import time, means a genuinely unreachable
+# database is caught the moment this page loads, not on the first card
+# fetch a user happens to trigger.
+check_connection()
 
 CARDS_FILE = "knowledge_cards.json"  # retained on disk as a backup only -- not read/written here
 
@@ -117,21 +134,6 @@ def _assign_icon(title: str) -> str:
     return TOPIC_ICONS["default"]
 
 
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
-
-
 def _resolve_tenant(tenant_id: str | None) -> str:
     if tenant_id:
         return tenant_id
@@ -155,7 +157,7 @@ def load_cards(tenant_id: str | None = None) -> list[dict]:
     oldest-updated-first within each pin tier. See module docstring.
     """
     tid = _resolve_tenant(tenant_id)
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -183,7 +185,7 @@ def save_cards(cards: list[dict], tenant_id: str | None = None) -> None:
     tid = _resolve_tenant(tenant_id)
     if not cards:
         return
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             for card in cards:
@@ -241,7 +243,7 @@ def _upsert_one(cur, card: dict, tenant_id: str) -> None:
 def get_card(card_id: str, tenant_id: str | None = None) -> Optional[dict]:
     """Return the card with matching id (scoped to tenant), or None."""
     tid = _resolve_tenant(tenant_id)
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -273,7 +275,7 @@ def add_card(card: dict, tenant_id: str | None = None) -> dict:
     card.setdefault("colour", DISCIPLINE_COLOURS.get(discipline, DISCIPLINE_COLOURS["general"]))
     card.setdefault("icon", _assign_icon(card.get("title", "")))
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -333,7 +335,7 @@ def update_card(card_id: str, updates: dict, tenant_id: str | None = None) -> Op
     params["card_id"] = card_id
     params["tenant_id"] = tid
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -358,7 +360,7 @@ def update_card(card_id: str, updates: dict, tenant_id: str | None = None) -> Op
 def delete_card(card_id: str, tenant_id: str | None = None) -> bool:
     """Delete a card by id (scoped to tenant). Returns True if found and removed."""
     tid = _resolve_tenant(tenant_id)
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -398,7 +400,7 @@ def search_cards(
     Results sorted by score descending, pinned first within each score tier.
     """
     tid = _resolve_tenant(tenant_id)
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             clauses = ["tenant_id = %s"]

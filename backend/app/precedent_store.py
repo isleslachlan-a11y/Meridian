@@ -11,10 +11,11 @@ tenant-wide firm precedent library, independent of any project or
 conversation. See CLAUDE.md's "Firm Precedent Register" section for the full
 note. Do not merge or rename either module into the other.
 
-Same short-lived-psycopg2-connection-per-call pattern as pg_store.py /
-entitlements.py. Every function here is either read-only or a plain insert --
-nothing touches corpus_gate, the corpus manifest, or any binding mode, because
-precedent is tenant data, never corpus content.
+Connection construction lives in backend/app/db.py (the single Postgres
+connection factory shared by every Postgres-backed store). Every function
+here is either read-only or a plain insert -- nothing touches corpus_gate,
+the corpus manifest, or any binding mode, because precedent is tenant data,
+never corpus content.
 
 lookup_precedents() is the one function on the standards-answer hot path.
 Callers (backend/app/query_logic.py) MUST wrap it in a try/except and emit
@@ -25,12 +26,11 @@ logs (propagates as a normal exception) while staying silent in the UI.
 """
 from __future__ import annotations
 
-import os
 import re
-from urllib.parse import urlparse
 
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 
 class InvalidClauseRefError(Exception):
@@ -50,21 +50,6 @@ _SELECT_COLUMNS = """
 """
 
 
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
-
-
 def lookup_precedents(clause_refs: list[str], tenant_id: str, limit: int = 5) -> list[dict]:
     """Clause-ID exact join first (array overlap against clause_refs, GIN-
     indexed); keyword fallback over decision_statement ONLY if zero clause
@@ -78,7 +63,7 @@ def lookup_precedents(clause_refs: list[str], tenant_id: str, limit: int = 5) ->
     """
     if not clause_refs:
         return []
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -135,7 +120,7 @@ def search_precedents(
     building_type/jurisdiction are exact-match filters. Demo-tier: no
     full-text index, no relevance ranking -- see CLAUDE.md.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             clauses = ["tenant_id = %s"]
@@ -188,7 +173,7 @@ def create_precedent(fields: dict, tenant_id: str) -> dict:
     for ref in clause_refs:
         validate_clause_ref_format(ref)
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(

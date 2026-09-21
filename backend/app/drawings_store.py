@@ -1,18 +1,11 @@
 """Postgres-backed Drawing Library data access (Drawing Library Phase B).
 
-One short-lived psycopg2 connection per call -- same pattern as pg_store.py /
-entitlements.py. Tenant-axis only: every query is scoped by tenant_id and
+One short-lived connection per call, via backend/app/db.py's single
+connection factory -- see that module's docstring for why every Postgres-
+backed store in this codebase imports from it rather than constructing its
+own connection. Tenant-axis only: every query is scoped by tenant_id and
 this module has no concept of corpus_id/binding_mode/watermark at all --
 see CLAUDE.md's Drawing Library prohibitions.
-
-Connection host: entitlements.py/pg_store.py's direct db.{ref}.supabase.co
-host is AAAA-only and doesn't resolve from every dev environment (no working
-IPv6 stack -- confirmed while building Phase A, see _drawings_phaseA_apply.py).
-This module defaults to the session-mode pooler host discovered there
-(aws-1-ap-northeast-1, this project's actual pooler region) and honours a
-SUPABASE_POOLER_HOST override, rather than hardcoding the same host that
-failed to resolve locally. If your deployment environment has working IPv6,
-the direct host works equally well -- swap PGHOST_MODE below if so.
 
 Public surface:
 
@@ -29,11 +22,9 @@ Public surface:
 """
 from __future__ import annotations
 
-import os
-from urllib.parse import urlparse
-
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 _SELECT_COLUMNS = """
     id::text, tenant_id::text, tier, validation_status, discipline,
@@ -41,21 +32,6 @@ _SELECT_COLUMNS = """
     drawing_date, referenced_standards, superseded_edition, note, source_ref,
     created_at
 """
-
-
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
 
 
 def search_drawings(
@@ -93,7 +69,7 @@ def search_drawings(
          LIMIT %(limit)s OFFSET %(offset)s
     """
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(sql, params)
@@ -103,7 +79,7 @@ def search_drawings(
 
 
 def get_drawing(drawing_id: str, tenant_id: str) -> dict | None:
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(

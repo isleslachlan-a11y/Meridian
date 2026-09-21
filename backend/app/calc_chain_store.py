@@ -1,8 +1,8 @@
 """Calculation Chain -- Postgres store for calc_chains/calc_steps
 (Calculation Chain Phases 2-3).
 
-Same short-lived-psycopg2-connection-per-call pattern as precedent_store.py
-and knowledge_hub_store.py.
+Connection construction lives in backend/app/db.py (the single Postgres
+connection factory).
 
 Input-step clause resolution flows through rag.indexer.resolve_clause() --
 the ONE exact-match clause resolver in this codebase (no parallel resolver).
@@ -42,13 +42,11 @@ DELETEd by anything in this module, ever.
 """
 from __future__ import annotations
 
-import os
 import uuid as _uuid
-from urllib.parse import urlparse
 
-import psycopg2
 import psycopg2.extras
 
+from db import get_connection
 from rag.indexer import resolve_clause
 
 
@@ -76,21 +74,6 @@ _STEP_COLUMNS = """
     narrative, document_id, clause_id, page, bbox, unverified_reference,
     calculator_id, execution_id::text, execution_result, created_at::text
 """
-
-
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
 
 
 def _require_chain_owner(cur, chain_id: str, tenant_id: str) -> dict:
@@ -160,7 +143,7 @@ def _fork_if_finalized(cur, chain: dict) -> dict:
 
 
 def create_chain(tenant_id: str, corpus_id: str, title: str) -> dict:
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -179,7 +162,7 @@ def create_chain(tenant_id: str, corpus_id: str, title: str) -> dict:
 
 
 def get_chain_with_steps(chain_id: str, tenant_id: str) -> dict:
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             chain = _require_chain_owner(cur, chain_id, tenant_id)
@@ -229,7 +212,7 @@ def add_input_step(
         page = None
         bbox = None
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             chain = _require_chain_owner(cur, chain_id, tenant_id)
@@ -292,7 +275,7 @@ def add_compute_step(
     result = spec.fn(**normalised)
     execution_id = str(_uuid.uuid4())
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             chain = _require_chain_owner(cur, chain_id, tenant_id)
@@ -322,7 +305,7 @@ def add_decision_step(chain_id: str, tenant_id: str, ordinal: int, narrative: st
     DB layer by calc_steps_decision_not_normative -- this is belt-and-braces,
     not the sole guard). Forks first if the target chain is finalized -- see
     add_input_step()'s docstring."""
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             chain = _require_chain_owner(cur, chain_id, tenant_id)
@@ -364,7 +347,7 @@ def finalize_chain(chain_id: str, tenant_id: str) -> dict:
     aren't a clean 1..N sequence (e.g. a gap left by a failed step insert
     that never persisted).
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             chain = _require_chain_owner(cur, chain_id, tenant_id)

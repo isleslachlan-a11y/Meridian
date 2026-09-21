@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 
 from agent.orchestrator import warm_up
 from backend.app.context import get_request_context  # noqa: F401 — ensures handlers register
+from db import announce_mode, check_connection
 from backend.app.denial_logging import log_denial
 from backend.app.entitlements import EntitlementError, UnknownTenantError
 from backend.app.jwt_verify import AuthenticationError
@@ -54,6 +55,22 @@ _DEV_ORIGINS = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Single connection factory, Phase 2: resolve + validate + log the
+    # active Postgres connection mode BEFORE anything else starts, so a
+    # misconfigured/unrecognised MERIDIAN_PG_CONNECTION_MODE halts the app
+    # at boot with a clear message -- never silently at whatever moment the
+    # first request happens to trigger the first get_connection() call.
+    # Raises uncaught on purpose: FastAPI/uvicorn failing to start is
+    # exactly the "halt at startup" behaviour this is meant to produce.
+    announce_mode()
+    # Single connection factory, Phase 4: announce_mode() only validates and
+    # logs the CONFIGURED mode -- it never actually reaches Postgres. This
+    # does: one real connection, one trivial query, through the same
+    # factory every request already goes through. A genuinely unreachable
+    # database (bad password, blocked egress, a paused Supabase project) is
+    # now caught here, at boot, instead of silently waiting for the first
+    # real request to hit one of the eight Postgres-backed modules.
+    check_connection()
     warm_up()  # loads indexes (FAISS if present) + builds the standard agent
     yield
 

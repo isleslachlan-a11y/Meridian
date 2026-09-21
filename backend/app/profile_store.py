@@ -30,11 +30,9 @@ import from this module, that is a defect, not a feature.
 
 from __future__ import annotations
 
-import os
-from urllib.parse import urlparse
-
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 # Canonical discipline registry (Phase 2). THE single source of truth for
 # valid discipline values -- backend/app/routers/me.py's write endpoint
@@ -76,26 +74,6 @@ DISCIPLINE_OPTIONS: dict[str, str] = {
 TERMS_VERSION = "2026-09-08"
 
 
-def _connect():
-    """Same connection recipe as entitlements.py's/precedent_store.py's own
-    _connect() -- Supavisor session-mode pooler, IPv4, tenant-qualified
-    user. Duplicated rather than imported: see this module's own docstring
-    on why user_profiles is kept structurally separate.
-    """
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
-
-
 def get_user_discipline(user_id: str) -> str | None:
     """Return the user's stored discipline, or None if they have no
     public.user_profiles row yet (expected for every user until a write
@@ -105,7 +83,7 @@ def get_user_discipline(user_id: str) -> str | None:
     correct here and where the real fail-loud guarantee for an
     unprovisioned user actually lives.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -141,7 +119,7 @@ def set_user_discipline(user_id: str, discipline: str | None) -> None:
             f"{sorted(DISCIPLINE_OPTIONS)} or null to unset."
         )
 
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -166,7 +144,7 @@ def get_terms_acceptance(user_id: str) -> str | None:
     TERMS_VERSION at the call site to decide whether re-acceptance is due;
     this function does not make that decision itself.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -189,7 +167,7 @@ def record_terms_acceptance(user_id: str) -> None:
     exactly the moment public.user_profiles gets a row for them, same as
     their first discipline write.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(

@@ -20,34 +20,31 @@ import json
 import os
 import sys
 import uuid
-from urllib.parse import urlparse
 
-import psycopg2
-import psycopg2.extras
 from dotenv import load_dotenv
 from supabase import create_client
+
+from db import get_connection
 
 load_dotenv()
 
 SUPABASE_URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
 SUPABASE_SECRET_KEY = os.environ["SUPABASE_SECRET_KEY"]
-DB_HOST = "db." + urlparse(SUPABASE_URL).hostname
-DB_PASSWORD = os.environ["SUPABASE_DATABASE_PASSWORD"]
 
 TEST_EMAIL = f"meridian-gate-check-{uuid.uuid4().hex[:8]}@test.invalid"
 TEST_PASSWORD = "MeridianGateCheck123!"
 
 
 def _db():
-    return psycopg2.connect(
-        host=DB_HOST,
-        port=5432,
-        dbname="postgres",
-        user="postgres",
-        password=DB_PASSWORD,
-        connect_timeout=5,
-        sslmode="require",
-    )
+    # Single connection factory, Phase 4: this used to hardcode the same
+    # direct db.{ref}.supabase.co recipe pg_store.py's own outage traced
+    # back to (see CLAUDE.md's Postgres Connections section) -- it was the
+    # one place scripts/check_single_db_factory.py's CI check couldn't see,
+    # since root-level "_"-prefixed disposable scripts are deliberately out
+    # of that check's scope. Fixed here directly instead, so this script
+    # doesn't stay a landmine example of the broken recipe for anyone who
+    # finds it later.
+    return get_connection()
 
 
 def _ok(msg: str) -> None:

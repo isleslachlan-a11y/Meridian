@@ -1,0 +1,27 @@
+name: Single Postgres connection factory
+
+# Single connection factory, Phase 4: enforced, not remembered. Runs the
+# grep-based check that failed to exist the first time this codebase
+# diverged into two different Postgres connection recipes (entitlements.py
+# fixed a bug, pg_store.py silently kept the broken one) -- see
+# scripts/check_single_db_factory.py's own docstring and CLAUDE.md's
+# Postgres Connections section for the full incident. No dependencies
+# needed: the check script is pure stdlib (re/sys/pathlib), so this job
+# runs in seconds with no pip install step.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check for a second Postgres connection recipe
+        run: python scripts/check_single_db_factory.py

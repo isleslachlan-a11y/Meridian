@@ -14,9 +14,8 @@ maturity status -- see corpus_gate.bind_corpus()'s docstring for why
 `mode == VALIDATION` is what actually drives the watermark, not corpus
 status directly.
 
-Uses psycopg2 keyword args (host/port/dbname/user/password) to avoid URL-
-encoding issues with the database password — the SUPABASE_DATABASE_PASSWORD env
-var is passed directly. The DB host is derived from NEXT_PUBLIC_SUPABASE_URL.
+Connection construction lives in backend/app/db.py (the single Postgres
+connection factory) -- see that module's docstring for why.
 
 Two failure modes, both loud, no BSE default fallback:
   - UnknownTenantError: user_id has no row in public.app_users (never seeded,
@@ -31,11 +30,9 @@ rather than duplicated (same pattern as accounts.py used for this case).
 
 from __future__ import annotations
 
-import os
-from urllib.parse import urlparse
-
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 
 class UnknownTenantError(Exception):
@@ -46,37 +43,6 @@ class EntitlementError(Exception):
     """Tenant is not entitled to the requested corpus_id."""
 
 
-def _connect():
-    """Open a short-lived Postgres connection to Supabase via the session-mode
-    pooler (Supavisor). Uses keyword args so special characters in the
-    password are never URL-encoded; sslmode=require enforces the Supabase SSL
-    requirement.
-
-    Was previously a direct db.{ref}.supabase.co connection (user="postgres"),
-    but that host is AAAA-only (IPv6) on this project and doesn't resolve in
-    every environment (confirmed while building the Drawing Library —
-    "could not translate host name" on a machine with no working IPv6
-    stack), which 500'd every authenticated request that reached this far.
-    The pooler resolves over IPv4 and requires a tenant-qualified user
-    ("postgres.{project-ref}"); region discovered by probing
-    (aws-1-ap-northeast-1 hosts this project, not the aws-0-* default seen in
-    other Supabase docs/examples). Override via SUPABASE_POOLER_HOST if this
-    project ever moves regions.
-    """
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
-
-
 def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
     """Return (tenant_id, role, frozenset[corpus_id]) for a verified user_id.
 
@@ -84,7 +50,7 @@ def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
     Returns an empty frozenset (not an error) if the tenant exists but
     has no corpus_corpora rows yet — callers handle the membership check.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -118,7 +84,7 @@ def get_tenant_name(tenant_id: str) -> str | None:
     never consulted for entitlement/binding decisions, which remain
     entirely on list_authorized_corpora()/corpus_gate.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(

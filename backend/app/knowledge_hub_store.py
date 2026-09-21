@@ -11,8 +11,8 @@ risked exactly the kind of drift Phase 2 was told to avoid. Same underlying
 table, two independent, focused read implementations -- the same split
 precedent_store.py already has from the unrelated decisions_store.py.
 
-Same short-lived-psycopg2-connection-per-call pattern as precedent_store.py
-and pg_store.py. READ-ONLY: no INSERT/UPDATE/DELETE anywhere in this module.
+Connection construction lives in backend/app/db.py (the single Postgres
+connection factory). READ-ONLY: no INSERT/UPDATE/DELETE anywhere in this module.
 Streamlit remains the sole write-path for Knowledge Hub cards (see
 CLAUDE.md's "Knowledge Hub" section) -- this module must never grow a write
 function without that being a deliberate, separately-authorised change.
@@ -24,32 +24,15 @@ no clause_refs) -- that's a different, deferred architecture, see CLAUDE.md.
 """
 from __future__ import annotations
 
-import os
-from urllib.parse import urlparse
-
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 _SELECT_COLUMNS = """
     id::text, title, topic, discipline, tags, summary, content, source,
     source_page, pinned, ai_generated, colour, icon,
     created_at::text, updated_at::text
 """
-
-
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ref = urlparse(supabase_url).hostname.split(".")[0]
-    host = os.environ.get("SUPABASE_POOLER_HOST", "aws-1-ap-northeast-1.pooler.supabase.com")
-    return psycopg2.connect(
-        host=host,
-        port=5432,
-        dbname="postgres",
-        user=f"postgres.{ref}",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
 
 
 def _build_where(
@@ -122,7 +105,7 @@ def list_cards(
     """
     where, params = _build_where(tenant_id, q, discipline, topic, tags, pinned, ai_generated)
     params += [limit, offset]
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -157,7 +140,7 @@ def get_facets(
     in every group is always visible with an honest count.
     """
     where, params = _build_where(tenant_id, q, None, None, None, pinned, ai_generated)
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(

@@ -25,11 +25,9 @@ Public surface:
 """
 from __future__ import annotations
 
-import os
-from urllib.parse import urlparse
-
-import psycopg2
 import psycopg2.extras
+
+from db import get_connection
 
 
 class ConversationNotFoundError(Exception):
@@ -40,20 +38,6 @@ class ConversationAccessError(Exception):
     """conversation_id exists but belongs to a different tenant."""
 
 
-def _connect():
-    supabase_url = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    db_host = "db." + urlparse(supabase_url).hostname
-    return psycopg2.connect(
-        host=db_host,
-        port=5432,
-        dbname="postgres",
-        user="postgres",
-        password=os.environ["SUPABASE_DATABASE_PASSWORD"],
-        connect_timeout=5,
-        sslmode="require",
-    )
-
-
 def assert_conversation_owner(conversation_id: str, tenant_id: str) -> None:
     """Verify conversation_id exists and belongs to tenant_id.
 
@@ -61,7 +45,7 @@ def assert_conversation_owner(conversation_id: str, tenant_id: str) -> None:
     Raises ConversationNotFoundError or ConversationAccessError (both loud).
     Postgres connectivity errors propagate unchanged (caller gets HTTP 500).
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -92,7 +76,7 @@ def list_conversations(
     Each dict has keys: id (str), title, primary_standard (str|None),
     created_at (datetime), updated_at (datetime).
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -124,7 +108,7 @@ def get_conversation_with_messages(
       messages: list[dict]  -- chronological (created_at ASC); each dict has
                                id (str), role, content, payload (dict), created_at
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -181,7 +165,7 @@ def persist_query(
     Returns the conversation_id (str UUID).  Raises on any Postgres error --
     callers in dual_logging must wrap in try/except.
     """
-    conn = _connect()
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             if conversation_id is None:
