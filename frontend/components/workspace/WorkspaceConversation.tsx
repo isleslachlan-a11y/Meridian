@@ -18,6 +18,7 @@ import type {
   SourceItem,
   StageEventData,
 } from "@/lib/types";
+import AnswerCorpusWatermark from "../AnswerCorpusWatermark";
 import MessageContent from "../MessageContent";
 import FeedbackButtons from "../FeedbackButtons";
 import StageProgress from "../StageProgress";
@@ -45,6 +46,9 @@ interface DisplayMessage {
   error?: string;
   sources?: SourceItem[] | null; // undefined = not yet known, null = empty result, [] = none
   calculations?: CalculationItem[];
+  // Answer Surface Chrome, Signal A -- see Chat.tsx's identical field for
+  // the full reasoning. AnswerCorpusWatermark.tsx.
+  corpusWatermark?: boolean;
   // Response animation (backed by real SSE stage events) -- see Chat.tsx's
   // identical field for the full reasoning.
   stages?: StageEventData[];
@@ -136,6 +140,7 @@ function fromRecord(r: MessageRecord): DisplayMessage {
     logId: r.log_id || undefined,
     sources: r.sources,
     calculations: r.calculations,
+    corpusWatermark: r.corpus_watermark,
   };
 }
 
@@ -224,6 +229,7 @@ export default function WorkspaceConversation({
       is_calculation_request: m.isCalculationRequest,
       sources: m.sources ?? [],
       calculations: m.calculations,
+      corpus_watermark: m.corpusWatermark,
     }).catch(() => {
       // History persistence must never break the live conversation -- same
       // swallow-and-continue principle as the backend's own logging failure
@@ -339,10 +345,12 @@ export default function WorkspaceConversation({
             snapshot.route = meta.route;
             snapshot.detectedStandards = meta.detected_standards;
             snapshot.isCalculationRequest = meta.is_calculation_request;
+            snapshot.corpusWatermark = meta.corpus_watermark;
             updateMessage(assistantId, {
               route: snapshot.route,
               detectedStandards: snapshot.detectedStandards,
               isCalculationRequest: snapshot.isCalculationRequest,
+              corpusWatermark: snapshot.corpusWatermark,
             });
             break;
           }
@@ -433,7 +441,16 @@ export default function WorkspaceConversation({
   const focusedSourcesLoading = !!lastAssistant?.streaming;
 
   return (
-    <div className="flex flex-col lg:flex-row flex-1 min-w-0">
+    // lg:min-h-screen -- the same viewport-tied-floor fix applied at each
+    // block boundary up the Workspace tree (see workspace/layout.tsx and
+    // [projectId]/page.tsx). This is the row that actually contains the
+    // reported bug: RightPanelTabs' bg-surface-recessed panel stretches to
+    // match this row via flex, so without a real floor here the row (and
+    // the panel) stopped short of the viewport whenever the conversation +
+    // panel content was shorter than the page -- visible as a dead band
+    // below a distinctly-colored panel, where the same shortfall on a
+    // flat-background page is invisible.
+    <div className="flex flex-col lg:flex-row flex-1 min-w-0 lg:min-h-screen">
       <div className="flex-1 mx-auto max-w-3xl w-full px-4 sm:px-6 py-8 flex flex-col gap-6 min-w-0">
         {historyError && (
           <p role="alert" className="text-error text-sm">
@@ -495,6 +512,7 @@ export default function WorkspaceConversation({
                   </div>
                 ) : (
                   <div className="relative group bg-bone border border-border rounded-lg px-4 py-3">
+                    {m.corpusWatermark && <AnswerCorpusWatermark />}
                     {DEBUG_ROUTING && m.detectedStandards && m.detectedStandards.length > 0 && (
                       <p className="text-xs text-muted mb-2">
                         Detected: {m.detectedStandards.join(", ")}

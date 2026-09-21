@@ -36,8 +36,8 @@ it is additive on top of 1-2's existing engine, not a fourth pipeline.
 | Frontend (Knowledge Hub browse) | Next.js | 16 (App Router), `/knowledge` |
 | Frontend (Knowledge Hub upload/manage/authoring) | Streamlit | ≥1.32, write-path only |
 | API layer | FastAPI | ≥0.110, served via uvicorn |
-| LLM (standard/detailed) | Anthropic Claude API | `claude-sonnet-4-6` |
-| LLM (concise fast path) | Anthropic Claude API | `claude-haiku-4-5-20251001` |
+| LLM (standard/detailed) | Anthropic Claude API | `claude-sonnet-4-6` (code default — resolved via `models.py`'s registry, see "Model Registry" below) |
+| LLM (concise fast path) | Anthropic Claude API | `claude-haiku-4-5-20251001` (code default — same registry) |
 | Agent framework | LlamaIndex ReActAgent | ≥0.10 |
 | Embeddings | HuggingFace BGE | `BAAI/bge-small-en-v1.5` — free, local, no API cost |
 | Vector store | LlamaIndex SimpleVectorStore (default) / FAISS IVF-PQ (optional) | Built-in or faiss-cpu |
@@ -207,18 +207,30 @@ meridian/                           # repo root = app root (still true post-Prom
 │       │                           # entitlement failure (called from context.py where user/tenant context
 │       │                           # is available, before re-raising). Never raises.
 │       ├── calc_models.py          # Pydantic request models, one per calculators/*.py function
-│       ├── projects_store.py       # Engineering-project CRUD — flat projects.json (Prompt 29 Phase 1) — NEVER commit
+│       ├── projects_store.py       # Engineering-project CRUD — Postgres-backed (public.projects/public.clients,
+│       │                           # Workspace project reconciliation) as of that prompt, replacing the original
+│       │                           # flat projects.json (Prompt 29 Phase 1). get_project(project_id) keeps its
+│       │                           # exact original no-tenant-arg signature so conversations.py/decisions.py below
+│       │                           # needed no changes. See "Workspace Project Reconciliation" below.
+│       ├── client_store.py         # Client (firm's customer) CRUD — public.clients. find_or_create_client_cur()
+│       │                           # is the cursor-based half projects_store.py calls inside its own create/update
+│       │                           # transaction; list/get/create/update_client() are the standalone GET/POST/PATCH
+│       │                           # /clients surface. See "Workspace Project Reconciliation" below.
 │       ├── decisions_store.py      # Decision-capture CRUD + substring search — flat decisions.json (Phase 3) — NEVER commit
 │       ├── conversations_store.py  # Project-scoped chat history — flat conversation_messages.json (Phase 4) — NEVER commit
 │       ├── pg_store.py             # Tenant-scoped conversation persistence in Supabase Postgres (Prompt 33) —
-│       │                           # assert_conversation_owner(), list_conversations(), get_conversation_with_messages(),
-│       │                           # persist_query(). Runs ALONGSIDE conversations_store.py, not instead of it — see
-│       │                           # "Prompt 33" below for why the two conversation stores are scoped differently.
+│       │                           # assert_conversation_owner(), list_conversations(), list_conversations_by_project(),
+│       │                           # get_conversation_with_messages(), persist_query(). Runs ALONGSIDE
+│       │                           # conversations_store.py, not instead of it — see "Prompt 33" below for why the
+│       │                           # two conversation stores are scoped differently. persist_query()'s project_id
+│       │                           # parameter (Workspace project reconciliation) is CREATE-path-only and
+│       │                           # persistence-only — see "Workspace Project Reconciliation" below.
 │       ├── demo_request_logging.py # Append-only logs/demo_requests.jsonl for the public /demo-request form (Prompt 28)
 │       └── routers/
 │           ├── health.py           # GET /health
 │           ├── me.py               # GET /me/corpora — list corpora the authenticated user's tenant can access
-│           ├── query.py            # POST /query (SSE)
+│           ├── query.py            # POST /query (SSE) — QueryRequest.project_id (Workspace project reconciliation)
+│           │                       # is NOT the same field as project_info; see "Workspace Project Reconciliation" below
 │           ├── feedback.py         # POST /feedback (both ID systems)
 │           ├── citation_events.py  # POST /citation-click — fire-and-forget viewer-outcome telemetry (see "Prompt 36")
 │           ├── calculators.py      # POST /calculators/* (9 thin wrappers) + GET /calculators/meta — see calc_extraction.py
@@ -226,7 +238,11 @@ meridian/                           # repo root = app root (still true post-Prom
 │           ├── calc_extraction.py  # POST /calculators/extract, POST /calculators/execute — see "Calculator extraction
 │           │                       # service" below; the /execute handler here is currently SHADOWED by calculators.py's
 │           │                       # own /execute (registered first in main.py) — do not assume this handler runs
-│           ├── projects.py         # GET/POST /projects, GET/PATCH /projects/{id}
+│           ├── projects.py         # GET/POST /projects, GET/PATCH /projects/{id}, GET /projects/{id}/conversations,
+│           │                       # GET /projects/{id}/calc-chains — Postgres-backed, see "Workspace Project
+│           │                       # Reconciliation" below
+│           ├── clients.py          # GET/POST /clients, GET/PATCH /clients/{id} — no delete/archive (clients aren't
+│           │                       # a lifecycle entity; only projects are)
 │           ├── decisions.py        # GET/POST /projects/{id}/decisions, GET /decisions/{id} (?q= substring search)
 │           ├── conversations.py    # GET/POST /projects/{id}/messages — project-scoped, client-driven (Phase 4)
 │           ├── conversations_pg.py # GET /conversations, GET /conversations/{id} — tenant-scoped, server-driven,
@@ -452,7 +468,7 @@ Supabase JWT Bearer auth + direct Postgres entitlement reads (`psycopg2`, no ORM
 4. `corpus_gate.bind_corpus()` enforces the status gate.
 5. Any failure is written to `logs/corpus_denials.jsonl` (`denial_logging.log_denial()`, never raises) before re-raising, while user/tenant context is still available.
 
-`RequestContext` carries `tenant_id`, `user_id`, `corpus_id`, `binding_mode` (`BindingMode`), `corpus_watermark` (bool) — all fully resolved on every call. `logs/query_log.jsonl` (`utils/query_logger.py`'s `QueryRecord`) carries the same four fields as plain strings/bool.
+`RequestContext` carries `tenant_id`, `user_id`, `corpus_id`, `binding_mode` (`BindingMode`), `corpus_watermark` (bool) — all fully resolved on every call. `logs/query_log.jsonl` (`utils/query_logger.py`'s `QueryRecord`) carries the same four fields as plain strings/bool. It also carries `role` (`'tester' | 'admin'`) and `is_platform_staff` (bool) — added for the Tenant Document Intake Queue's auth gates; both were already resolved inside `get_request_context()` for the binding-mode decision but never exposed on the dataclass until a second consumer needed them. See "Tenant Document Intake Queue" below.
 
 **Supabase Postgres tables** (managed in the Supabase dashboard, not this repo): `public.app_users` (user_id → tenant_id), `public.tenant_corpora` (tenant_id → corpus_id, one row per authorized corpus).
 
@@ -472,8 +488,8 @@ Supabase JWT Bearer auth + direct Postgres entitlement reads (`psycopg2`, no ORM
 **Every Postgres connection in this project is constructed in exactly one place: `db.py` (repo root).**
 `get_connection()` is the only function anywhere allowed to know a Postgres host, port, or username
 format. `entitlements.py`, `pg_store.py`, `profile_store.py`, `drawings_store.py`, `precedent_store.py`,
-`knowledge_hub_store.py`, `calc_chain_store.py`, and `utils/knowledge_cards.py` all import it — none of
-them construct a connection of their own. **Adding a second connection recipe anywhere else is an
+`knowledge_hub_store.py`, `calc_chain_store.py`, `document_intake_store.py`, and `utils/knowledge_cards.py`
+all import it — none of them construct a connection of their own. **Adding a second connection recipe anywhere else is an
 architectural violation, not a style preference.** This rule exists because it was violated once,
 silently, and took down `GET /conversations` in production-shaped conditions: `entitlements.py` fixed a
 broken direct-connection recipe and documented the fix in its own docstring, but `pg_store.py` kept an
@@ -544,7 +560,7 @@ problem.
 | `backend/app/conversations_store.py` (flat `conversation_messages.json`) | Per-**project** | Client — POSTs each settled message after the fact | `GET/POST /projects/{id}/messages` |
 | `backend/app/pg_store.py` (Supabase Postgres) | Per-**tenant** | Server — `dual_logging.py`'s `log_completed_query()` calls `persist_query()` automatically after every `/query` stream completes | `GET /conversations`, `GET /conversations/{id}` |
 
-Both stay live — one is not a migration path for the other. Postgres schema: `public.conversations` (`id`, `tenant_id` FK, `title`, `primary_standard`, timestamps) and `public.messages` (`id`, `conversation_id` FK ON DELETE CASCADE, `role` CHECK IN `('user','assistant')`, `content`, `payload jsonb` — sources/calculations/route/route_confidence/detected_standards/binding_mode/corpus_watermark/query_id). An AFTER INSERT trigger bumps the parent conversation's `updated_at`. RLS is enabled with no policies — FastAPI reads via the service-role key (bypasses RLS), so this is defense-in-depth only; access control is still `RequestContext`/`corpus_gate`.
+Both stay live — one is not a migration path for the other. Postgres schema: `public.conversations` (`id`, `tenant_id` FK, `title`, `primary_standard`, `project_id` nullable FK → `public.projects` `ON DELETE SET NULL` — Workspace project reconciliation, persistence-only, see that section below, null for every conversation until a real caller sets it — timestamps) and `public.messages` (`id`, `conversation_id` FK ON DELETE CASCADE, `role` CHECK IN `('user','assistant')`, `content`, `payload jsonb` — sources/calculations/route/route_confidence/detected_standards/binding_mode/corpus_watermark/query_id). An AFTER INSERT trigger bumps the parent conversation's `updated_at`. RLS is enabled with no policies — FastAPI reads via the service-role key (bypasses RLS), so this is defense-in-depth only; access control is still `RequestContext`/`corpus_gate`.
 
 `pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). That failure is no longer silent, though — see "Silent Failure Audit" below for what it's logged/counted/surfaced as instead, and why "must not fail the query" and "must not be visible at all" are different requirements. `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
 
@@ -661,16 +677,35 @@ connection; the zero-tenant-rows branch returns cleanly without attempting a wri
 
 ## PDF Source Viewer
 
-Clicking a citation `[Standard Cl. X.Y.Z]` in the Workspace conversation opens a right-side split panel showing the source PDF page as a PNG, with a highlight marker at the cited clause's position.
+Clicking a citation `[Standard Cl. X.Y.Z]` in the Workspace conversation opens a right-side split panel showing the source PDF page as a PNG, with a highlight marker at the cited clause's position. Resizable, zoomable, and expandable — see "PDF Viewer Controls" below for the mechanics; this section covers the base fetch/positioning pipeline those controls sit on top of.
 
-- `GET /documents/page?document_id=<id>&page=<n>` (`backend/app/routers/documents.py`) — entitlement-gated PNG server, same `get_request_context()` chain as `/query`. Slices one page via PyMuPDF (`fitz`) at 2× scale. Applies a diagonal "UNVERIFIED CORPUS" watermark (`fitz.TextWriter + morph=(pivot, fitz.Matrix(45))` — `page.insert_text(rotate=45)` raises `ValueError`, only multiples of 90 are accepted) when `ctx.corpus_watermark` is True. Always `Cache-Control: no-store`. `_build_doc_file_map()` discovers files by scanning `documents/**/*.pdf` and reading `parser.document_id` — no hardcoded filenames.
+- `GET /documents/page?document_id=<id>&page=<n>` (`backend/app/routers/documents.py`) — entitlement-gated PNG server, same `get_request_context()` chain as `/query`. Slices one page via PyMuPDF (`fitz`) at a fixed `_RENDER_SCALE = 2.0` (144 DPI effective — see "PDF Viewer Controls" for why this is a real ceiling on zoom, not just a rendering detail). Applies a diagonal "UNVERIFIED CORPUS" watermark (`fitz.TextWriter + morph=(pivot, fitz.Matrix(45))` — `page.insert_text(rotate=45)` raises `ValueError`, only multiples of 90 are accepted) when `ctx.corpus_watermark` is True. Always `Cache-Control: no-store`. `_build_doc_file_map()` discovers files by scanning `documents/**/*.pdf` and reading `parser.document_id` — no hardcoded filenames.
 - `frontend/lib/citations.ts` — `parseCitationText()` splits a citation into `standard`/`clause_id`; `resolveCitation(citationText, sources)` looks up the matching `SourceItem` and returns `ok: true` with a `HighlightRegion`, or `ok: false` with reason `"not_in_sources"` or `"no_position"`.
-- `frontend/components/workspace/PdfViewerPanel.tsx` — fetches the page PNG as a blob URL (no pdfjs). Overlay geometry is computed in **pixels** from `bbox × rendered image size`, not CSS percentages (`height: auto` containers make % unreliable). `ResizeObserver` (40ms debounce) + `useLayoutEffect` scroll-to-highlight.
+- `frontend/components/workspace/PdfViewerPanel.tsx` — fetches the page PNG as a blob URL (no pdfjs). Overlay geometry is computed in **pixels** from `bbox × rendered image size`, not CSS percentages (`height: auto` containers make % unreliable) — rendered size is now `naturalSize × effectiveZoom` (derived, see "PDF Viewer Controls"), not a separately-measured value. `useLayoutEffect` scrolls to the clause anchor once per `(documentId, page)`, guarded so a later zoom change never re-triggers it.
+- Hosted inside `frontend/components/workspace/ResizablePdfPane.tsx` (Chat.tsx's citation-click split view, and `RightPanelTabs.tsx`'s "Clause" tab in Workspace) or `frontend/components/calcChains/CalcStepClauseViewer.tsx`'s own fixed slide-over (calc-chain clause lookups) — three consumers of the same `PdfViewerPanel`, never three copies of it.
 - `POST /citation-click` (`backend/app/routers/citation_events.py`) — fire-and-forget telemetry per citation click, appended to `logs/query_log.jsonl` via `log_citation_click()`. Always returns `200 {ok: true}` — must never interrupt the click UX.
 
 **Two hard invariants — never collapse or bypass:**
 1. **Positioning comes from the structured `sources` SSE payload only** (`ParsedChunk.bbox` → `context_nodes` → `_build_sources_payload()` → `SourceItem.bbox` → `resolveCitation()`). Never parse the inline `[Standard Cl. X.Y.Z]` text for coordinates — it's LLM-generated and carries no positional data.
 2. **`not_in_sources` and `no_position` are distinct unavailable states, never collapsed.** `not_in_sources` → amber notice, no panel. `no_position` (`SourceItem` found, `bbox=null`) → panel opens to `page_number`, marker omitted, sky-blue notice. A generic merged "can't show source" message is prohibited.
+
+---
+
+## PDF Viewer Controls (resize, zoom, expand)
+
+**Rendering approach, and why zoom is achievable at all.** The viewer is not an iframe, PDF.js, or `react-pdf` — it's a server-rendered PNG (`GET /documents/page`) shown as a plain `<img>`. There's no cross-origin viewer chrome to fight, so CSS-driven zoom on that `<img>` is legitimate here, unlike the "fake zoom on an iframe" trap a native-viewer embed would have meant (scaling the viewport, not the document, producing a blurry, mis-scrolled result). **The one real constraint this DOES introduce**: the backend always renders at one fixed scale (`_RENDER_SCALE = 2.0`, 144 DPI). Zoom is a pure CSS multiplier against the image's own `naturalWidth`/`naturalHeight` — 1.0 = that native raster. Past roughly 150–175%, the image visibly softens: there is no extra source detail beyond the fixed render scale to zoom into. This was a deliberate choice over re-rendering the page server-side at a higher scale per zoom level (more accurate at high zoom, but a network round-trip per zoom-level crossing and a new backend parameter) — flagged as a known follow-on if real usage shows 175% isn't sharp enough, not built speculatively.
+
+**Resize** (`ResizablePdfPane.tsx`) — one shared wrapper backing all split-view hosts (previously `Chat.tsx` and `RightPanelTabs.tsx` each hardcoded an identical `lg:w-[440px]` `<aside>` independently). `role="separator" aria-orientation="vertical"`, focusable, draggable (pointer events, `touch-none` so touchscreens don't fight the browser's own scroll gesture) and keyboard-adjustable (`ArrowLeft`/`ArrowRight` ±24px, `Home`/`End` to the bounds). Width clamps to `[320px, min(720px, containerWidth − 360px)]` — the second term of the max is a live measurement of the split-row's own width at drag-start, so the answer column can never be squeezed to uselessness on a narrower viewport just because the pane's own static max would otherwise allow it. Persists via `localStorage` (`meridian.pdfPane.width`), the same direct-namespaced-key convention as `meridian.rail.pinned`/`meridian-theme` — no new storage abstraction introduced for this alone. Hydrated post-mount in a `useEffect` (not a lazy initializer) to avoid an SSR/hydration mismatch, the same pattern `AppRail.tsx`'s own pinned-state hydration already uses — and, like that one, this trips the `react-hooks/set-state-in-effect` lint rule; accepted for the same structural reason (localStorage genuinely doesn't exist during SSR), not silently left unexplained.
+
+**Only interactive at `lg:` and up** — below that breakpoint the pane stacks below the answer column (no side-by-side boundary to drag). `lg:h-screen` on the pane itself, independent of whatever the surrounding row/page does for its own height — this is what makes "fit page" well-defined (a real, stable, measurable bound to fit against) instead of circular (a container whose height is derived from the very image trying to fit it). This is a *narrower, different* mechanism from the height-chain contract documented under "App Shell Consolidation" above — that one is about the shared shell's own dead-space bug (scoped to Workspace); this one gives a specific leaf component its own independent viewport-locked height without touching the surrounding page's layout model at all. The one place this needed a companion change: `Chat.tsx`'s own chat-content column gets `lg:self-start`, opting it out of the split row's default `align-items: stretch` — without that, the row's height (now driven by the pane's `h-screen`) would stretch the chat column to match too, silently changing that page's existing auto-height/document-scroll behaviour as a side effect of adding zoom. `WorkspaceConversation.tsx`'s own chat column does **not** get this treatment — it's already meant to stretch, per the height-chain contract's own Workspace fix.
+
+**Zoom** (`PdfViewerPanel.tsx`) — discrete steps `[50, 67, 75, 90, 100, 110, 125, 150, 175, 200]%`, not a fixed increment, so stepping "in" from an odd fit-derived percentage lands on a round number. `zoomMode` is `"fit-width"` (default) / `"fit-page"` / `"custom"`; the first two are **derived every render** from live `naturalSize`/`containerSize` measurements, never frozen into a stored number, so resizing the pane while fit-width is active recomputes it automatically — resize and zoom are independent, and resizing never silently resets zoom. Zoom resets to fit-width only when `documentId` changes (a genuinely new document); a `page`/`bbox` change within the same document (another citation in the same standard) keeps whatever zoom the reader already set — implemented as a render-time prop comparison (`RightPanelTabs.tsx`'s own tab-auto-activation pattern), not a `useEffect`, so it doesn't add a new `set-state-in-effect` instance for a case React's own docs treat as the canonical "don't use an effect for this" example.
+
+Zoom-in/out/reset are keyboard shortcuts (`+`/`-`/`0`) attached to the viewer's own root element, so they only fire when focus is somewhere inside the viewer (React's bubbling), never a global `window` listener — they can never hijack the browser's own zoom shortcuts elsewhere on the page. `Ctrl`/`Cmd`+scroll zooms too, via a **native** (non-React-synthetic) `wheel` listener registered `{ passive: false }` specifically so `preventDefault()` reliably blocks the browser's own zoom gesture — a React `onWheel` handler's passive behaviour isn't guaranteed the same way. Un-modified scroll is never intercepted. **Zoom anchors on the viewport centre for button/keyboard zoom, or the cursor for scroll-zoom** — never the document origin: before applying a new zoom, the current document-space position under the anchor point is computed from `scrollLeft`/`scrollTop` and the old zoom; after the size updates, `scrollLeft`/`scrollTop` are recomputed so that same document position lands back under the same anchor point, in a `useLayoutEffect` keyed on the new effective zoom (runs after the DOM update, before paint — no visible jump).
+
+**Expand** (`PdfViewerPanel.tsx`) — self-contained: `expanded` is local state, so toggling it swaps only the outer wrapper (inline pane vs. `fixed inset-0 z-50` overlay) while the exact same inner element tree (header, toolbar, scroll body, image, overlay marker) is reused by React's normal reconciliation — scroll position, zoom, and the already-fetched image all survive the transition for free, nothing is handed off or re-fetched. `role="dialog" aria-modal="true"`, a real focus trap (Tab/Shift+Tab cycling, `keydown` listener registered in the capture phase), `Escape` closes and restores focus to whatever triggered expand. This is the first genuinely multi-control modal in this codebase — `TermsGate.tsx`'s own dialog has exactly one focusable element and never needed a trap; do not assume one exists elsewhere just because this one does. The answer being verified stays reachable via Escape (one keystroke back to the split view where it's visible alongside the pane) rather than needing to be shown simultaneously inside the expanded overlay itself.
+
+**Licensing posture — checked, not changed.** No iframe/native PDF viewer chrome exists anywhere in this pipeline, so there's no default browser download/print/"open in new tab" button to worry about (the concern a native-viewer embed would raise). The one residual, pre-existing, unrelated-to-this-feature affordance: it's a plain `<img>`, so a user can still right-click → "Save image as" on the currently-visible page. Not touched — reported per this feature's own Phase 0 instruction, not fixed here.
 
 ---
 
@@ -809,6 +844,175 @@ The agent runs in a daemon worker thread; tokens arrive via `queue.Queue`. The m
 
 ---
 
+## Model Registry
+
+`models.py` (repo root, alongside `config.py`/`db.py`/`corpus.py`) is the single source of truth for
+every Claude model ID this codebase uses. Before this module, model strings were eight independent
+literals scattered across `agent/orchestrator.py`, `agent/direct_retriever.py`, `rag/router.py`,
+`services/calc_extraction.py`, `rag/indexer.py`, and `utils/card_extractor.py` — no shared source of
+truth, and two real, separately-found bugs this refactor fixed as it went (see "Gaps fixed" below).
+Every call site resolves its model via `resolve_model(role, mode)`/`resolve_model_key(role, mode)` —
+never a bare literal. `scripts/check_no_literal_models.py` (also runnable as
+`tests/test_no_literal_models.py`) enforces this by grepping the whole tree (excluding `models.py`
+itself and its own test files) for a quoted `claude-(haiku|sonnet|opus)-...` literal, same convention
+as `scripts/check_single_db_factory.py`'s enforcement of `db.py`'s single-connection-factory rule.
+
+**Registry keys are version-explicit, on purpose.** `"sonnet"`/`"opus"` are deliberately NOT valid
+keys — a bare generation name would silently repoint to whatever Anthropic calls "the current Sonnet"
+the next time this file is touched for an unrelated reason, exactly the unmonitored drift this module
+exists to prevent. `MODEL_REGISTRY` maps a fixed key (`"haiku-4-5"`, `"sonnet-4-6"`, `"sonnet-5"`,
+`"opus-5"`) to one concrete, dateless model ID. Dateless IDs from the Claude 4.6 generation onward are
+themselves fixed snapshots — they never silently improve; pre-4.6 short aliases DO float to the latest
+dated snapshot and carry their own retirement dates (check Anthropic's model deprecation page before
+assuming any ID here is permanent).
+
+**Two independent configuration axes — do not conflate them, same rule as every other two-axis split
+in this codebase (corpus vs. tenant, entitlement gate vs. status gate, etc.):**
+- `MODE_MODEL_DEFAULTS` — mode-**dependent** synthesis roles only (`DIRECT_RETRIEVAL_SYNTHESIS`,
+  `REACT_SYNTHESIS`). One entry per `(mode, role)` pair, all three modes, both roles — startup
+  validation enforces completeness of this table.
+- `FIXED_ROLE_MODELS` — mode-**invariant** roles (`QUERY_CLASSIFIER`, `EXTRACTION`,
+  `KNOWLEDGE_CARD_EXTRACTION`, `HYDE`). `resolve_model()` still validates `mode` for these (an unknown
+  mode always raises, regardless of role), but the mode value plays no part in resolution — a fixed
+  role resolves the same key under `concise`/`standard`/`detailed` alike.
+
+**Current defaults reproduce the pre-refactor literals exactly — this was a relocation, not an
+upgrade.** `MODE_MODEL_DEFAULTS["detailed"]` deliberately still resolves to `sonnet-4-6`, not `opus-5`
+— bumping detailed-mode synthesis to Opus is a future, separate, deliberate decision, tested via the
+env-var override below before ever becoming a new code default.
+
+**Fail-loud contract, enforced structurally, not by convention.** `resolve_model(role, mode,
+override=None)` never returns `None` and never passes an unchecked value through — its return is
+always a value actually present in `MODEL_REGISTRY`. An unknown `mode`, a non-`ModelRole` `role`, or an
+`override`/env-override value that isn't a real registry key all raise `ModelResolutionError`
+immediately — `override` (and the env-override mechanism below) must be a registry **key**
+(`"opus-5"`), never a raw model ID string; this is the structural guard that keeps any future
+request-body-sourced value from ever flowing through as an arbitrary model string. `resolve_model_key()`
+returns the key itself (`"sonnet-4-6"`) instead of the concrete ID, for logging call sites that want the
+short, human-readable form rather than reverse-looking-up a key from an ID (fragile if two keys ever
+pointed at the same ID). `models._validate_registry()` runs unconditionally at import time — completeness
+of `MODE_MODEL_DEFAULTS`/`FIXED_ROLE_MODELS` across every `ModelRole`, every registry value resolving to
+a real model ID, and the sampling-params check below all fail the *import*, not the first request.
+
+**Sampling-parameters validation.** Sampling parameters (`temperature`/`top_p`/`top_k`) are deprecated
+from Claude Opus 4.7 onward — the API returns 400 on any non-default value, and `anthropic` Python SDK
+v1.0+ removes them from the request type entirely (`TypeError` at call time, before any network round
+trip — see `requirements.txt`'s own pin, `anthropic>=0.91,<1.0`, with its explanatory comment).
+`ACCEPTS_SAMPLING_PARAMS: dict[str, bool]` classifies every registry key; `DETERMINISTIC_SAMPLING_ROLES
+= {QUERY_CLASSIFIER, EXTRACTION}` are the two roles whose call sites (`rag/router.py`'s
+`classify_query()`, `services/calc_extraction.py`'s `extract()`) pass `temperature=0` for deterministic
+output — removing that `temperature=0` was explicitly considered and rejected (routing/extraction
+determinism is diagnostic-critical), so the registry must never let either role resolve to a
+non-sampling-capable model. Startup validation checks this for the hardcoded `FIXED_ROLE_MODELS`
+defaults; the Phase 5 env-override validation (below) checks it again for any env override of either
+role — pointing the classifier or extraction role at a 4.7+ model must fail at boot in both cases,
+never surface as a runtime 400 the first time someone asks a question.
+
+**Environment-variable model overrides — config-sourced, no code change or restart-with-edit needed.**
+Two naming forms:
+- Mode-dependent role: `MERIDIAN_MODEL__{MODE}__{ROLE}`, e.g. `MERIDIAN_MODEL__DETAILED__REACT_SYNTHESIS=opus-5`.
+- Fixed role (mode plays no part in resolving it, so its override skips the mode segment):
+  `MERIDIAN_MODEL__{ROLE}`, e.g. `MERIDIAN_MODEL__QUERY_CLASSIFIER=sonnet-4-6`.
+
+Resolution order, most specific wins: an explicit per-call `override` argument (unchanged, Phase 1) →
+an env override → the hardcoded code default. `models._parse_env_overrides()`/`_validate_env_overrides()`
+run unconditionally at import time (same "fail at import, not first request" contract as
+`_validate_registry()` above) — an unrecognised `MODE`/`ROLE` segment in the variable *name*, a value
+that isn't a real registry key, or a `DETERMINISTIC_SAMPLING_ROLES` override pointed at a
+non-sampling-capable model all halt the process at boot. A typo'd variable name is treated as a
+configuration mistake, not silently ignored as "not for us." `HYDE` is resolved at `rag/indexer.py`'s
+IMPORT TIME (`Settings.llm`, fixed for the process's lifetime — see `FIXED_ROLE_MODELS`'s own comment)
+— an env override targeting it therefore only takes effect on the next process restart, never
+mid-session, same as changing its code default would.
+
+`models.announce_resolved_models()` logs the fully resolved `(mode, role) → model ID` table once, at
+process startup, flagging which entries are env-overridden — same convention as `db.py`'s
+`announce_mode()`. Called from `agent/orchestrator.py`'s `warm_up()`, the one startup hook already
+shared by both `backend/app/main.py`'s FastAPI `lifespan()` and Streamlit's own startup path, so one
+call site covers both surfaces. Model config *validation* already happened earlier, unconditionally, at
+`models.py`'s own import time — this call is for the log line only, never called automatically at
+import (printing on every bare `import models`, including every test run and disposable script, would
+be noise, not a startup announcement).
+
+**Server access is the authorisation boundary for this mechanism today — deliberately, not an
+oversight.** There is no operator endpoint, no JWT role check, no UI for setting these env vars; anyone
+who can set the process's environment can override any role's model. Both the endpoint half and any UI
+are explicitly deferred to the admin portal's platform-staff role — a separate, not-yet-scoped piece of
+work — and must not be built as a side effect of unrelated work (see Hard Constraints above).
+
+**Two real gaps found and fixed while building this registry, not just reported:**
+- **Gap A (silent mode fallback)** — `_MODE_CONFIGS.get(mode, STANDARD_CONFIG)` in both `build_agent()`
+  and `run_query()` (`agent/orchestrator.py`) silently converted an unrecognised mode into `"standard"`
+  before `resolve_model()` ever saw it, defeating its own fail-loud guarantee at the one call site
+  feeding it a mode value. Replaced with direct indexing (`_MODE_CONFIGS[mode]`) — an unknown mode now
+  raises `KeyError` immediately, the same "no silent fallback" reasoning as every other gate in this
+  codebase.
+- **Gap B (missing mode threading, real behavioural change)** — `answer_fast_path()`/`answer_multi_doc()`
+  (`agent/direct_retriever.py`) had no `mode` parameter at all; both always synthesised with
+  `STANDARD_CONFIG` regardless of the query's actual mode. This meant **detailed-mode `fast_path`/
+  `multi_doc` queries were silently capped at `max_tokens=2048`** (standard's budget) instead of
+  detailed's `4096`. Both functions now take `mode: str = "standard"` and resolve
+  `ModelRole.DIRECT_RETRIEVAL_SYNTHESIS` for the real mode — the one deliberate, golden-set-visible
+  behavioural change in this whole refactor, not a pure relocation like everything else.
+- **A third, adjacent leak found and fixed during the Settings.llm audit below**: `make_knowledge_tool()`'s
+  `search_fn()` (`agent/orchestrator.py`) had an exception-driven fallback that, on any error in its
+  retrieve-and-rerank path, silently fell through to `engine.query()` — which implicitly reads
+  LlamaIndex's global `Settings.llm` (permanently pinned to `ModelRole.HYDE`, not the mode-resolved
+  `REACT_SYNTHESIS` model). Invisible today only because `HYDE` and default `REACT_SYNTHESIS` happen to
+  resolve to the same model; a future detailed-mode `REACT_SYNTHESIS` override would have caused one
+  ReAct tool call mid-run to silently synthesise on the un-overridden HyDE model instead. Fixed:
+  standard/detailed now surface a retrieval error instead of falling through — that `engine.query()`
+  path is reachable only for concise mode (itself almost never reached, see below). Every other
+  LlamaIndex component on the `/query` path was audited and confirmed clean: `ReActAgent` always
+  receives an explicit `llm=`; `AutoMergingRetriever`/`get_custom_retriever()`/`answer_fast_path()`/
+  `answer_multi_doc()` all call `.retrieve()` only, never `.query()`; `HyDEQueryTransform`/
+  `TransformQueryEngine` (the actual `Settings.llm`-consuming component) is currently dead code — HyDE
+  application is disabled in `get_or_build_query_engine()`.
+
+**Concise mode's `REACT_SYNTHESIS` entry exists for completeness, not reach.**
+`MODE_MODEL_DEFAULTS["concise"][ModelRole.REACT_SYNTHESIS]` is populated even though concise mode
+cannot structurally reach the ReAct agent path through any code path today — confirmed directly in
+`_resolve_route()` (`if mode == "concise": return "concise", None, None, None`, checked before any
+`force_route` override) and `run_query()` (the `mode == "concise"` branch calls `_run_concise_direct()`
+and returns before the ReAct-agent code is ever reached). A hole in the table for "unreachable today"
+would need special-casing `resolve_model()`'s own completeness guarantee around a reachability fact
+that could change — completeness costs nothing and needs no such carve-out.
+
+**Downstream consumers, also updated as part of this registry:**
+- **Process-scoped/session caches now key on the resolved model, not just `(mode, query)`.**
+  `agent/orchestrator.py`'s `_query_cache`/`_cache_key()` and `agent/response_cache.py`'s
+  `ResponseCache` (Streamlit's session-scoped LRU) both take a `model_id` alongside `mode`/`query` —
+  without this, a cached response from before an override was applied (or after one was removed) would
+  be served under a different model's identity than the one that actually produced it. The Streamlit
+  page's session cache is checked *before* the router decides `fast_path`/`multi_doc`/`agent`, so it
+  can't know the real synthesis role yet at check time — `_session_cache_model_identity(mode)`
+  combines both roles that could plausibly produce a response for that mode into one composite
+  identity, so an override to *either* role conservatively invalidates the whole mode's cache rather
+  than risking a stale-model misattribution.
+- **`logs/query_log.jsonl` (`QueryRecord`, `utils/query_logger.py`) gained two fields**:
+  `model_synthesis_key` (the registry key, e.g. `"sonnet-4-6"`, alongside the pre-existing
+  `model_synthesis` literal) and `model_classifier` (the resolved `QUERY_CLASSIFIER` model — but
+  **only when `classify_query()` actually ran** for that query; `None` for concise mode or a
+  sidebar/`force_route="agent"` skip, same "absent means it didn't happen" convention
+  `stage_timings_ms` already established, never a fabricated value for a classifier call that never
+  happened). No `override_active` field yet — deferred until an override source exists that can make
+  it true in a way worth logging distinctly from reading the model IDs themselves.
+- `scripts/run_evals.py --mode` was already pinned explicitly (composer-redesign era, see "Composer &
+  Mode Contract" above); this registry adds explicit model resolution at every eval call site
+  (`classify_query(..., mode=mode)`, `reset_query_instrumentation(resolve_model(...), resolve_model_key(...))`,
+  `answer_fast_path(..., mode=mode)`) so a run's output is fully reproducible from its own recorded
+  mode — it never inherits a frontend default or ambient env override silently.
+
+**Tests** (stdlib `unittest`, matching this codebase's zero-new-dependency convention —
+`tests/test_models.py` is the first real test module in this project):
+`tests/test_models.py` (resolution contract, startup validation against deliberately-broken registries
+injected via keyword-only parameters), `tests/test_models_env_override.py` (env-var parsing, override
+validation, and live `resolve_model()` resolution including the "explicit per-call override still wins
+over an env override" precedence case), `tests/test_no_literal_models.py` (the source-tree scan). Run:
+`venv/Scripts/python.exe -m unittest discover -s tests -v` from `meridian/`.
+
+---
+
 ## PDF Extraction Pipeline
 
 The indexer uses a tiered extraction strategy via `rag/pdf_utils.py`.
@@ -931,16 +1135,12 @@ this prompt (see "Standards Specialist Theming"'s citation-resolution vs. corpus
 but is restated here because a plausible-sounding UI cleanup ("stop repeating the disclaimer on every
 answer") could easily have collapsed the wrong one:
 
-- **Signal A — corpus trust state** (`corpus_gate.bind_corpus()`'s `watermark` → `RequestContext.corpus_watermark`
-  → `binding_mode`). Its only present-day visible surfaces are `SourcesInScope.tsx`'s "Unverified" chip
-  (composer-adjacent, session-scoped via `GET /me`, always visible) and the backend-rendered PNG
-  watermark on cited PDF pages (`documents.py`). **Never hover-gated, never dismissible, never
-  behind a click-to-reveal affordance.** This prompt touched neither surface — confirmed via an empty
-  `git diff` on `SourcesInScope.tsx`. Known, pre-existing gap (not introduced or worsened here): neither
-  the `meta` nor `done` SSE event actually carries `corpus_watermark`, so there is still no true
-  per-answer trust indicator on the answer itself — only the session-level chip. If a future prompt
-  wants one, it must read the real per-request `corpus_watermark`, not infer it from `SourcesInScope`'s
-  once-per-session `GET /me` call, and it must keep the "never hover/dismiss" rule.
+- **Signal A — corpus trust state** (`corpus_gate.bind_corpus()`'s `watermark` → `RequestContext.corpus_watermark`).
+  **Answer-scoped, not session-scoped, as of the "relocate the composer line" prompt** — see "Answer-Scoped
+  Corpus Watermark" below for the full contract. Its visible surfaces today are `AnswerCorpusWatermark.tsx`
+  (a real, per-request signal rendered directly on the answer) and the backend-rendered PNG watermark on
+  cited PDF pages (`documents.py`). **Never hover-gated, never dismissible, never behind a
+  click-to-reveal affordance.**
 - **Signal B — the generic verification obligation** ("Preliminary reference only…", `RESPONSE_DISCLAIMER`
   in `frontend/lib/responseDisclaimer.ts`, the single source of truth replacing what were two
   byte-identical hardcoded copies in Chat.tsx and WorkspaceConversation.tsx). Traced and confirmed via
@@ -962,6 +1162,62 @@ Signal B now has two parts, both required, neither optional:
    `aria-label="Verification notice"` icon, top-right of each assistant answer, revealing
    `RESPONSE_DISCLAIMER` on hover, focus, or click (click matters because hover doesn't exist on touch).
    Replaces the old always-visible prose block; consumes no vertical space when closed.
+
+### Answer-Scoped Corpus Watermark
+
+**The incident this closes.** `SourcesInScope.tsx` used to render one line above the composer,
+`§ Sources in scope: Building Services Engineering [Unverified]`, combining two signals with
+completely different rules into one element: corpus *scope* (informational chrome — which authorities
+can answer) and corpus *status* (the watermark `corpus_gate` requires whenever a query is bound
+against a non-`production` corpus). A badge above an empty input box, before a question has even been
+asked, doesn't travel with the artifact it's meant to qualify — a screenshot of an answer carries none
+of it. Confirmed via direct code/live-request audit before touching anything: no answer-scoped watermark
+existed anywhere in this codebase at the time — `MetaEventData`/`DoneEventData` carried no
+`corpus_watermark` field, and neither `Chat.tsx` nor `WorkspaceConversation.tsx` rendered anything
+about corpus trust on the answer itself. Removing the composer line first, without building the
+answer-scoped replacement first, would have been exactly the trust-tier laundering failure this
+codebase enforces against structurally — unverified output indistinguishable from production output.
+The replacement was built and proven live (a real JWT for the `pw-verify-test` tester account —
+`app_users.role == "tester"` forces `BindingMode.VALIDATION` unconditionally, see `context.py` — 
+streamed against the running backend; `meta`'s `corpus_watermark` came back `true`, and
+`logs/query_log.jsonl`'s matching record confirmed `corpus_watermark: true` was still logged) before
+the composer line was removed.
+
+**The two signals, now genuinely independent, never to be recombined:**
+- **Corpus status is answer-scoped, never composer-scoped, never hover-gated or dismissible.**
+  `query_logic.py`'s `process_query()` takes an explicit `corpus_watermark: bool` parameter (the
+  caller's already-resolved `RequestContext.corpus_watermark` — this function never calls
+  `bind_corpus()` itself, only relays the decision) and includes it in the `"meta"` SSE event, emitted
+  before any answer tokens so the badge can appear the instant an answer starts streaming, not only
+  once it's finished. `frontend/components/AnswerCorpusWatermark.tsx` renders unconditionally (no
+  hover/click reveal, no dismiss) whenever the owning message's `corpusWatermark` is `true` — captured
+  from `meta.corpus_watermark` for a live turn, or from the persisted record for a reloaded
+  conversation (`ConversationMessagePayload.corpus_watermark` for pg_store-backed `/chat/[id]` reloads;
+  `MessageRecord.corpus_watermark`, newly added to `conversations_store.py`'s flat-JSON schema and
+  `MessageCreate`/`persist()`, for Workspace's project-scoped history). Both conversational surfaces
+  (`Chat.tsx`, `WorkspaceConversation.tsx`) wire this identically — chrome fixes are duplicated across
+  both by established convention, and this is a correctness signal, not chrome, so leaving one surface
+  unmarked was never an option.
+- **Corpus scope is informational and may be presented on demand.** `SourcesInScope.tsx` now carries
+  scope only ("Sources in scope: {corpus label}"), rendered as a quiet icon + on-demand popover
+  (hover/focus/click, same reveal mechanics as `VerificationNoticeIcon.tsx`) sitting alongside the mode
+  selector in the composer, not a permanent line above it. It reads only `GET /me`'s `corpus_id` now —
+  `binding_mode` was removed from this component entirely, since status no longer has any presence
+  here at all.
+- **The two must never be rendered as a single combined element again — this codebase already shipped
+  that defect once, in `SourcesInScope.tsx`'s old composer line.** If a future change wants to show
+  scope and status together "for convenience," that is precisely the mistake to recognise and refuse.
+
+**Colour note, reported not redesigned:** `not_in_sources` (citation resolution) is **not** amber —
+`--color-citation-unresolved` is red, permanently, by explicit prior design (see the Hard Constraints
+list). The two genuine amber meanings in the answer surface are precedent-tier citations
+(`--color-precedent`, tokenized) and this corpus-status watermark
+(`AnswerCorpusWatermark.tsx`/`PdfViewerPanel.tsx`'s notice, both raw `amber-800`/`amber-50`/`amber-200`
+— `--color-corpus-status-validated` measures 3.0:1 as text and fails WCAG AA, a known, already-documented
+gap, so the raw values already proven to pass contrast elsewhere in this codebase are reused rather than
+adopting a token that would regress it). These two remain visually distinguishable by shape and context
+(dashed panel vs. solid always-on label) but that separation is coincidental, not structural, since the
+watermark bypasses the semantic-token system entirely — worth a future cleanup, not attempted here.
 
 **Terms-acceptance schema and versioning contract.** `supabase/migrations/0008_terms_acceptance.sql`
 adds `terms_accepted_version text` and `terms_accepted_at timestamptz` to the existing
@@ -1477,7 +1733,10 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 ## Hard Constraints
 
 - **Never commit** `.env`, `documents/`, `index_storage/`, `usage_logs/`, `training_data/`, `projects.json`, `decisions.json`, `conversation_messages.json`, `logs/corpus_denials.jsonl`, `logs/demo_requests.jsonl`
-- **Never substitute models**: concise path must use `claude-haiku-4-5-20251001`; standard/detailed must use `claude-sonnet-4-6`. Do not collapse to a single model — latency budget depends on this split.
+- **Never hardcode a literal Claude model ID string anywhere outside `models.py`.** Every call site resolves its model via `resolve_model()`/`resolve_model_key()` — see "Model Registry" below. Enforced in CI-style fashion by `scripts/check_no_literal_models.py` (also runnable as `tests/test_no_literal_models.py`), not just by convention.
+- **Never substitute models by editing a call site.** The concise path defaults to `claude-haiku-4-5-20251001`; standard/detailed default to `claude-sonnet-4-6` — do not collapse the split to a single model, latency budget depends on it. A *deliberate, authorised* deviation from these defaults is the env-override mechanism (`MERIDIAN_MODEL__{MODE}__{ROLE}`/`MERIDIAN_MODEL__{ROLE}`, see "Model Registry" below), never a direct edit to `MODE_MODEL_DEFAULTS`/`FIXED_ROLE_MODELS` masquerading as a call-site fix, and never a raw model-string literal reintroduced at the call site itself.
+- **Never point `ModelRole.QUERY_CLASSIFIER` or `ModelRole.EXTRACTION` (`DETERMINISTIC_SAMPLING_ROLES`) at a registry key with `ACCEPTS_SAMPLING_PARAMS = False`** (a Claude 4.7+ generation model) — both call sites pass `temperature=0` for deterministic output and would get a runtime 400/`TypeError`, not a graceful degradation. Enforced structurally at import time by `models.py`'s own startup validation, for both the hardcoded defaults and any env override of either role — never weaken this to a warning.
+- **The model-override operator endpoint, its JWT/role check, and any admin UI for it remain deliberately unbuilt** — only the env-var-sourced override (`MERIDIAN_MODEL__*`, server-access-gated) exists today. Do not build the endpoint/UI half as a side effect of unrelated work; it is deferred to the admin portal's platform-staff role, a separate, not-yet-scoped piece of work.
 - **Never increase** `chunk_size` above 512; current value is **384** — rebuild indexes after any change
 - **Never call** `build_agent()` from pages directly — call `run_query()` (ReActAgent/concise) or `answer_fast_path()` (`fast_path` route), which handle routing, caching, instrumentation, and agent lifecycle
 - **Standard mode `max_iterations` is 3** (reduced from 6 for performance; queries the router classifies as `fast_path` use `answer_fast_path()` and bypass ReAct entirely). Never reduce below 3. Never reduce detailed mode below 12.
@@ -1512,6 +1771,14 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 - **`--citation-unresolved` carries a border style distinct from both normative-solid and precedent-dashed** (currently dotted) — border style is a load-bearing channel in this grammar, not decoration; a hue change alone was judged insufficient to keep the hallucination signal distinguishable from precedent at a glance.
 - **`role="alert"` is reserved for stream failures.** A persistent, non-failure state of a piece of content (`not_in_sources`, future abstention states) is `role="status"` — it does not interrupt, because it is the product working, not the product breaking.
 - **Before using any colour token as text, check its contrast — a token existing and being audited for its *original* call site does not guarantee it clears 4.5:1 at a *new* one.** Two real failures were caught this way: `--color-accent` (2.02:1) and `--color-corpus-status-validated` (3.0:1) both fail as text despite being legitimately audited tokens; see "Standards Specialist Theming" below for the still-open resolution.
+- **`document_submissions` must never become a second source of truth for corpus status.** Once a submission is linked (`corpus_id`/`corpus_document_id` both set), its caller-facing state is read live through `corpus.get_corpus(corpus_id)` via `document_intake_store.py`'s `resolve_submission_state()` — never copied, cached, or mirrored back onto the row's `state` column, and never read directly from `state` once a link exists. An unresolvable `corpus_id` must raise (`AmbiguousCorpusLinkError` → 500), never silently fall back to the stored `state` string. See "Tenant Document Intake Queue" above for the full invariant and its one known, accepted limitation (corpus-level, not document-level, granularity).
+- **The Tenant Document Intake Queue's platform-staff operator endpoint, JWT/role UI, and any admin-portal frontend beyond the firm-admin upload/list surface remain deliberately unbuilt.** `is_platform_staff` gates the existing transition/reject/link endpoints only; staff act through the API directly. Do not build a platform-staff UI, a broader admin portal, seat/licence management, billing, calculator management, automated parser invocation, or notification-on-state-change as a side effect of unrelated work — each is explicitly deferred, named in "Tenant Document Intake Queue" above.
+- **`public.knowledge_cards.trust_tier`/`source_origin` are immutable after insert.** The `knowledge_cards_trust_tier_immutable` trigger rejects any `UPDATE` to either column — a future verification/promotion workflow must be a new column, never a mutation of these two. `'normative'` is not a legal `trust_tier` value on this table and must never become one — nothing populates `knowledge_cards` from the corpus pipeline, and allowing it would open exactly the laundering path the anti-laundering CHECK (`knowledge_cards_firm_precedent_requires_tenant_authored`) exists to prevent. See "Firm Trust Tier" above.
+- **`corpus_gate.py` must never gain a trust-tier or row-level check of any kind.** Its API is whole-corpus-only (`bind_corpus`/`promote_corpus`, both keyed by `corpus_id`) by design — confirmed structurally in "Firm Trust Tier" above and enforced by `tests/test_firm_trust_tier_corpus_gate.py`. Firm content is excluded from the normative binding path by being absent from the retrieval pipeline entirely (`knowledge_cards` is not an index category), never by a `corpus_gate` rejection. Do not add one, even for a plausible-sounding reason — this is the exact "stop and report, don't add a parallel check" case a prior prompt anticipated and this codebase now has a permanent regression test for.
+- **Any table whose RLS policy resolves the caller's tenant via a subquery against `public.app_users` depends on `app_users_self_select` (`0012_app_users_self_select.sql`).** Without it, `app_users` (RLS-enabled, otherwise zero policies) silently empties that subquery for every authenticated caller, making the dependent policy deny everyone rather than scope by tenant — a real bug found and fixed while verifying "Firm Trust Tier"'s own RLS policy, which also silently broke the pre-existing `document_submissions` policy the same way. Never verify a new tenant-scoping RLS policy by checking `pg_policies` alone — prove it under a real authenticated session (`supabase-py`, anon key, sign-in), the same way `_firm_trust_tier_rls_live_check.py` does, or it can pass review while being non-functional.
+- **`public.projects`/`public.clients` (Workspace project reconciliation) is the one project entity — `projects.json` is retired.** Reintroducing a second project store anywhere — a new JSON file, a parallel Postgres table, a per-feature cache shaped like a project — is an architectural violation, not a style choice. `backend/app/projects_store.py`'s `get_project(project_id)` keeps its original no-tenant-arg signature deliberately; never change it without updating `conversations.py`/`decisions.py`, which both depend on that exact contract.
+- **`project_id` on `conversations`/`calc_chains` is persistence-only.** It must never be read by anything in `agent/`, `rag/`, `services/`, or `calculators/` — enforced structurally by `tests/test_project_id_inertness.py` (both signature checks and a full-source string scan per module). Never conflate it with `project_info` (`backend/app/routers/query.py`'s pre-existing, unrelated field, which IS deliberately injected into `full_query` for the LLM) — see "Workspace Project Reconciliation" above for the full distinction.
+- **`calc_chains.project_id` is set at insert only, never mutated by an `UPDATE`.** It is carried forward by `_fork_if_finalized()`'s existing copy-forward column list, exactly like `tenant_id`/`corpus_id`/`title` already were — never given its own separate update path, and never redesign the fork-on-write mechanism itself as a side effect of this.
 
 ---
 
@@ -1539,9 +1806,14 @@ share a light-mode value by coincidence (several started life as the same stock 
 must never be aliased to each other, because dark mode moves them independently and they answer
 different questions:
 
-1. **Corpus trust** — where content comes from. Closed set of two: `--color-normative` (pine, solid
-   border/fill) and `--color-precedent`/`--color-precedent-subtle`/`--color-precedent-ink` (amber,
-   dashed). A third state requires review before being added.
+1. **Corpus trust** — where content comes from. Three values as of the Firm trust tier prompt (was a
+   closed set of two — "a third state requires review before being added," and this was that review):
+   `--color-normative` (pine, solid border/fill), `--color-precedent`/`--color-precedent-subtle`/
+   `--color-precedent-ink` (amber, dashed), and `--color-firm-precedent`/`-subtle`/`-ink` (bone, solid
+   fill, pine-700 border — never dashed, never pine-900-solid, so it stays unambiguous against both of
+   the other two at a glance). See "Firm Trust Tier" below for the full reasoning and scope (it is
+   `public.knowledge_cards.trust_tier` only — not a change to what `--normative`/`--precedent` mean or
+   where they're used elsewhere).
 2. **Citation resolution** — whether a citation could be grounded, orthogonal to trust (a citation can
    be normative-and-resolved, normative-and-unresolvable, precedent-and-resolved, etc.).
    `--citation-resolved` has no token at all — a resolved citation is just ordinary `.clause-ref` text.
@@ -1894,6 +2166,49 @@ remains ContextBar.tsx's top-right link" was already stale by the time this cons
 found during this consolidation's Phase 0 recon, fixed as a natural byproduct of building region 4
 into the drawer correctly, not a deliberately separate fix.
 
+**Height-chain contract — who owns viewport height, and the rule that closed the Workspace dead-space
+bug.** `AppRail.tsx`'s `<aside>` is the one element with a real, explicit viewport-tied height
+(`h-screen`) in the whole shell. `(app)/layout.tsx`'s `<main className="flex-1 min-w-0">` reaches a
+genuine 100vh too, but only *indirectly* — it's a flex item next to that `<aside>` under the default
+`align-items: stretch`, not because anything sets a height on it directly. That's the one link in the
+chain that already worked correctly, confirmed during the incident below rather than assumed.
+
+**The rule this incident established: `<main>` is a plain block element, not a flex/grid container, so
+none of its children inherit that stretched height automatically.** A block child sizes to its own
+content and stops there — `<main>`'s own surplus height (100vh minus that content) renders as plain
+background below it. On a page where everything shares the same flat `--color-surface`, this is
+completely invisible — there's no seam, just background matching background. It only becomes a visible
+bug when some descendant has a *different* background that's expected to reach the bottom of the
+viewport (a sidebar, a recessed panel) but stops short at its own content height instead, leaving a
+color-contrasted dead band below it.
+
+**Incident:** `frontend/components/workspace/ProjectRail.tsx` carried `lg:min-h-[calc(100vh-65px)]` —
+a leftover offset for the ~65px `ContextBar.tsx` top bar the App Shell Consolidation deleted. Once
+that bar was gone, this stale calc capped the whole Workspace row 65px short of the real viewport
+height whenever page content was shorter than that, and it was three levels deep
+(`workspace/layout.tsx`'s row → `[projectId]/page.tsx`'s row → `WorkspaceConversation.tsx`'s row) —
+each one a block child of the level above, so none of them inherited a real height from `<main>` either.
+The 65px shortfall was invisible on `ProjectRail`'s own muted `bg-bone`, but sharply visible against
+`RightPanelTabs.tsx`'s `bg-surface-recessed` PDF/sources panel, which is what actually got reported.
+
+**The fix, and the rule going forward: a block child that needs to genuinely reach the viewport bottom
+gets its own `lg:min-h-screen`, applied at *every* level where the chain crosses a block boundary — not
+threaded down as a percentage height from an ancestor.** A `min-height` tied directly to the viewport
+(`100vh`) is robust regardless of what any intervening block wrapper does; a percentage-height chain
+(`h-full` cascaded down) breaks the instant one link in that chain is an ordinary block element instead
+of a sized flex/grid container, which is exactly what happened here three times over. `min-h-screen` is
+a floor only — it never clips content taller than the viewport and never introduces a spurious
+scrollbar on a page that already fits, so it's safe to apply at multiple nested levels without a
+correctness cost. Once each break point in a given tree has its own `lg:min-h-screen`, ordinary flex
+`align-items: stretch` (the default, already in use everywhere in this shell) does the rest — no
+sibling needs its own min-height once the row containing it has one.
+
+**No layout code reserves space for a top bar — there isn't one.** `ContextBar.tsx` was deleted by the
+App Shell Consolidation; nothing after that point should compute an offset, a `calc(100vh - Npx)`, or
+any other height expression that assumes a docked top bar exists. If a future change reintroduces
+top-bar-shaped chrome, it needs its own new height contract — it must never be approximated by reviving
+one of these stale expressions.
+
 ---
 
 ## Firm Precedent Register (demo-tier)
@@ -2203,7 +2518,10 @@ If that ever changes, `resolve_clause()` is one of the places that will need rev
 **Schema (`supabase/migrations/0006_calc_chains.sql`, applied via `_calc_chains_phase1_apply.py`):**
 `public.calc_chains` (UUID PK, `tenant_id` FK→`tenants`, `corpus_id` plain text — not a FK, corpora
 are `corpus.py`'s in-process registry, not a table — `title`, `status` `draft|finalized`, `version`,
-`superseded_by` self-FK matching `decisions.superseded_by`'s versioning shape) and `public.calc_steps`
+`superseded_by` self-FK matching `decisions.superseded_by`'s versioning shape, `project_id` nullable
+FK → `public.projects` `ON DELETE SET NULL` added by the Workspace project reconciliation — set at
+insert only, carried forward by `_fork_if_finalized()`, persistence-only, never read by the calc
+engine, see that section below) and `public.calc_steps`
 (UUID PK, `chain_id` FK→`calc_chains`, `ordinal`, `step_type` `input|compute|decision`, `trust_tier`
 `normative|precedent`, `value`/`unit`/`narrative`, binding columns `document_id`/`clause_id`/`page`/
 `bbox`, `unverified_reference` bool, `calculator_id`/`execution_id`/`execution_result`).
@@ -2395,6 +2713,479 @@ materialising into `public.knowledge_cards`, gated by `card_gate` — see the Ph
 correction above for why) and extraction-assisted authoring (paste-working → Haiku proposes typed
 steps as a starting point for the author to confirm/edit, never auto-execute) — the latter was
 explicitly excluded from this prompt's scope from the outset and nothing above assumes it exists.
+
+---
+
+## Tenant Document Intake Queue
+
+The first surface of the eventual admin portal — lets a firm admin submit licensed standards
+documents for indexing, and see where each submission sits. Nothing else from that portal is in
+scope: no seat/licence management, no billing, no calculator management, no automated parser
+invocation or indexing trigger, no notification/email on state change, no platform-staff frontend
+(staff act through the API directly, per explicit instruction), and no change to `corpus_gate`,
+parsers, or the calc engine.
+
+**Phase 0 found two real gaps, both explicitly approved before being built, not silently invented:**
+no platform-staff (cross-tenant) role existed anywhere in this codebase — only tenant-scoped
+`app_users.role` (`'tester' | 'admin'`); and no programmatic file-storage mechanism existed anywhere
+— `documents/` (licensed corpus PDFs) is a manually-populated, gitignored local directory, unrelated
+to this feature.
+
+### Schema (`supabase/migrations/0009_document_submissions.sql`, `0010_document_submissions_corpus_id.sql`)
+
+**`public.app_users` gained `is_platform_staff boolean NOT NULL DEFAULT false`** — a minimal,
+deliberately *orthogonal* marker, not a third `role` value. `role` already has a specific runtime
+meaning (binding-mode selection, see "Auth & Entitlements" above) unrelated to cross-tenant platform
+access; conflating the two would make `role` mean different things on different code paths. A
+platform-staff user still needs some `tenant_id` on their own `app_users` row (that `NOT NULL` is
+unchanged) — `is_platform_staff` alone gates their cross-tenant access, not which tenant they're
+nominally attached to. `entitlements.list_authorized_corpora()` now returns a 4-tuple
+(`tenant_id, role, is_platform_staff, corpus_ids`); both `role` and `is_platform_staff` are exposed on
+`RequestContext` (see "Auth & Entitlements" above) — previously resolved internally by
+`get_request_context()` but never surfaced, since nothing needed them until this feature.
+
+**`public.document_submissions`** — `tenant_id` (FK → `tenants`, cascade), `uploader_user_id` (FK →
+`auth.users`, nullable, `ON DELETE SET NULL` — a submission is a tenant business record that must
+survive the uploader's account later being removed, unlike `app_users`' own cascade-on-delete),
+`original_filename`, `storage_key`, `content_hash`, `declared_standard`, `submitted_at`, `state`
+(`CHECK IN ('submitted', 'received', 'rejected')` — no fourth "linked" value, see the invariant
+below), `corpus_id` + `corpus_document_id` (both free text, no FK — no corpus-document registry exists
+anywhere in this codebase to reference; `document_id` elsewhere is either Python-side parser metadata
+or, in Postgres, an unconstrained free-text column, e.g. `calc_steps.document_id` — this follows that
+same precedent), `rejection_reason`.
+
+Four CHECK constraints: rejection reason present iff `state='rejected'`; a rejected submission can
+never carry `corpus_document_id` or `corpus_id` (added beyond spec — linking a rejected submission is
+nonsensical, same "constrain the impossible combination" pattern as `calc_steps_decision_not_normative`);
+`corpus_id`/`corpus_document_id` must be set together or not at all (a linkage with only one of the
+two is meaningless); and `UNIQUE(tenant_id, content_hash)`, which makes "reject a duplicate submission"
+a real, race-safe DB constraint rather than a check-then-insert.
+
+**`corpus_id` was added in a follow-on migration (0010), not the original 0009** — found while
+implementing the status-resolution API, not part of the original Phase 1 report, flagged explicitly
+rather than folded in silently. Without it, resolving a linked submission's status would have to guess
+which corpus `corpus_document_id` belongs to from the *reading* caller's own request-scoped
+`corpus_id` — correct only by coincidence today (exactly one corpus exists) and wrong in general: the
+corpus a document was linked against by platform staff must never depend on which corpus a later
+reader happens to be querying under. `corpus_id` is set together with `corpus_document_id` by the
+link endpoint and read from *there* at resolution time, never re-derived from the caller's context.
+
+### RLS — the first real per-row policies in this codebase
+
+Every existing tenant table (0001–0008) relies solely on RLS-enabled-with-zero-policies plus FastAPI's
+service-role connection bypassing RLS entirely, with authorization enforced purely at the application
+layer (`RequestContext`) — see "Postgres Connections" above. `document_submissions` has four real
+`CREATE POLICY` statements: tenant members `SELECT` their own tenant's rows; tenant admins
+(`role='admin'`) additionally `INSERT` for their own tenant; platform staff (`is_platform_staff`)
+`SELECT` and `UPDATE` across every tenant. `CREATE POLICY` has no native `IF NOT EXISTS` — idempotency
+uses `DROP POLICY IF EXISTS` immediately before each `CREATE POLICY`.
+
+**Important, stated plainly**: FastAPI's connection (`db.py`, service-role) still bypasses these
+policies today, same as every other table — they are real and DB-enforced, but currently inert
+against this app's actual request path. Application-layer authorization in
+`backend/app/routers/document_intake.py` is what actually gates requests; these policies are a second,
+defense-in-depth layer against a future direct-Postgres-as-authenticated-user access path, not a
+replacement for it.
+
+### No-parallel-status-authority invariant
+
+The queue must never become a second source of truth for corpus status. `state` on the row is the
+pre-corpus record only (`submitted`/`received`/`rejected`) — once `corpus_id`/`corpus_document_id` are
+set, the caller-facing state is **read live from `corpus.get_corpus(corpus_id)`**, never copied,
+cached, or mirrored onto the row. `document_intake_store.py`'s `resolve_submission_state()` is the
+*one* place this resolution happens; every read path (tenant-scoped list/get) calls it rather than
+reading `row['state']` directly. If `corpus_id` doesn't resolve to a real manifest, this raises
+`AmbiguousCorpusLinkError` → the API returns 500 — it never falls back to the stored `state` column.
+Verified live: correct resolution in both the unlinked and linked states, and the fail-loud path fires
+correctly for a synthetic unresolvable `corpus_id`.
+
+**Known, accepted limitation**: `corpus_gate` has no per-document status concept — only per-corpus
+(`CorpusManifest.status` covers an entire corpus, e.g. all of `"bse"`). Resolving a linked
+submission's status therefore reports the status of the *whole corpus*, not something specific to
+`corpus_document_id`. This satisfies the invariant literally (still no locally-cached status, still
+always live) but is a coarser signal than "this document" might imply — the one real corpus today is
+uniformly `production`, so every linked submission currently shows the same resolved state regardless
+of which document it is.
+
+### API (`backend/app/routers/document_intake.py`, `backend/app/document_intake_store.py`)
+
+All via the existing `get_request_context()` dependency — no new auth path.
+
+| Endpoint | Auth | Notes |
+|---|---|---|
+| `POST /document-submissions` | `role == "admin"` | Multipart: `file` + `declared_standard`. PDF only, 100MB ceiling. Uploads to Storage before writing the row — a storage failure aborts before any DB write. Duplicate `content_hash` within a tenant → 409, from the DB's own `UniqueViolation`. |
+| `GET /document-submissions` | any tenant member | Tenant-scoped list, resolved state per row. |
+| `GET /document-submissions/{id}` | any tenant member | 404 (not 403) for a real cross-tenant id — a caller can't distinguish "not found" from "not yours." |
+| `POST /document-submissions/{id}/transition` | `is_platform_staff` | Pre-corpus state only; explicitly refuses `state="rejected"` (422, points at the reject endpoint) — that target requires a reason this generic endpoint can't enforce as conditionally-required. |
+| `POST /document-submissions/{id}/reject` | `is_platform_staff` | Sets `state='rejected'` + `rejection_reason` atomically — the only path to rejected. Refuses an already-linked submission. |
+| `POST /document-submissions/{id}/link` | `is_platform_staff` | Sets `corpus_id` + `corpus_document_id` together. Refuses a rejected submission. Never validates `corpus_document_id` against real corpus content — no registry exists to validate against. |
+
+**No platform-staff list/read endpoint** — out of explicit scope ("no platform-staff frontend; staff
+act through the API for now" reads as acting on a *known* id, not discovering one via this API). Staff
+currently need an external means (a direct DB query) to find which `submission_id` to act on.
+
+### Storage
+
+`backend/app/document_intake_storage.py` — Supabase Storage via the `supabase` Python package
+(already a dependency, previously used only in disposable root-level scripts; this is its first
+application-code use). Private bucket `document-submissions`, key convention
+`submissions/{tenant_id}/{submission_id}/{filename}`. Chosen over a local mounted volume (Phase 0's
+other real option) because it reuses the existing Supabase project with zero new infrastructure and
+behaves identically in local dev and the single-VPS deploy. Requires `python-multipart` (new
+dependency, `requirements.txt`) for FastAPI's `UploadFile`/`Form` parsing — the first upload endpoint
+in this codebase to need it.
+
+### Frontend
+
+`frontend/app/(app)/document-intake/page.tsx` — self-contained, no shared "admin portal" shell (there
+isn't one yet). Upload form (`SubmissionUploadForm.tsx`) renders only for tenant admins (`GET
+/me/profile`'s `role`), matching the backend's own 403 boundary. List always shows `resolved_state`,
+never the raw `state` column. `SubmissionStateBadge.tsx`: pre-corpus states render neutral/muted with
+a glyph (rejected uses the pre-existing generic `--color-error` token, not a new colour axis — this
+codebase's four governed axes don't cover "workflow state," and adding a fifth needs review per Hard
+Constraints); linked submissions reuse the exact `--color-corpus-status-*` tokens
+`AccountFooterPopover.tsx`'s own status badge already uses, for their intended meaning. Sidebar entry
+added to `AppRail.tsx`'s `NAV_ITEMS` following the exact minimal-addition pattern the Firm Precedent
+Register section names as the precedent to follow.
+
+---
+
+## Firm Trust Tier
+
+Schema, enforcement, and a rendering token only — the foundation for Meridian's eventual "company
+brain" (firm-authored engineering decisions, design guides, RFI responses, standard details layered
+over the standards corpus). No capture UI, no ingestion changes, no retrieval changes; decision
+records, intake source-type tagging, a client requirement tier, and a project entity are all
+deliberately deferred, not started here.
+
+**Premise correction, found in Phase 0, confirmed before building anything.** There was no pre-existing
+unified "corpus trust" column/domain anywhere in this codebase to extend. Three independent,
+feature-local mechanisms already existed — `calc_steps.trust_tier` (`normative`/`precedent`,
+calc-chain-scoped), `drawings.tier` (`standard_detail`/`project_precedent`, drawings-scoped),
+`decisions.status` (`verified`/`superseded`/`demo`, a verification axis, not a trust axis) — plus two
+non-DB mechanisms (standards-corpus `is_normative`/`normative_uncertain`, and `firm_knowledge`
+retrieval-category membership). None of these is a general "is this content corpus-derived" signal, and
+none was touched by this prompt. **`firm_precedent` lives on `public.knowledge_cards`** —
+confirmed with the user against an explicit alternative (a brand-new empty table) — because that table
+is where CLAUDE.md's own "Knowledge Hub" section already anticipated this evolution ("a possible later,
+additive schema evolution on top of `public.knowledge_cards`").
+
+### Schema (`supabase/migrations/0011_knowledge_cards_trust_tier.sql`)
+
+`public.knowledge_cards` gained `trust_tier text NOT NULL DEFAULT 'firm_precedent' CHECK (trust_tier IN
+('precedent', 'firm_precedent'))` and `source_origin text NOT NULL DEFAULT 'tenant_authored' CHECK
+(source_origin IN ('licensed_corpus', 'tenant_authored'))`. **`'normative'` is not a legal value on this
+table at all** — nothing populates `knowledge_cards` from the corpus pipeline (cards are always either
+manually authored or AI-extracted into the firm's own distilled summary, never a verbatim corpus
+citation) — excluding it from the CHECK is a stronger guarantee than allowing it and requiring
+`origin='licensed_corpus'` would be, since it structurally cannot occur, not just constrained not to.
+`'precedent'` (bare) is a legal value for future use but has zero real rows today — nothing in the
+current capture path sets it.
+
+**Backfill direction is the opposite of what a naive default would suggest, and that's correct.** All
+pre-existing rows backfilled to `firm_precedent`/`tenant_authored` — every one of them is firm-authored
+by construction (see the `'normative'`-exclusion reasoning above), so `licensed_corpus` would have been
+false for this specific table, unlike the two tables (`calc_steps`, `drawings`) that already held a mix
+and were correctly left untouched.
+
+**Anti-laundering CHECK**: `knowledge_cards_firm_precedent_requires_tenant_authored` —
+`CHECK (NOT (trust_tier = 'firm_precedent' AND source_origin <> 'tenant_authored'))`. `tenant_id` being
+`NOT NULL` for every row (since `0005_knowledge_cards.sql`) already structurally guarantees the
+"`firm_precedent` implies a real tenant" half of the invariant — no additional CHECK needed for that.
+
+**Trust tier is immutable after insert; promotion is a status change, never a tier change.** A
+`BEFORE UPDATE` trigger (`knowledge_cards_trust_tier_immutable` /
+`reject_knowledge_card_trust_tier_change()`) rejects any `UPDATE` that changes either `trust_tier` or
+`source_origin` — both columns, not just the tier alone, since changing origin post-insert while tier
+stays fixed is the same laundering vector through the other half of the pairing. If a future
+verification workflow needs "promote this card," it must be a new column (e.g. a status field), never a
+mutation of `trust_tier`/`source_origin`.
+
+**Firm content never binds through `corpus_gate`.** Confirmed structurally, not just asserted:
+`corpus_gate.py`'s entire API (`bind_corpus`/`promote_corpus`) takes only a `corpus_id`, has no
+document/row/tier-shaped parameter anywhere, and its source never mentions `trust_tier` or
+`knowledge_cards`. The real reason firm content can't bind normatively is that `knowledge_cards` is
+absent from the retrieval pipeline `corpus_gate`'s binding decision is even about — confirmed absent
+from both `rag/indexer.py`'s `CATEGORIES` and `corpus.py`'s `BSE_CORPUS.index_spec.categories`. Per
+this prompt's own explicit instruction, no parallel check was added to `corpus_gate.py` or anywhere
+else — Phase 0 found it has no row-level rejection mechanism at all (whole-corpus API only), and the
+prompt said stop and report rather than invent one. Proven as a permanent, dependency-free test module,
+`tests/test_firm_trust_tier_corpus_gate.py` (5 tests, no DB connection — matches
+`tests/test_models.py`'s convention), not a one-off script, since this is exactly the kind of regression
+guard worth keeping if `knowledge_cards` were ever accidentally wired into retrieval later.
+
+**Known, accepted limitation**: `firm_knowledge` (the pre-existing retrieval category — see "Agent
+Architecture") ingests tenant content through the generic pipeline with no trust marking beyond
+`is_normative` defaulting to null → renders `"uncertain"`. This is the one place tenant content could
+plausibly be mistaken for corpus content today, since it shares `SourceItem`/`ClauseDetail.tsx` with
+real AS/NCC standards. Flagged, not fixed — retrieval changes are explicitly out of this prompt's scope.
+
+### RLS — and a real bug found and fixed while verifying it
+
+`public.knowledge_cards` gained one real per-row `SELECT` policy (`knowledge_cards_tenant_select`,
+scoped by `auth.uid() → app_users.tenant_id`) — the second table in this codebase with a real policy,
+after `document_submissions` (Tenant Document Intake Queue). Same caveat as that one: FastAPI's
+service-role connection (`db.py`) still bypasses it; `knowledge_hub_store.py`'s own tenant scoping is
+what actually gates today's requests.
+
+**A real, structural RLS bug was found and fixed proving this policy under a genuine authenticated
+session** (`_firm_trust_tier_rls_live_check.py`, using the existing `pw-verify@meridian.test` /
+`pw-verify-test` tester account via `supabase-py`'s anon-key sign-in — the only way to actually exercise
+`auth.uid()`, since the service-role connection every other verification script in this codebase uses
+bypasses RLS entirely and never sets that claim). Both `document_submissions_tenant_select` and
+`knowledge_cards_tenant_select` resolve the caller's tenant by subquerying `public.app_users` inside
+their own `USING` clause — but that subquery **also runs under RLS**, and `app_users` has had RLS
+enabled with zero policies since `0001_entitlement_schema.sql`. With no `SELECT` policy on `app_users`,
+the subquery always returned an empty set for any authenticated caller, making `tenant_id IN (<empty>)`
+always false — **for everyone, including reads of the caller's own tenant's data**, not just cross-tenant
+reads. This went uncaught for `document_submissions` because that feature's own Phase 1 verification
+only checked policy *definitions* existed (`pg_policies`), never tested under a real session — the exact
+limitation this feature's own Phase 1 report flagged and then chased down for real.
+
+**Fix**: `supabase/migrations/0012_app_users_self_select.sql` — a narrow self-read policy
+(`user_id = auth.uid()`) on `app_users`, letting a user read only their own entitlement row. Applied and
+re-verified live: both `knowledge_cards` and `document_submissions` now correctly allow own-tenant reads
+and block cross-tenant reads under a real authenticated session. Does not change this app's actual
+runtime behaviour — the service-role connection still bypasses RLS either way — but any tenant-scoping
+policy anywhere in this codebase that resolves tenancy via `app_users` (all of them, today and future)
+now actually works under a real session, not just on paper.
+
+### Enforcement, proven live
+
+`_firm_trust_tier_phase1_apply.py`/`_firm_trust_tier_phase2_apply.py` (disposable, rollback-only
+SAVEPOINT proofs via the service-role connection, plus the real authenticated-session RLS proof): insert
+`firm_precedent` without `tenant_id` → rejected (`NOT NULL`); insert implying a normative/tenant-authored
+conflict, both the literal `trust_tier='normative'` attempt and the `firm_precedent`+`licensed_corpus`
+mirror case → rejected (`CheckViolation`); update trust tier, both directions
+(`firm_precedent → precedent` and `precedent → firm_precedent`) → rejected (immutability trigger); own-
+tenant read of a `firm_precedent` row → succeeds; cross-tenant read of a real `firm_precedent` row → zero
+rows, under a real session.
+
+### Rendering token
+
+`frontend/components/knowledge/TrustTierBadge.tsx` — the confirmed token: `firm_precedent` renders solid
+bone fill (`--color-bone`, previously never used as a semantic accent — repurposing it here is a
+genuinely new, unambiguous signal within the existing palette), solid pine-700 border (lighter than
+`--color-normative`'s pine-900, so the two stay distinguishable even solid-vs-solid), ink text, a
+distinct ⌂ glyph; `precedent` reuses the existing amber-dashed grammar unchanged. **Throws on an
+unrecognised tier** — both at compile time (a TypeScript `never` exhaustiveness assertion) and at
+runtime (`throw new Error(...)` in the switch's `default`) — no fallback styling. Wired into
+`KnowledgeCard.tsx`'s existing badge row; confirmed and documented inline that this does not cross that
+component's pre-existing authority-separation boundary (`ClauseDetail.tsx`/`normativity.ts` remain
+untouched and unimported). Legend: one explanatory line in the Knowledge Hub page header (no dedicated
+legend component exists anywhere in this design system to extend — kept minimal per the prompt's own
+scope). Not wired into any other view, facet, or filter.
+
+### A pre-existing, unrelated bug fixed to make Phase 4 possible at all
+
+`scripts/run_evals.py` could not run a single golden-set case before this prompt's Phase 4 —
+`answer_fast_path()`/`answer_multi_doc()`/`run_query()` all interleave `StageEvent` objects with string
+tokens (Response Animation), and this harness's five `"".join(generator)` call sites were never updated
+to filter them the way `backend/app/query_logic.py`'s own streaming code already does
+(`isinstance(item, StageEvent)`). Fixed with one `_join_text_only()` helper applied at all five sites.
+Unrelated to trust tier, but blocking — flagged rather than folded in silently. With it fixed, the run
+reported 8 nominal `baseline_pass` regressions, all traced to the same root cause: eval-fixture staleness
+in `golden_set.jsonl`'s `expected_chunk_ids` (an exact match on a node-build-time ordinal suffix that
+drifts across local `index_storage/` rebuilds, e.g. expecting `AS 1668.2-2012::A::0` when the correct
+clause is now retrieved as `AS 1668.2-2012::A::63`) — not response-quality regressions (`answer_hit`
+passed for 7 of the 8). Zero regressions traced to any code change in this session. Not fixed here
+(out of scope for a schema/enforcement/token prompt) — flagged for whoever owns the golden set next.
+
+---
+
+## Workspace Project Reconciliation
+
+Migrates Workspace's project entity from a flat-JSON store (`projects.json`, Prompt 29 Phase 1) to
+Postgres (`public.projects`/`public.clients`), and explicitly replaces Phases 1–3 of an earlier,
+separately-scoped "Project entity" prompt that was paused at its own Phase 0 once recon found a real
+premise collision: Workspace's flat-JSON entity already occupied the exact `/projects` route paths
+and `get_project(project_id)` contract that prompt's own Postgres design would have needed. This
+prompt is the resolution — one entity, one store, going forward, decided (not reopened) before Phase
+1 began.
+
+**`public.projects`/`public.clients` is the one project entity now — `projects.json` is retired, not
+kept as a fallback or a second read path.** Reintroducing any second project store — a new JSON file,
+a second Postgres table, a per-feature project-shaped cache — is an architectural violation of exactly
+the kind this prompt exists to close, not a style choice. See Hard Constraints below.
+
+### Schema (`supabase/migrations/0013_projects_clients.sql`, applied Phase 1)
+
+`public.clients` (`id`, `tenant_id` FK, `name`, `created_at`) and `public.projects` (`id`, `tenant_id`
+FK, `name`, `job_number` nullable-unique-per-tenant, `client_id` FK → clients `ON DELETE SET NULL`,
+`discipline` CHECK `hydraulic|mechanical|both`, `notes`, `location` nullable, `ncc_building_classes
+text[]` CHECK against the full `"1a".."10c"` suffix set, `climate_zone` nullable CHECK `'1'..'8'`
+(genuinely new — Phase 0 found no prior structured climate-zone representation anywhere in this
+codebase; every earlier reference was free text embedded in a location string), `jurisdiction`
+nullable CHECK against the 8 state/territory codes, `status` CHECK `active|archived` (this is
+Workspace's "archive not delete" mechanism — there is no `DELETE /projects/{id}` route and never
+should be), `created_by` nullable FK → `auth.users` `ON DELETE SET NULL` (Workspace's flat-JSON store
+never recorded a creator — nullable rather than backfilled by guessing an identity), `created_at`/
+`updated_at`. Plus two additive, nullable `project_id` columns: `public.conversations.project_id`
+(`ON DELETE SET NULL`, not CASCADE — archiving/deleting a project must never delete real conversation
+history, an orphaned conversation falls into the sidebar's "Unassigned" bucket, it never disappears)
+and `public.calc_chains.project_id` (same `ON DELETE SET NULL`, set-at-insert only — see the
+`_fork_if_finalized()` note below).
+
+**Real per-row RLS, not RLS-enabled-with-zero-policies** — `clients_tenant_select`/`_insert` and
+`projects_tenant_select`/`_insert`/`_update`, all resolving tenancy via the same `app_users`
+subquery pattern `document_submissions`/`knowledge_cards` already established, and therefore
+depending on `app_users_self_select` (`0012`) the same way those do — see CLAUDE.md's "Postgres
+Connections"-adjacent "Firm Trust Tier" section for the incident that makes this dependency
+load-bearing, not optional. **Verified under a real authenticated session, not just `pg_policies`
+presence, for both tables** — `_project_reconciliation_phase1_apply.py` proved `projects` at
+schema-apply time; `_project_reconciliation_phase5_verify.py` (Phase 5) proved `clients` the same
+way, since Phase 1 deliberately deferred it (see that migration's own RLS section header comment).
+Both: own-tenant insert+read succeeds, cross-tenant read of a real different-tenant row returns zero
+rows.
+
+### Data migration (Phase 2, run once, already executed)
+
+`_project_reconciliation_phase2_migrate.py` — reads `projects.json`, inserts into `public.projects`/
+`public.clients` inside a single transaction (commit only after `verify()` passes), then archives
+`projects.json` (moved, never deleted, to `projects.json.archived-<UTC-timestamp>Z`) only after a
+successful commit — file and DB state can never diverge from a partial failure, because the file move
+happens strictly after the DB side is already durable. `.gitignore` covers the archived-file pattern
+(`projects.json.archived-*`) alongside the pre-existing bare `projects.json` entry — a real gap
+(exact-match glob doesn't cover a suffixed filename) caught and closed during this migration, not
+before.
+
+Three explicitly-confirmed field decisions, not silent defaults: the one stale pre-tenancy
+`tenant_id: "default"` value remapped to the real `isleslachlan` tenant; the free-text `client` value
+("JDA" — name-shaped, not prose, so a lossless transform) promoted to a real `clients` row + FK rather
+than dropped; the free-text `location` value ("BNE") kept as `projects.location text NULL` rather than
+silently discarded, since the original schema draft omitted it despite naming discipline/notes as
+"carried over so nothing is lost."
+
+**Not idempotent by design** — `_check_not_already_migrated()` refuses a re-run against ids that
+already exist in `public.projects` (`MigrationHalted`, not a silent upsert), rather than risking
+duplicate rows. `MigrationHalted` is also raised, before any write, on: an unresolvable `tenant_id`
+(no `TENANT_REMAP` entry and no matching `public.tenants` row), an unrecognised `discipline`/
+`jurisdiction`/`building_classification`, a missing `id`, an empty `name`, or a missing `created_at`
+— halt, never skip, per this prompt's own explicit rule. `verify()` additionally cross-references
+`conversation_messages.json`/`decisions.json` for any `project_id` reference that doesn't resolve
+against the newly-migrated set, halting the whole migration (still pre-commit) if one doesn't. All
+five of these paths — happy path, id-preservation, unmappable-field halt, refuse-duplicate-re-run,
+orphan-reference halt — are proven live in Phase 5 (below) against synthetic fixtures, not just
+asserted by the one real production run.
+
+### Backward-compatible API boundary (Phase 3) — why the frontend needed near-zero changes
+
+`backend/app/projects_store.py` was fully rewritten to be Postgres-backed, but **`get_project(project_id)`
+keeps its exact original signature and contract** (no `tenant_id` argument, returns a dict or `None`)
+— `backend/app/routers/conversations.py` and `decisions.py` both call it directly and check
+`.get("tenant_id")` themselves, so neither file needed to change at all for this reconciliation.
+
+The API accepts and returns the same legacy-shaped convenience fields the frontend already used
+(`client` free text, `building_classification` a single string) at the HTTP boundary, while the real
+schema underneath is normalized (`client_id` FK, `ncc_building_classes text[]`) — the transformation
+happens server-side (`_find_or_create_client`'s successor, `client_store.find_or_create_client_cur()`,
+and `_to_response()`'s `building_classification = ncc_building_classes[0] if ... else ""`). This is
+why `ProjectRail.tsx`/`ProjectCreateForm.tsx`/`ProjectContextForm.tsx` needed **zero field-level
+changes** — confirmed, not assumed, by reading all three before touching anything: they already
+posted/rendered exactly the shape the new store accepts/returns.
+
+`UnrecognisedEnumValueError` → HTTP 422 is `projects_store.py`'s own courtesy validation layer, not
+the actual authority — the DB's own CHECK constraints are, per this codebase's established "app-layer
+validation is a courtesy for a clear 4xx, the CHECK constraint is what actually can't be bypassed"
+convention (see `job_number`/discipline/etc. in "RAG Configuration"-adjacent sections for the same
+pattern elsewhere). If the two ever diverge, the CHECK constraint wins.
+
+### Sidebar history grouping (`HistorySection.tsx`) — dormant, not broken
+
+The global conversation-history sidebar groups by `project_id` (with an "Unassigned" bucket) **only
+once at least one real conversation carries a non-null `project_id`** — today that's none of them,
+since nothing in the frontend calls `POST /query` with a real `project_id` yet (see below). Confirmed
+via explicit design choice, not an oversight: showing a permanent "Unassigned" wrapper around every
+existing conversation, for data that has always been unassigned, would be a visible UI regression for
+zero present benefit. The moment a real caller sets `project_id`, grouping activates automatically
+with no further UI change needed. `AppRail.tsx` fetches `listProjects()` once on mount (non-critical —
+a fetch failure just leaves the lookup map empty, degrading to the same "no grouping yet" state, never
+breaking the primary history feature) to resolve `project_id → project name` for the grouped view.
+
+### `project_id` is persistence-only — the core invariant Phase 4 built and proved
+
+**Two similarly-named but structurally unrelated fields exist on `POST /query`'s `QueryRequest` — do
+not conflate them, ever:**
+- `project_info` (pre-existing, Prompt 29-era) — a free-text dict (name/number/building_class/
+  disciplines/location/jurisdiction) **deliberately injected into `full_query`** for the LLM to read,
+  via `query_logic._build_context_prefix()`.
+- `project_id` (this reconciliation) — the real `public.projects` FK. Used **only** to attach the
+  resulting conversation to a project row, on the CREATE path, inside `pg_store.persist_query()` —
+  never read by `process_query()`, never reaches retrieval, routing, or the LLM.
+
+Both `POST /query` and `POST /chains` accept an optional `project_id`, verified against
+`get_project(project_id)`'s own `tenant_id` **before any streaming/creation starts** (404 on missing
+or cross-tenant, same "fail loud before commit" pattern `conversation_id` ownership already used) —
+never trusted from the request body alone. `calc_chain_store.create_chain()` and
+`pg_store.persist_query()` both take `project_id` as a plain optional parameter, set once at insert.
+
+**`calc_chains.project_id` is set-at-insert only, never mutated by an `UPDATE`** — enforced the same
+way `tenant_id`/`corpus_id` already effectively are on that table (no application code path issues an
+`UPDATE` to it after creation, only the one specific `superseded_by` update during a fork). Per
+explicit instruction, the fork-on-write immutability mechanism itself (`_fork_if_finalized()`, see
+"Calculation Chain" above) was **not redesigned** for this — `project_id` was simply added to its
+existing copy-forward column list (`tenant_id`, `corpus_id`, `title` before this) so a finalized
+chain's project association survives being forked, rather than silently vanishing on the new draft
+version. **Known, accepted, unchanged limitation, restated here because it now also covers
+`project_id`**: this immutability is application-code-enforced (the fork *is* the guarantee), not a
+DB constraint — same structural gap "Calculation Chain" above already documents for every other
+column on this table, not a new one this reconciliation introduces.
+
+**Proven structurally, not just asserted** — `tests/test_project_id_inertness.py` (13 tests, zero DB/
+LLM calls, matching `tests/test_firm_trust_tier_corpus_gate.py`'s own pure-source-inspection
+convention): every retrieval/routing/synthesis function (`process_query`, `classify_query`,
+`answer_fast_path`/`answer_multi_doc`, `run_query`, `build_agent`, `services.calc_extraction.extract`)
+is checked both by signature (no `project_id` parameter) and by a full-source string scan of their
+whole containing module (`project_id` must not appear anywhere in `query_logic.py`/`router.py`/
+`direct_retriever.py`/`orchestrator.py`/`calc_extraction.py` — not just absent from the one function
+signature checked, so it can't sneak in via a kwarg dict or `**kwargs` passthrough) — while a mirror
+pair of tests confirms `project_id` genuinely IS present on `pg_store.persist_query`/
+`dual_logging.log_completed_query`, so the "absence everywhere else" tests aren't vacuously proving a
+parameter nobody ever added.
+
+No caller passes a real `project_id` to `POST /query` yet — Workspace's own conversation UI
+(`WorkspaceConversation.tsx`) still uses the separate, pre-existing project-scoped flat-JSON store
+(`conversations_store.py`, `POST /projects/{id}/messages`), not this endpoint's Postgres persistence
+path. Wiring Workspace's UI to actually set `project_id` on this path — or deciding it shouldn't be —
+is a deliberately separate, not-yet-scoped decision; this reconciliation's job was the entity and the
+persistence-only guarantee, not a conversation-architecture change.
+
+### Client CRUD (Phase 4)
+
+`GET/POST /clients`, `GET/PATCH /clients/{id}` (`backend/app/client_store.py` +
+`routers/clients.py`) — standalone, connection-per-call CRUD, split from `projects_store.py`'s own
+cursor-based `find_or_create_client_cur()` (used inside that module's existing create/update
+transaction) the same way `precedent_store.py`/`decisions_store.py` and `knowledge_hub_store.py`/
+`utils/knowledge_cards.py` are already split in this codebase — same table, two independent focused
+implementations for two different callers. No delete or archive endpoint — a client isn't itself an
+engineering-project lifecycle entity, only projects have a `status` column.
+
+Frontend: `frontend/lib/api.ts`'s `listClients`/`createClientRecord`/`getClientRecord`/
+`updateClientRecord` — deliberately **not** named the bare `createClient`/`getClient`, since
+`createClient()` was already imported from `./supabase/browser` (the Supabase auth client factory, an
+unrelated concept sharing the word "client") — reusing that name would have been a real compile-time
+collision, not just a naming ambiguity.
+
+### Verified live (Phase 3–5, full list)
+
+Backend: create/get/update/list round-trip and fail-loud enum validation for both projects and
+clients, directly against real Postgres; the two new project-scoped queries
+(`list_conversations_by_project`/`list_chains_by_project`); a real calc-chain created with a real
+`project_id` and read back correctly; clean backend boot with every new router mounted; the full
+`unittest` suite (54/54, including the 13 new inertness tests); `scripts/check_single_db_factory.py`
+and `scripts/check_no_literal_models.py`; a grep confirming no live code path reads `projects.json`
+anymore. Migration-logic (Phase 5): all 5 fixture scenarios above, against a real rollback-only
+transaction, zero rows left behind afterward (independently confirmed by re-querying `public.projects`/
+`public.clients` post-run). Frontend: `tsc --noEmit`, `npm run lint` (zero new findings — the handful
+of `react-hooks/set-state-in-effect` errors present are pre-existing, unrelated, confirmed via `git
+diff` on the touched files), and `npm run build`, all clean.
+
+**Deliberately not run**: a real (paid) `scripts/run_evals.py` pass. Explicitly discussed and deferred
+— the structural inertness test above plus the confirmed zero-touch to `agent/`/`rag/`/`services/`/
+`calculators/` (no file in any of those directories changed across Phases 3–4) stands as the evidence
+for "project fields are inert" today. Matches this codebase's own established deferral pattern for
+costed eval runs (see `S5`, `V2-1`..`V2-5`, `CC1` in `evals/golden_set.jsonl`) — flagged here, not
+silently skipped, for whoever next has budget for a full paid run to confirm and close out.
 
 ---
 

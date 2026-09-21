@@ -21,6 +21,14 @@ Returns the REAL card shape only -- id, title, topic, discipline, tags,
 summary, content, source, source_page, pinned, ai_generated, colour, icon,
 created_at, updated_at. No invented fields (no is_firm_overlay, no status,
 no clause_refs) -- that's a different, deferred architecture, see CLAUDE.md.
+
+trust_tier/source_origin (Firm trust tier, Phase 3) were added to this
+SELECT once 0011_knowledge_cards_trust_tier.sql added the columns -- this is
+exposing an existing column through an existing read path, not a new
+retrieval/ingestion surface. Every row currently resolves to
+trust_tier='firm_precedent' (the column's own DEFAULT and this migration's
+backfill; no capture flow sets it to anything else yet, deliberately out of
+this prompt's scope).
 """
 from __future__ import annotations
 
@@ -30,7 +38,7 @@ from db import get_connection
 
 _SELECT_COLUMNS = """
     id::text, title, topic, discipline, tags, summary, content, source,
-    source_page, pinned, ai_generated, colour, icon,
+    source_page, pinned, ai_generated, colour, icon, trust_tier, source_origin,
     created_at::text, updated_at::text
 """
 

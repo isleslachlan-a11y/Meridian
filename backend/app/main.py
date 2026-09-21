@@ -30,10 +30,12 @@ from backend.app.routers import (
     calc_extraction,
     calculators,
     citation_events,
+    clients,
     conversations,
     conversations_pg,
     decisions,
     demo_request,
+    document_intake,
     documents,
     drawings,
     feedback,
@@ -132,6 +134,7 @@ app.include_router(calc_extraction.router)
 app.include_router(calc_chains.router)
 app.include_router(demo_request.router)
 app.include_router(projects.router)
+app.include_router(clients.router)
 app.include_router(decisions.router)
 # precedents.router registers bare GET/POST /decisions (Firm Precedent
 # Register, demo-tier) -- distinct path shape from decisions.router's
@@ -144,3 +147,4 @@ app.include_router(conversations.router)
 app.include_router(conversations_pg.router)
 app.include_router(documents.router)
 app.include_router(drawings.router)
+app.include_router(document_intake.router)

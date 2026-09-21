@@ -24,6 +24,7 @@ from backend.app.calc_chain_store import (
     get_chain_with_steps,
 )
 from backend.app.context import RequestContext, get_request_context
+from backend.app.projects_store import get_project
 from corpus_gate import bind_corpus
 
 router = APIRouter(tags=["calc_chains"])
@@ -31,13 +32,25 @@ router = APIRouter(tags=["calc_chains"])
 
 class ChainCreate(BaseModel):
     title: str
+    # Workspace project reconciliation Phase 4 -- optional, same
+    # tenant-ownership check as POST /query's project_id (see routers/
+    # query.py). Persistence-only: never read by anything in agent/rag/
+    # services/calculators -- see tests/test_project_id_inertness.py.
+    project_id: str | None = None
 
 
 @router.post("/chains", status_code=201)
 def create_chain_route(req: ChainCreate, ctx: RequestContext = Depends(get_request_context)) -> dict:
     if not req.title.strip():
         raise HTTPException(status_code=422, detail="title is required")
-    return create_chain(tenant_id=ctx.tenant_id, corpus_id=ctx.corpus_id, title=req.title.strip())
+    if req.project_id is not None:
+        project = get_project(req.project_id)
+        if project is None or project.get("tenant_id") != ctx.tenant_id:
+            raise HTTPException(status_code=404, detail="project not found")
+    return create_chain(
+        tenant_id=ctx.tenant_id, corpus_id=ctx.corpus_id, title=req.title.strip(),
+        project_id=req.project_id,
+    )
 
 
 @router.get("/chains/calculator-specs")

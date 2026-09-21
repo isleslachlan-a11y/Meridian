@@ -408,6 +408,7 @@ def answer_fast_path(
     query: str,
     route_decision: RouteDecision,
     raw_history: list[dict],
+    mode: str = "standard",
 ) -> Generator[str, None, None]:
     """Single-pass retrieval + Sonnet streaming for router-classified fast_path queries.
 
@@ -424,6 +425,18 @@ def answer_fast_path(
                          document.
         raw_history:    Prior conversation messages EXCLUDING the current
                          query. Will be trimmed and cleaned internally.
+        mode:           "concise" | "standard" | "detailed" -- previously NOT
+                         a parameter of this function at all; it silently
+                         always used STANDARD_CONFIG regardless of the
+                         caller's real mode (a real, pre-existing bug found
+                         during the model-registry audit -- see CLAUDE.md's
+                         "Model Registry" section). Threading this through
+                         means a detailed-mode fast_path query now correctly
+                         gets DETAILED_CONFIG's max_tokens (4096, not 2048)
+                         and models.resolve_model()'s detailed-mode
+                         DIRECT_RETRIEVAL_SYNTHESIS resolution -- a real,
+                         deliberate, golden-set-visible behaviour change,
+                         not a side effect of the refactor.
 
     Yields:
         Streaming response tokens (str) from Sonnet, interleaved with
@@ -441,7 +454,7 @@ def answer_fast_path(
                            caller can fall back to run_query() transparently.
     """
     from agent.orchestrator import (
-        STANDARD_CONFIG,
+        _MODE_CONFIGS,
         _build_context_string,
         _cached_load_indexes,
         _clean_history,
@@ -452,14 +465,19 @@ def answer_fast_path(
         get_query_instrumentation,
         reset_query_instrumentation,
     )
+    from models import ModelRole, resolve_model, resolve_model_key
 
     _stage_t0 = time.perf_counter()
 
     def _ts_ms() -> float:
         return (time.perf_counter() - _stage_t0) * 1000
 
-    cfg = STANDARD_CONFIG
-    reset_query_instrumentation(cfg["model"])
+    # Direct indexing -- an unrecognised mode must raise here, same reasoning
+    # as agent/orchestrator.py's own Gap A fix (see that module's comments).
+    cfg = _MODE_CONFIGS[mode]
+    model_id = resolve_model(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode)
+    model_key = resolve_model_key(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode)
+    reset_query_instrumentation(model_id, model_key)
 
     indexes = _cached_load_indexes()
     if not any(v is not None for v in indexes.values()):
@@ -543,7 +561,7 @@ def answer_fast_path(
 
     yield StageEvent("synthesis", "started", _ts_ms())
     with client.messages.stream(
-        model=cfg["model"],
+        model=model_id,
         max_tokens=cfg["max_tokens"],
         system=DIRECT_FORMAT_PROMPT + "\n\n" + GROUNDING_INSTRUCTION,
         messages=messages,
@@ -749,6 +767,7 @@ def answer_multi_doc(
     query: str,
     route_decision: RouteDecision,
     raw_history: list[dict],
+    mode: str = "standard",
 ) -> Generator[str, None, None]:
     """Single-pass PARALLEL multi-document retrieval + Sonnet streaming for
     router-classified multi_doc queries.
@@ -769,6 +788,8 @@ def answer_multi_doc(
                          query needs (the router's contract for multi_doc).
         raw_history:    Prior conversation messages EXCLUDING the current
                          query. Will be trimmed and cleaned internally.
+        mode:           See answer_fast_path()'s identical parameter -- same
+                         previously-missing-entirely bug, same fix.
 
     Yields:
         Streaming response tokens (str) from Sonnet, interleaved with
@@ -784,7 +805,7 @@ def answer_multi_doc(
                            fall back to run_query() transparently.
     """
     from agent.orchestrator import (
-        STANDARD_CONFIG,
+        _MODE_CONFIGS,
         _build_context_string,
         _cached_load_indexes,
         _clean_history,
@@ -795,14 +816,17 @@ def answer_multi_doc(
         get_query_instrumentation,
         reset_query_instrumentation,
     )
+    from models import ModelRole, resolve_model, resolve_model_key
 
     _stage_t0 = time.perf_counter()
 
     def _ts_ms() -> float:
         return (time.perf_counter() - _stage_t0) * 1000
 
-    cfg = STANDARD_CONFIG
-    reset_query_instrumentation(cfg["model"])
+    cfg = _MODE_CONFIGS[mode]
+    model_id = resolve_model(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode)
+    model_key = resolve_model_key(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode)
+    reset_query_instrumentation(model_id, model_key)
 
     indexes = _cached_load_indexes()
     if not any(v is not None for v in indexes.values()):
@@ -881,7 +905,7 @@ def answer_multi_doc(
 
     yield StageEvent("synthesis", "started", _ts_ms())
     with client.messages.stream(
-        model=cfg["model"],
+        model=model_id,
         max_tokens=cfg["max_tokens"],
         system=MULTI_DOC_FORMAT_PROMPT + "\n\n" + GROUNDING_INSTRUCTION,
         messages=messages,

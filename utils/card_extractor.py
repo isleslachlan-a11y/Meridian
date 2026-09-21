@@ -2,8 +2,9 @@
 Meridian — AI-powered knowledge card extraction from documents.
 
 Extracts structured engineering knowledge cards from text or PDFs using
-claude-sonnet-4-6. Only called when the user explicitly requests extraction.
-Text is chunked to stay within context limits; duplicate titles are deduplicated.
+models.ModelRole.KNOWLEDGE_CARD_EXTRACTION (see models.py for the resolved
+model ID). Only called when the user explicitly requests extraction. Text is
+chunked to stay within context limits; duplicate titles are deduplicated.
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from __future__ import annotations
 import json
 import os
 from typing import Callable, Optional
+
+from models import ModelRole, resolve_model
 
 
 _EXTRACTION_PROMPT = """\
@@ -108,7 +111,12 @@ def extract_cards_from_text(
 
         try:
             response = client.messages.create(
-                model="claude-sonnet-4-6",
+                # ModelRole.KNOWLEDGE_CARD_EXTRACTION -- a FIXED role, mode
+                # is not meaningful for this Knowledge Hub feature (it has
+                # no concise/standard/detailed concept of its own), so
+                # "standard" is passed only to satisfy resolve_model()'s
+                # required mode argument.
+                model=resolve_model(ModelRole.KNOWLEDGE_CARD_EXTRACTION, "standard"),
                 max_tokens=4096,
                 messages=[{"role": "user", "content": prompt}],
             )

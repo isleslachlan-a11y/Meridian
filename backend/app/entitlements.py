@@ -43,8 +43,17 @@ class EntitlementError(Exception):
     """Tenant is not entitled to the requested corpus_id."""
 
 
-def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
-    """Return (tenant_id, role, frozenset[corpus_id]) for a verified user_id.
+def list_authorized_corpora(user_id: str) -> tuple[str, str, bool, frozenset[str]]:
+    """Return (tenant_id, role, is_platform_staff, frozenset[corpus_id]) for
+    a verified user_id.
+
+    is_platform_staff (Tenant Document Intake Queue, Phase 1) is a plain
+    boolean column on app_users, orthogonal to `role` -- see
+    0009_document_submissions.sql's own comment for why it is not a third
+    `role` value. A platform-staff user still has exactly one tenant_id on
+    their own app_users row (unchanged NOT NULL constraint); which tenant
+    that is has no bearing on their cross-tenant access, which
+    is_platform_staff alone gates.
 
     Raises UnknownTenantError if user_id has no app_users row.
     Returns an empty frozenset (not an error) if the tenant exists but
@@ -54,7 +63,7 @@ def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT tenant_id, role FROM public.app_users WHERE user_id = %s",
+                "SELECT tenant_id, role, is_platform_staff FROM public.app_users WHERE user_id = %s",
                 (user_id,),
             )
             row = cur.fetchone()
@@ -65,6 +74,7 @@ def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
                 )
             tenant_id: str = str(row["tenant_id"])
             role: str = str(row["role"])
+            is_platform_staff: bool = bool(row["is_platform_staff"])
 
             cur.execute(
                 "SELECT corpus_id FROM public.tenant_corpora WHERE tenant_id = %s",
@@ -74,7 +84,7 @@ def list_authorized_corpora(user_id: str) -> tuple[str, str, frozenset[str]]:
     finally:
         conn.close()
 
-    return tenant_id, role, corpus_ids
+    return tenant_id, role, is_platform_staff, corpus_ids
 
 
 def get_tenant_name(tenant_id: str) -> str | None:

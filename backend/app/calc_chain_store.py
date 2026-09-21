@@ -39,6 +39,15 @@ prior chain's OWN rows are never touched except setting superseded_by, and
 the new step lands on the NEW chain instead. This is the whole immutability
 guarantee: a finalized chain's calc_steps rows are never UPDATEd or
 DELETEd by anything in this module, ever.
+
+Workspace project reconciliation, Phase 3: calc_chains.project_id (nullable,
+set at insert only -- see supabase/migrations/0013_projects_clients.sql's
+own comment on why no new trigger was added). _fork_if_finalized() copies it
+forward onto the new draft version alongside tenant_id/corpus_id/title --
+without this, a finalized chain's project association would silently vanish
+the first time a step is added to it after finalization, exactly the kind
+of quiet data loss this whole module's fork-on-write design otherwise
+takes care to avoid.
 """
 from __future__ import annotations
 
@@ -68,7 +77,7 @@ class OrdinalContinuityError(Exception):
     tolerated."""
 
 
-_CHAIN_COLUMNS = "id::text, tenant_id::text, corpus_id, title, status, version, superseded_by::text, created_at::text, updated_at::text"
+_CHAIN_COLUMNS = "id::text, tenant_id::text, project_id::text, corpus_id, title, status, version, superseded_by::text, created_at::text, updated_at::text"
 _STEP_COLUMNS = """
     id::text, chain_id::text, ordinal, step_type, trust_tier, value, unit,
     narrative, document_id, clause_id, page, bbox, unverified_reference,
@@ -103,11 +112,11 @@ def _fork_if_finalized(cur, chain: dict) -> dict:
     new_version = chain["version"] + 1
     cur.execute(
         f"""
-        INSERT INTO public.calc_chains (tenant_id, corpus_id, title, status, version)
-        VALUES (%s, %s, %s, 'draft', %s)
+        INSERT INTO public.calc_chains (tenant_id, project_id, corpus_id, title, status, version)
+        VALUES (%s, %s, %s, %s, 'draft', %s)
         RETURNING {_CHAIN_COLUMNS}
         """,
-        (chain["tenant_id"], chain["corpus_id"], chain["title"], new_version),
+        (chain["tenant_id"], chain["project_id"], chain["corpus_id"], chain["title"], new_version),
     )
     new_chain = dict(cur.fetchone())
 
@@ -142,21 +151,44 @@ def _fork_if_finalized(cur, chain: dict) -> dict:
     return new_chain
 
 
-def create_chain(tenant_id: str, corpus_id: str, title: str) -> dict:
+def create_chain(tenant_id: str, corpus_id: str, title: str, project_id: str | None = None) -> dict:
+    """project_id is set only here, at insert -- see _fork_if_finalized()'s
+    own docstring note for why no code path ever UPDATEs it afterwards."""
     conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 f"""
-                INSERT INTO public.calc_chains (tenant_id, corpus_id, title)
-                VALUES (%s, %s, %s)
+                INSERT INTO public.calc_chains (tenant_id, project_id, corpus_id, title)
+                VALUES (%s, %s, %s, %s)
                 RETURNING {_CHAIN_COLUMNS}
                 """,
-                (tenant_id, corpus_id, title),
+                (tenant_id, project_id, corpus_id, title),
             )
             row = dict(cur.fetchone())
         conn.commit()
         return row
+    finally:
+        conn.close()
+
+
+def list_chains_by_project(tenant_id: str, project_id: str) -> list[dict]:
+    """Summaries only (no steps) -- for the project page's calc-snapshot
+    list. Newest first. Scoped by BOTH tenant_id and project_id, not
+    project_id alone -- project_id is a plain nullable FK, not itself a
+    tenant boundary."""
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                SELECT {_CHAIN_COLUMNS} FROM public.calc_chains
+                 WHERE tenant_id = %s AND project_id = %s
+                 ORDER BY updated_at DESC
+                """,
+                (tenant_id, project_id),
+            )
+            return [dict(r) for r in cur.fetchall()]
     finally:
         conn.close()
 

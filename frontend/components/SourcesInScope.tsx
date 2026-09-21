@@ -5,22 +5,28 @@ import { getMe, type MeInfo } from "@/lib/api";
 import { corpusLabel } from "@/lib/corpusLabels";
 import MeridianMark from "./MeridianMark";
 
-// Chat surface's sources-in-scope summary (Phase 7) -- replaces the
-// corpus-access display removed from the account surface (deleted with
-// /settings, Phase 4) with a lightweight, chat-adjacent indicator: which
-// authorities can answer, without reading an entitlement list.
+// Chat surface's sources-in-scope indicator (originally Phase 7, relocated
+// by the "relocate the composer line" prompt). This used to be a permanent
+// line above the composer combining two unrelated signals in one element --
+// corpus SCOPE ("Sources in scope: Building Services Engineering") and
+// corpus STATUS ("Unverified"). That combination was the defect: scope is
+// informational chrome, freely relocatable, but status is the watermark
+// corpus_gate.bind_corpus() requires whenever a query is bound against a
+// non-production corpus, and it must live on the ANSWER -- the artifact
+// that actually leaves the building -- not a badge above an empty input box
+// before a question has even been asked. See AnswerCorpusWatermark.tsx for
+// status's own, now-independent, never-hover-gated treatment; this
+// component carries scope ONLY, and is deliberately quiet -- an icon with
+// an on-demand popover, not a permanent line of text, per this prompt's
+// explicit instruction.
 //
-// Reads ONLY GET /me -- the resolved RequestContext's own corpus_id +
-// binding_mode, i.e. exactly what corpus_gate.bind_corpus() actually
-// decided for the corpus this chat surface queries by default (Chat.tsx
-// never sends X-Meridian-Corpus-Id, so this is genuinely the corpus a real
-// /query call from here would bind to, not a hypothetical). Deliberately
-// NOT GET /me/corpora (the full entitlement list) -- showing that here
-// would make this a second, chat-surface-local view of entitlement, which
-// this phase explicitly prohibits. binding_mode === "validation" is the
-// exact condition corpus_gate.bind_corpus() itself uses to set
-// watermark=True, so the "Unverified" chip below relays the gate's own
-// flag rather than computing anything independently.
+// Reads ONLY GET /me -- the resolved RequestContext's own corpus_id, i.e.
+// exactly what corpus_gate.bind_corpus() actually decided for the corpus
+// this chat surface queries by default (Chat.tsx never sends
+// X-Meridian-Corpus-Id, so this is genuinely the corpus a real /query call
+// from here would bind to, not a hypothetical). Deliberately NOT
+// GET /me/corpora (the full entitlement list) -- showing that here would
+// make this a second, chat-surface-local view of entitlement.
 //
 // Silent on fetch failure (no alert, no retry UI) -- this is a summary
 // convenience, not a critical-path control; ContextBar.tsx's own "Tenant
@@ -28,6 +34,7 @@ import MeridianMark from "./MeridianMark";
 // elsewhere on screen.
 export default function SourcesInScope() {
   const [me, setMe] = useState<MeInfo | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     getMe()
@@ -38,18 +45,28 @@ export default function SourcesInScope() {
   if (!me) return null;
 
   return (
-    <p className="text-xs text-text-muted flex items-center gap-1.5 flex-wrap">
-      <span className="text-normative shrink-0">
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        aria-label="Sources in scope"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className="flex items-center justify-center w-6 h-6 rounded-full text-normative hover:bg-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1"
+      >
         <MeridianMark />
-      </span>
-      <span>
-        Sources in scope: <span className="text-text-primary">{corpusLabel(me.corpus_id)}</span>
-      </span>
-      {me.binding_mode === "validation" && (
-        <span className="text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
-          Unverified
-        </span>
+      </button>
+      {open && (
+        <div
+          role="status"
+          className="absolute bottom-8 right-0 w-56 text-xs leading-relaxed text-text-primary bg-surface border border-border rounded-lg shadow-lg px-3 py-2.5"
+        >
+          Sources in scope: <span className="font-medium">{corpusLabel(me.corpus_id)}</span>
+        </div>
       )}
-    </p>
+    </div>
   );
 }

@@ -63,7 +63,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-ROUTER_MODEL = "claude-haiku-4-5-20251001"
+from models import ModelRole, resolve_model
 
 # fast_path is only taken when the classifier's confidence is at or above
 # this threshold. Anything below falls back to "agent" — conservative bias.
@@ -489,7 +489,7 @@ def _get_router_client():
     return anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", ""))
 
 
-def classify_query(query: str, history_summary: str = "") -> RouteDecision:
+def classify_query(query: str, history_summary: str = "", mode: str = "standard") -> RouteDecision:
     """Classify a query into one of six routes via a single Haiku call.
 
     Routes: "out_of_scope" | "fast_path" | "multi_doc" | "agent" | "calc_imperative" | "calc_advisory"
@@ -500,6 +500,17 @@ def classify_query(query: str, history_summary: str = "") -> RouteDecision:
                           turns, or "" for a fresh conversation. Used so
                           follow-up questions that depend on prior context
                           are routed to the agent.
+        mode:            "concise" | "standard" | "detailed" -- the caller's
+                          resolved mode, threaded through only so
+                          models.resolve_model() can validate it.
+                          ModelRole.QUERY_CLASSIFIER is a FIXED
+                          (mode-invariant) role -- the value has no bearing
+                          on which model gets used, only on whether it's a
+                          recognised mode at all. Concise mode never reaches
+                          this function in practice (see
+                          backend/app/query_logic.py's _resolve_route()), so
+                          the default here only matters for direct/test
+                          callers.
 
     Returns:
         A RouteDecision. On ANY API/network/parse failure (can't get a
@@ -540,7 +551,7 @@ def classify_query(query: str, history_summary: str = "") -> RouteDecision:
     try:
         client = _get_router_client()
         response = client.messages.create(
-            model=ROUTER_MODEL,
+            model=resolve_model(ModelRole.QUERY_CLASSIFIER, mode),
             max_tokens=250,
             temperature=0,
             system=_SYSTEM_PROMPT,

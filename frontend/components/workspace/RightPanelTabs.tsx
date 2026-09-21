@@ -5,6 +5,7 @@ import type { DrawingRecord, SourceItem } from "@/lib/types";
 import SourcesPanel from "./SourcesPanel";
 import PdfViewerPanel from "./PdfViewerPanel";
 import type { PdfViewerPanelProps } from "./PdfViewerPanel";
+import ResizablePdfPane from "./ResizablePdfPane";
 import DrawingDetail from "../drawings/DrawingDetail";
 import DrawingPicker from "./DrawingPicker";
 
@@ -73,7 +74,7 @@ export default function RightPanelTabs({
   const effectiveActive = visibleTabs.some((t) => t.key === active) ? active : "sources";
 
   return (
-    <aside className="w-full lg:w-[440px] lg:shrink-0 border-t lg:border-t-0 lg:border-l border-border bg-surface-recessed flex flex-col min-h-0">
+    <ResizablePdfPane>
       <div className="flex border-b border-border shrink-0" role="tablist">
         {visibleTabs.map((t) => (
           <button
@@ -123,6 +124,6 @@ export default function RightPanelTabs({
           </div>
         )}
       </div>
-    </aside>
+    </ResizablePdfPane>
   );
 }

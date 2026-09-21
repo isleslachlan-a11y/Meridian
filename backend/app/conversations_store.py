@@ -65,6 +65,7 @@ def create_message(fields: dict, tenant_id: str) -> dict:
         "is_calculation_request": bool(fields.get("is_calculation_request", False)),
         "sources": fields.get("sources") or [],
         "calculations": fields.get("calculations") or [],
+        "corpus_watermark": bool(fields.get("corpus_watermark", False)),
         "tenant_id": tenant_id,
         "created_at": _now_iso(),
     }

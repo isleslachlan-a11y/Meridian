@@ -27,7 +27,6 @@ class Config:
     ANTHROPIC_API_KEY: str = field(
         default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", "")
     )
-    MODEL_NAME: str = "claude-sonnet-4-6"
     MAX_TOKENS: int = 4096
 
     # ── RAG ──────────────────────────────────────────────────────────────────

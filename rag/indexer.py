@@ -56,6 +56,7 @@ from config import (
     SIMILARITY_CUTOFF_STANDARD,
     SIMILARITY_CUTOFF_DETAILED,
 )
+from models import ModelRole, resolve_model
 from rag.metadata_map import get_metadata_for_file
 from rag.parsers import get_parser_for_document
 from rag.pdf_utils import extract_pdf, pages_to_documents
@@ -70,7 +71,15 @@ cfg = get_config()
 # Configured once on import — LlamaIndex reads Settings at parse time.
 
 Settings.llm = Anthropic(
-    model="claude-sonnet-4-6",
+    # ModelRole.HYDE -- resolved from the registry at IMPORT TIME, fixed for
+    # this process's lifetime. LlamaIndex reads Settings.llm as a global at
+    # module load, before any request/mode context exists, so this is
+    # structurally unlike every other resolve_model() call site in this
+    # codebase, which resolves fresh per request. "standard" is passed only
+    # because resolve_model() requires a valid mode string even for a FIXED
+    # (mode-invariant) role -- it plays no part in which model this
+    # resolves to. See models.py's own docstring for the full reasoning.
+    model=resolve_model(ModelRole.HYDE, "standard"),
     max_tokens=4096,
     api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
 )

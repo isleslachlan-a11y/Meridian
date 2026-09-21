@@ -12,10 +12,12 @@ import { RESPONSE_DISCLAIMER } from "@/lib/responseDisclaimer";
 //
 // This is Signal B ONLY -- the generic "verify every reference" T&C. It is
 // NOT, and must never become, a stand-in for Signal A (corpus trust state).
-// Signal A's existing treatment (SourcesInScope.tsx's "Unverified" chip) is
-// untouched by this component and rendered completely independently -- see
-// CLAUDE.md's Answer Surface Chrome section for why the two must never share
-// a visibility condition.
+// Signal A now lives on the answer itself, at full prominence, never
+// hover-gated -- AnswerCorpusWatermark.tsx, rendered as a sibling of this
+// icon, not merged into it. See CLAUDE.md's Answer Surface Chrome section
+// for why the two must never share a visibility condition or collapse into
+// one element -- this codebase already had that defect once, in
+// SourcesInScope.tsx's old composer-line "Unverified" chip, since relocated.
 //
 // Same hand-rolled inline-SVG convention as every other icon in this
 // codebase (PersonIcon in AccountFooterPopover.tsx, SendIcon in Chat.tsx) --

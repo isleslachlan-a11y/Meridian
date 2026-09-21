@@ -58,6 +58,17 @@ class RequestContext:
     # True when the bound corpus has not yet reached status "production" —
     # this request's response must be watermarked and logged as unverified.
     corpus_watermark: bool
+    # 'tester' | 'admin' (public.app_users.role) — added for the Tenant
+    # Document Intake Queue's tenant-admin-only POST gate. Previously
+    # resolved inside get_request_context() but never exposed on this
+    # dataclass; every router needing it had to re-call
+    # list_authorized_corpora() itself. Exposed here instead once a second
+    # consumer needed it, not spread further as its own re-derivation.
+    role: str
+    # public.app_users.is_platform_staff — see that column's own migration
+    # comment (0009_document_submissions.sql) for why this is a separate
+    # boolean axis, not a third `role` value.
+    is_platform_staff: bool
 
 
 def get_request_context(
@@ -85,7 +96,7 @@ def get_request_context(
         user_id = payload["sub"]
 
         # Entitlement gate (commercial boundary)
-        tenant_id, role, authorized = list_authorized_corpora(user_id)
+        tenant_id, role, is_platform_staff, authorized = list_authorized_corpora(user_id)
         if corpus_id not in authorized:
             raise EntitlementError(
                 f"Tenant '{tenant_id}' (user '{user_id}') is not entitled to "
@@ -117,6 +128,8 @@ def get_request_context(
             corpus_id=binding.corpus_id,
             binding_mode=binding.mode,
             corpus_watermark=binding.watermark,
+            role=role,
+            is_platform_staff=is_platform_staff,
         )
 
     except AuthenticationError as exc:

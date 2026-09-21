@@ -105,7 +105,7 @@ def get_my_corpora(
     """Return all corpora this user's tenant is authorized to access."""
     payload = verify_jwt(authorization)
     user_id: str = payload["sub"]
-    _, role, authorized = list_authorized_corpora(user_id)
+    _, role, _is_platform_staff, authorized = list_authorized_corpora(user_id)
 
     result: list[CorpusInfo] = []
     for corpus_id in sorted(authorized):
@@ -230,7 +230,7 @@ def get_my_profile(
     if not email:
         raise AuthenticationError("JWT payload is missing the required 'email' claim")
 
-    tenant_id, role, _authorized = list_authorized_corpora(user_id)
+    tenant_id, role, _is_platform_staff, _authorized = list_authorized_corpora(user_id)
     organisation_name = get_tenant_name(tenant_id) or tenant_id
     discipline = get_user_discipline(user_id)
 

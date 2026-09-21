@@ -7,6 +7,7 @@ import type { ProjectRecord } from "@/lib/types";
 import ProjectContextForm from "@/components/workspace/ProjectContextForm";
 import WorkspaceConversation from "@/components/workspace/WorkspaceConversation";
 import DecisionsList from "@/components/workspace/DecisionsList";
+import ProjectHistoryPanel from "@/components/workspace/ProjectHistoryPanel";
 
 // Per-project view. Project context editing landed in Phase 1; the
 // conversation pane + sources panel (WorkspaceConversation) landed in
@@ -63,13 +64,19 @@ export default function WorkspaceProjectPage() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row">
+    // lg:min-h-screen -- same reasoning as workspace/layout.tsx's own row:
+    // this div is a block child of that layout's content column (itself
+    // stretched to fill the row above), so it needs its own viewport-tied
+    // floor to actually reach the bottom of the viewport rather than
+    // sizing to its own (possibly short) content.
+    <div className="flex flex-col lg:flex-row lg:min-h-screen">
       <div className="w-full lg:w-80 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-border p-6 flex flex-col gap-8">
         <div>
           <h1 className="font-display font-semibold text-xl text-pine-950 mb-4">{project.name}</h1>
           <ProjectContextForm project={project} />
         </div>
         <DecisionsList projectId={project.id} refreshKey={decisionsRefreshKey} />
+        <ProjectHistoryPanel projectId={project.id} />
       </div>
       <WorkspaceConversation
         key={project.id}

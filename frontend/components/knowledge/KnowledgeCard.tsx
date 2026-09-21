@@ -1,4 +1,5 @@
 import type { KnowledgeCard as KnowledgeCardType } from "@/lib/types";
+import { TrustTierBadge } from "./TrustTierBadge";
 
 // AUTHORITY-SEPARATION BOUNDARY (hard invariant, Knowledge Hub Phase 4) --
 // this component must NEVER import components/workspace/ClauseDetail.tsx or
@@ -10,6 +11,11 @@ import type { KnowledgeCard as KnowledgeCardType } from "@/lib/types";
 // is. Rendering it through the normative citation component, even by
 // accident, would misrepresent a firm's own note-to-self as a verified
 // standards citation. It renders here as plain, unstyled text.
+//
+// TrustTierBadge (Firm trust tier, Phase 3) does not cross this boundary --
+// it renders public.knowledge_cards.trust_tier (precedent/firm_precedent
+// only, never normative -- see its own file), a genuinely separate
+// component from ClauseDetail.tsx/normativity.ts, never imported by either.
 export default function KnowledgeCard({ card }: { card: KnowledgeCardType }) {
   return (
     <div
@@ -34,7 +40,8 @@ export default function KnowledgeCard({ card }: { card: KnowledgeCardType }) {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-1.5 text-xs">
+      <div className="flex flex-wrap gap-1.5 text-xs items-center">
+        <TrustTierBadge tier={card.trust_tier} />
         <span
           className="rounded-full px-2 py-0.5 text-white"
           style={{ backgroundColor: card.colour ?? "#6B7280" }}

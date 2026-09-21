@@ -36,6 +36,7 @@ def log_completed_query(
     binding_mode: str = "production",
     corpus_watermark: bool = False,
     conversation_id: str | None = None,
+    project_id: str | None = None,
 ) -> tuple[str | None, str | None]:
     """Append to logs/query_log.jsonl and usage_logs/sessions.jsonl, then
     persist both messages to Postgres.
@@ -52,6 +53,15 @@ def log_completed_query(
     come from the caller's RequestContext -- defaults only exist so this
     signature still works when called without a context (e.g. Streamlit pages,
     which never call log_completed_query directly, but for defensiveness).
+
+    project_id (Workspace project reconciliation Phase 4) is relayed
+    straight through to pg_store.persist_query() -- CREATE-path only, same
+    as that function's own contract -- and nowhere else in this function.
+    It is never read by QueryRecord/query_log.jsonl, never touches
+    outcome.full_query, and is not passed to anything upstream of this
+    call (routers/query.py never threads it into process_query()) -- see
+    tests/test_project_id_inertness.py for the structural guarantee that
+    it can never reach retrieval/routing/LLM code.
     """
     inst = outcome.instrumentation or {}
     timings = inst.get("timings_ms") or {}
@@ -69,7 +79,9 @@ def log_completed_query(
         route=outcome.route,
         route_confidence=outcome.route_confidence,
         route_reason=outcome.route_reason,
+        model_classifier=outcome.model_classifier,
         model_synthesis=inst.get("model_synthesis", ""),
+        model_synthesis_key=inst.get("model_synthesis_key", ""),
         retrieved_chunks=inst.get("retrieved_chunks", []),
         tool_calls=inst.get("tool_calls", []),
         agent_iterations=inst.get("agent_iterations", 0),
@@ -142,6 +154,7 @@ def log_completed_query(
             user_content=clean_query,
             assistant_content=outcome.display_response,
             payload=payload,
+            project_id=project_id,
         )
     except Exception as exc:
         record_persistence_failure(

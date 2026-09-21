@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { listConversations } from "@/lib/api";
+import { listConversations, listProjects } from "@/lib/api";
 import { categorizeError, type ApiErrorCategory } from "@/lib/apiErrors";
-import type { ConversationSummary } from "@/lib/types";
+import type { ConversationSummary, ProjectRecord } from "@/lib/types";
 import MeridianMark from "./MeridianMark";
 import AccountFooterPopover from "./AccountFooterPopover";
 import SettingsFooterPopover from "./SettingsFooterPopover";
@@ -67,6 +67,12 @@ const NAV_ITEMS: RailItem[] = [
   { key: "knowledge-hub", label: "Knowledge Hub", href: "/knowledge" },
   { key: "drawings", label: "Drawing Library", href: "/drawings" },
   { key: "precedents", label: "Precedents", href: "/precedents" },
+  // Tenant Document Intake Queue -- the first surface of the eventual admin
+  // portal. Added following the exact same minimal-sidebar-addition pattern
+  // Drawing Library/Precedents already established (one array entry + one
+  // matching icon, no restructuring) -- see CLAUDE.md's "Firm Precedent
+  // Register" section, which names this as the precedent to follow.
+  { key: "document-intake", label: "Document Submissions", href: "/document-intake" },
 ];
 
 function PrecedentsIcon() {
@@ -123,12 +129,23 @@ function KnowledgeHubIcon() {
   );
 }
 
+function DocumentIntakeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M6 3h9l3 3v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+      <path d="M14 3v3a1 1 0 0 0 1 1h3" />
+      <path d="M12 12v5M9.5 14.5 12 12l2.5 2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const ICONS: Record<string, () => React.ReactElement> = {
   standards: StandardsIcon,
   calculators: CalculatorIcon,
   "knowledge-hub": KnowledgeHubIcon,
   precedents: PrecedentsIcon,
   drawings: DrawingsIcon,
+  "document-intake": DocumentIntakeIcon,
 };
 
 function PinIcon({ pinned }: { pinned: boolean }) {
@@ -213,6 +230,21 @@ export default function AppRail() {
   const [errorInfo, setErrorInfo] = useState<{ category: ApiErrorCategory; message: string } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
 
+  // Project-name resolution for history grouping (Workspace project
+  // reconciliation, Phase 3) -- a non-critical enrichment lookup, not the
+  // primary history fetch: on failure this just leaves `projects` null,
+  // which HistorySection.tsx treats the same as "no project_id set on
+  // anything yet" (today's actual state for every conversation, since
+  // nothing writes project_id until Phase 4) -- never breaks history
+  // itself. Fetched once on mount, not refetched per navigation like
+  // conversations are, since the project list changes far less often.
+  const [projects, setProjects] = useState<ProjectRecord[] | null>(null);
+  useEffect(() => {
+    listProjects()
+      .then(setProjects)
+      .catch(() => setProjects(null));
+  }, []);
+
   function refetchHistory({ showLoading = conversations === null }: { showLoading?: boolean } = {}) {
     if (showLoading) {
       setHistoryLoading(true);
@@ -256,6 +288,7 @@ export default function AppRail() {
     errorInfo,
     loading: historyLoading,
     onRetry: () => refetchHistory({ showLoading: true }),
+    projects,
   };
 
   useEffect(() => {

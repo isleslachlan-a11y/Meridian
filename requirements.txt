@@ -2,7 +2,17 @@ streamlit>=1.32
 fastapi>=0.110
 uvicorn[standard]>=0.29
 email-validator
-anthropic
+# Pinned <1.0: the 1.0 release drops temperature/top_p/top_k from
+# messages.create() (TypeError, not a 400) for models that no longer accept
+# them. rag/router.py's classify_query() and services/calc_extraction.py's
+# extract() both pass temperature=0 deliberately (routing/extraction
+# determinism) and both resolve to Haiku 4.5 today -- see models.py's
+# ACCEPTS_SAMPLING_PARAMS / DETERMINISTIC_SAMPLING_ROLES, validated at
+# startup so pointing either role at a non-sampling-capable model fails at
+# boot rather than as a runtime TypeError. Revisit this pin (and those two
+# call sites) together if either role's default model ever needs to move
+# past a model still accepting sampling params.
+anthropic>=0.91,<1.0
 python-dotenv
 llama-index>=0.10
 llama-index-llms-anthropic
@@ -27,3 +37,7 @@ supabase>=2.0.0
 PyJWT[crypto]>=2.8.0
 psycopg2-binary>=2.9.9
 httpx>=0.27
+# Required by FastAPI's UploadFile/Form parsing (multipart/form-data) --
+# backend/app/routers/document_intake.py's POST /document-submissions is
+# the first upload endpoint in this codebase to need it.
+python-multipart>=0.0.9

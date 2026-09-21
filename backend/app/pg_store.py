@@ -87,20 +87,46 @@ def list_conversations(
     """Return conversation summaries for the tenant, newest-first.
 
     Each dict has keys: id (str), title, primary_standard (str|None),
-    created_at (datetime), updated_at (datetime).
+    project_id (str|None), created_at (datetime), updated_at (datetime).
+    project_id (Workspace project reconciliation, Phase 3) is null for
+    every conversation today -- nothing sets it yet (Phase 4's job); reading
+    it now is what lets the sidebar group by project ahead of anything
+    actually populating it.
     """
     conn = get_connection()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 """
-                SELECT id::text, title, primary_standard, created_at, updated_at
+                SELECT id::text, title, primary_standard, project_id::text, created_at, updated_at
                   FROM public.conversations
                  WHERE tenant_id = %s
                  ORDER BY updated_at DESC
                  LIMIT %s OFFSET %s
                 """,
                 (tenant_id, limit, offset),
+            )
+            return [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def list_conversations_by_project(tenant_id: str, project_id: str) -> list[dict]:
+    """Same shape as list_conversations(), scoped to one project -- for the
+    project page. Scoped by BOTH tenant_id and project_id, not project_id
+    alone -- project_id is a plain nullable FK, not itself a tenant
+    boundary."""
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT id::text, title, primary_standard, project_id::text, created_at, updated_at
+                  FROM public.conversations
+                 WHERE tenant_id = %s AND project_id = %s
+                 ORDER BY updated_at DESC
+                """,
+                (tenant_id, project_id),
             )
             return [dict(r) for r in cur.fetchall()]
     finally:
@@ -126,7 +152,7 @@ def get_conversation_with_messages(
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 """
-                SELECT id::text, title, primary_standard, created_at, updated_at
+                SELECT id::text, title, primary_standard, project_id::text, created_at, updated_at
                   FROM public.conversations
                  WHERE id = %s AND tenant_id = %s
                 """,
@@ -160,12 +186,18 @@ def persist_query(
     user_content: str,
     assistant_content: str,
     payload: dict,
+    project_id: str | None = None,
 ) -> str:
     """Create or reuse a conversation, then append both messages.
 
     If conversation_id is None, inserts a new conversations row (title is
     the first 120 chars of user_content, matching the flat-JSON store's
-    convention in conversations_store.py).
+    convention in conversations_store.py). project_id (Workspace project
+    reconciliation) is only ever used on the CREATE path, same "set at
+    insert" posture as calc_chains.project_id -- an existing conversation's
+    project association is never changed by this function. No caller passes
+    a real value yet (Phase 3 adds the column and the read side only;
+    threading a real project_id through the /query request flow is Phase 4).
 
     If conversation_id is provided, ownership was already verified by
     assert_conversation_owner() upfront -- no second ownership check here
@@ -184,11 +216,11 @@ def persist_query(
             if conversation_id is None:
                 cur.execute(
                     """
-                    INSERT INTO public.conversations (tenant_id, title)
-                    VALUES (%s, %s)
+                    INSERT INTO public.conversations (tenant_id, title, project_id)
+                    VALUES (%s, %s, %s)
                     RETURNING id::text
                     """,
-                    (tenant_id, title[:120]),
+                    (tenant_id, title[:120], project_id),
                 )
                 conversation_id = cur.fetchone()[0]
 

@@ -81,6 +81,16 @@ export default function KnowledgePage() {
             <p className="text-sm text-muted mt-1">
               Firm-specific rules of thumb, past calculation packs, and preferred configurations.
             </p>
+            {/* Legend, Firm trust tier Phase 3 -- every card here carries a
+                trust-tier badge (see TrustTierBadge.tsx); this line is the
+                minimal legend explaining what it means. Deliberately not a
+                separate legend component/page -- nothing like that exists
+                anywhere else in this design system, and this prompt's own
+                scope is "minimal." */}
+            <p className="text-xs text-muted mt-1">
+              &#8962; Firm precedent — authored or curated by your firm. Never a verified standards
+              citation, and never rendered as one.
+            </p>
           </div>
           <a
             href={KNOWLEDGE_HUB_URL}

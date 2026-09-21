@@ -45,6 +45,7 @@ from dotenv import load_dotenv
 load_dotenv(dotenv_path=os.path.join(_repo_root, ".env"))
 
 from corpus_gate import BindingMode, bind_corpus
+from models import ModelRole, resolve_model
 from services.calc_extraction import extract
 
 CASES_PATH = os.path.join(os.path.dirname(__file__), "calc_extraction.jsonl")
@@ -153,7 +154,7 @@ def main() -> int:
     binding = bind_corpus("bse", BindingMode.PRODUCTION)
 
     print(f"\nRunning {len(cases)} calc extraction eval cases against real API...")
-    print(f"  Model: claude-haiku-4-5-20251001  (one call per case)")
+    print(f"  Model: {resolve_model(ModelRole.EXTRACTION, 'standard')}  (one call per case)")
     print()
 
     results = []

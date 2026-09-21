@@ -104,6 +104,18 @@ class QueryRecord:
     route_confidence: Optional[float] = None
     route_reason: Optional[str] = None
     model_synthesis: str = ""
+    # models.py registry key (e.g. "sonnet-4-6") for model_synthesis above --
+    # added alongside the resolved model_id so a future env override (Phase 5)
+    # is identifiable by its short key without having to reverse the full
+    # literal against MODEL_REGISTRY by hand when reading this log.
+    model_synthesis_key: str = ""
+    # resolve_model(ModelRole.QUERY_CLASSIFIER, mode) -- only ever populated
+    # when classify_query() actually ran for this query (route_decision was
+    # non-None); None otherwise, e.g. concise mode or a sidebar/force_route
+    # "agent" skip -- same "absent means it didn't run" convention as
+    # stage_timings_ms above, not zero/empty-string-filled for a query that
+    # never invoked the classifier at all.
+    model_classifier: Optional[str] = None
     retrieved_chunks: list[dict[str, Any]] = field(default_factory=list)
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     agent_iterations: int = 0

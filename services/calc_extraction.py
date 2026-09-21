@@ -33,8 +33,7 @@ import anthropic
 from calculators.registry import CalculatorSpec, ParamSpec, available_specs
 from calculators.units import UnitConversionError, convert
 from corpus_gate import CorpusBinding
-
-EXTRACTION_MODEL = "claude-haiku-4-5-20251001"
+from models import ModelRole, resolve_model
 
 # When the model calls a tool it signals clear calculation intent — treat this
 # as 0.9 confidence. No tool call → 0.0. The same 0.8 threshold used by the
@@ -328,16 +327,22 @@ def extract(
     turn_text: str,
     recent_history: list[dict[str, str]],
     binding: CorpusBinding,
+    mode: str = "standard",
 ) -> ExtractionResult:
     """Extract calculator inputs from a natural-language chat turn.
 
-    Makes one EXTRACTION_MODEL call with the entitled calculator tool schemas.
+    Makes one EXTRACTION model call with the entitled calculator tool schemas.
     The model identifies the matching calculator (if any) and reports stated
     parameter values verbatim. This function then:
       - fills module defaults for unstated optional params (source="default")
       - marks genuinely missing required params (source="missing")
       - normalises stated dimensional values to the calculator's target units
       - collects normalisation failures as ambiguous entries
+
+    mode: "concise" | "standard" | "detailed" -- threaded through only so
+    models.resolve_model() can validate it. ModelRole.EXTRACTION is a FIXED
+    (mode-invariant) role, same as QUERY_CLASSIFIER -- see rag/router.py's
+    classify_query() for the identical pattern.
 
     Returns an ExtractionResult with full provenance. Never raises — all
     errors are surfaced in the result fields (ambiguous, missing_required).
@@ -350,7 +355,7 @@ def extract(
     try:
         client = _get_client()
         response = client.messages.create(
-            model=EXTRACTION_MODEL,
+            model=resolve_model(ModelRole.EXTRACTION, mode),
             max_tokens=1024,
             temperature=0,
             system=[

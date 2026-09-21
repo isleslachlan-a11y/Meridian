@@ -33,6 +33,7 @@ from agent.stage_events import StageEvent
 from agent.preprocessor import detect_query_context
 from agent.prompts import GROUNDING_INSTRUCTION, RESPONSE_MODES
 from agent.response_extraction import extract_final_answer
+from models import ModelRole, resolve_model
 from rag.router import RouteDecision, classify_query
 
 Message = dict  # {"role": "user" | "assistant", "content": str}
@@ -84,6 +85,11 @@ class QueryOutcome:
     route: str = "agent"
     route_confidence: float | None = None
     route_reason: str | None = None
+    # resolve_model(ModelRole.QUERY_CLASSIFIER, mode) -- set only when
+    # classify_query() actually ran (route_decision is non-None below), else
+    # left None. Same "absent means it didn't happen" convention route_reason/
+    # route_confidence already use for a skipped classifier call.
+    model_classifier: str | None = None
     full_query: str = ""
     full_response: str = ""
     display_response: str = ""
@@ -190,7 +196,7 @@ def _resolve_route(
 
     history_topics = extract_topics(history)
     history_summary = "; ".join(history_topics[-3:])
-    route_decision = classify_query(clean_query, history_summary)
+    route_decision = classify_query(clean_query, history_summary, mode=mode)
 
     if force_route == "auto":
         return route_decision.route, route_decision.confidence, route_decision.reason, route_decision
@@ -455,6 +461,7 @@ def process_query(
     project_info: dict | None = None,
     binding: object | None = None,
     tenant_id: str | None = None,
+    corpus_watermark: bool = False,
 ) -> Generator[SSEEvent, None, None]:
     """Drives one query end-to-end and yields SSEEvents for the SSE router to
     forward. The caller creates ``outcome = QueryOutcome(query_id=...)`` and
@@ -471,6 +478,15 @@ def process_query(
     nothing on any failure (logged to stderr only) -- see CLAUDE.md's
     "additive + non-blocking" hard constraint. Nothing above this point in
     the function is touched by tenant_id at all.
+
+    corpus_watermark is the caller's already-resolved corpus_gate.bind_corpus()
+    output (RequestContext.corpus_watermark) -- this function does not call
+    bind_corpus() itself, only relays the decision into the "meta" event so
+    the frontend has a real, per-answer trust signal. Previously this value
+    was logged (dual_logging.py) but never actually reached the client during
+    a live stream -- see CLAUDE.md's "Answer Surface Chrome" section, Signal
+    A, for the gap this closes and why it must never be hover-gated or
+    dismissible once rendered.
     """
     start_time = time.perf_counter()
 
@@ -507,6 +523,14 @@ def process_query(
     outcome.route = route
     outcome.route_confidence = confidence
     outcome.route_reason = reason
+    # route_decision is non-None iff classify_query() actually ran (see
+    # _resolve_route()'s own skip conditions above) -- mirror that exactly
+    # rather than unconditionally resolving, since QUERY_CLASSIFIER is a
+    # FIXED role and would otherwise report a model that never actually
+    # classified this query.
+    outcome.model_classifier = (
+        resolve_model(ModelRole.QUERY_CLASSIFIER, mode) if route_decision is not None else None
+    )
 
     if _routing_will_run:
         _rt_ms = (time.perf_counter() - start_time) * 1000
@@ -521,6 +545,7 @@ def process_query(
             "route_reason": reason,
             "detected_standards": outcome.detected_standards,
             "is_calculation_request": context["is_calculation_request"],
+            "corpus_watermark": corpus_watermark,
         },
     )
 
@@ -535,7 +560,7 @@ def process_query(
         # answer_fast_path()/answer_multi_doc(), none of which this branch
         # calls), leaking a stale response's sources/calculations into this
         # one's "sources"/"calculation" SSE events.
-        reset_query_instrumentation(model="none")
+        reset_query_instrumentation(model="none", model_key="none")
         outcome.full_response = OUT_OF_SCOPE_REDIRECT
         outcome.display_response = OUT_OF_SCOPE_REDIRECT
         if outcome.first_token_ms is None:
@@ -544,7 +569,7 @@ def process_query(
     elif route == "fast_path":
         try:
             yield from _stream_direct(
-                answer_fast_path(clean_query, route_decision, history), outcome, start_time
+                answer_fast_path(clean_query, route_decision, history, mode=mode), outcome, start_time
             )
         except FastPathEscalate as exc:
             outcome.route = "fast_path_escalated"
@@ -554,7 +579,7 @@ def process_query(
     elif route == "multi_doc":
         try:
             yield from _stream_direct(
-                answer_multi_doc(clean_query, route_decision, history), outcome, start_time
+                answer_multi_doc(clean_query, route_decision, history, mode=mode), outcome, start_time
             )
         except MultiDocEscalate as exc:
             outcome.route = "multi_doc_escalated"
@@ -579,6 +604,7 @@ def process_query(
             turn_text=clean_query,
             recent_history=recent_hist,
             binding=effective_binding,
+            mode=mode,
         )
 
         if extraction.calculator_id is None:
@@ -631,7 +657,7 @@ def process_query(
         if route_decision and route_decision.target_documents:
             try:
                 yield from _stream_direct(
-                    answer_fast_path(clean_query, route_decision, history),
+                    answer_fast_path(clean_query, route_decision, history, mode=mode),
                     outcome,
                     start_time,
                 )

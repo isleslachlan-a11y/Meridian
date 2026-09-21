@@ -74,13 +74,14 @@ from agent.direct_retriever import (
     answer_multi_doc,
 )
 from agent.orchestrator import (
-    STANDARD_CONFIG,
     get_query_instrumentation,
     reset_query_instrumentation,
     run_query,
     set_retrieval_mode,
 )
 from agent.prompts import GROUNDING_INSTRUCTION, RESPONSE_MODES
+from agent.stage_events import StageEvent
+from models import ModelRole, resolve_model, resolve_model_key
 from backend.app.query_logic import OUT_OF_SCOPE_REDIRECT
 from rag.router import RouteDecision, classify_query
 
@@ -280,6 +281,21 @@ def extract_final_answer(raw_response: str) -> str:
     return raw_response[idx + len("Answer:"):].strip()
 
 
+def _join_text_only(gen) -> str:
+    """"".join() over a generator that may ALSO yield StageEvent objects
+    (Response Animation) interleaved with str tokens -- answer_fast_path()/
+    answer_multi_doc()/run_query() all do this now. A bare "".join(gen) here
+    was a real, previously-undiscovered bug this eval run itself surfaced
+    (TypeError: sequence item 0: expected str instance, StageEvent found) --
+    this harness was never updated when Response Animation added StageEvent
+    yields to these same generators. Fixed here, mirroring
+    backend/app/query_logic.py's own isinstance() filtering exactly (see
+    that module's _stream_direct()), rather than left broken -- without
+    this fix, run_evals.py cannot run a single case, which blocks Phase 4's
+    entire purpose, not just an unrelated feature."""
+    return "".join(item for item in gen if not isinstance(item, StageEvent))
+
+
 def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> dict:
     """Run a single golden-set case through the real pipeline.
 
@@ -305,9 +321,12 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
     if force_agent:
         route_decision = RouteDecision(route="agent", confidence=1.0, reason="forced via --force-agent")
     else:
-        route_decision = classify_query(case["query"], "")
+        route_decision = classify_query(case["query"], "", mode=mode)
 
-    reset_query_instrumentation(STANDARD_CONFIG["model"])
+    reset_query_instrumentation(
+        resolve_model(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode),
+        resolve_model_key(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode),
+    )
 
     t0 = time.perf_counter()
     route = route_decision.route
@@ -323,11 +342,11 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
         response = OUT_OF_SCOPE_REDIRECT
     elif route == "fast_path":
         try:
-            raw_response = "".join(answer_fast_path(case["query"], route_decision, []))
+            raw_response = _join_text_only(answer_fast_path(case["query"], route_decision, [], mode=mode))
             response = raw_response.strip()
         except FastPathEscalate:
             route = "fast_path_escalated"
-            raw_response = "".join(run_query(
+            raw_response = _join_text_only(run_query(
                 full_query=_build_full_query(case["query"], mode),
                 mode=mode,
                 clean_query=case["query"],
@@ -336,11 +355,11 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
             response = extract_final_answer(raw_response)
     elif route == "multi_doc":
         try:
-            raw_response = "".join(answer_multi_doc(case["query"], route_decision, []))
+            raw_response = _join_text_only(answer_multi_doc(case["query"], route_decision, [], mode=mode))
             response = raw_response.strip()
         except MultiDocEscalate:
             route = "multi_doc_escalated"
-            raw_response = "".join(run_query(
+            raw_response = _join_text_only(run_query(
                 full_query=_build_full_query(case["query"], mode),
                 mode=mode,
                 clean_query=case["query"],
@@ -348,7 +367,7 @@ def run_one(case: dict, mode: str = "standard", force_agent: bool = False) -> di
             ))
             response = extract_final_answer(raw_response)
     else:
-        raw_response = "".join(run_query(
+        raw_response = _join_text_only(run_query(
             full_query=_build_full_query(case["query"], mode),
             mode=mode,
             clean_query=case["query"],

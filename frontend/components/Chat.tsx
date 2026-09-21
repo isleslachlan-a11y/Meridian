@@ -14,6 +14,7 @@ import type {
   SourceItem,
   StageEventData,
 } from "@/lib/types";
+import AnswerCorpusWatermark from "./AnswerCorpusWatermark";
 import MessageContent from "./MessageContent";
 import FeedbackButtons from "./FeedbackButtons";
 import PrecedentPanel from "./precedents/PrecedentPanel";
@@ -22,6 +23,7 @@ import SourcesInScope from "./SourcesInScope";
 import StageProgress from "./StageProgress";
 import VerificationNoticeIcon from "./VerificationNoticeIcon";
 import PdfViewerPanel, { type PdfViewerPanelProps } from "./workspace/PdfViewerPanel";
+import ResizablePdfPane from "./workspace/ResizablePdfPane";
 
 // Answer surface chrome (Phase 1): routing telemetry is developer
 // instrumentation, not user-facing content -- gated behind this build-time
@@ -52,6 +54,11 @@ interface DisplayMessage {
   // streamed successfully. Never inferred from logId/queryId; those two
   // fail independently (see dual_logging.py's log_completed_query()).
   notSaved?: boolean;
+  // Answer Surface Chrome, Signal A -- the real per-answer corpus_gate
+  // decision for THIS turn (meta.corpus_watermark), or the persisted value
+  // when reloading a past conversation. Never inferred from anything
+  // session-level. See AnswerCorpusWatermark.tsx.
+  corpusWatermark?: boolean;
   // Response animation (backed by real SSE stage events) -- every "stage"
   // SSE event received for this turn, in arrival order. Absent/[] both mean
   // "none yet" to StageProgress.tsx, which itself distinguishes "still
@@ -338,6 +345,7 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
           // rehydrating it here is what makes citations in a reloaded past
           // conversation clickable, not just same-session live messages.
           sources: m.payload.sources,
+          corpusWatermark: m.payload.corpus_watermark,
         }));
         setMessages(loaded);
         setHistoryLoading(false);
@@ -415,6 +423,7 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
               route: meta.route,
               routeReason: meta.route_reason ?? undefined,
               detectedStandards: meta.detected_standards,
+              corpusWatermark: meta.corpus_watermark,
             });
             break;
           }
@@ -548,7 +557,16 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
 
   return (
     <div className="flex flex-col lg:flex-row min-w-0">
-      <div className="flex-1 min-w-0 mx-auto max-w-3xl px-6 py-8 flex flex-col gap-6">
+      {/* lg:self-start -- opts this column out of the row's default
+          align-items:stretch so it keeps its own natural content height
+          (this page's existing document-scroll behaviour, unchanged) even
+          though ResizablePdfPane's <aside> next to it is lg:h-screen when
+          a citation is open. Without this, the row's own height would be
+          driven by the (now-100vh) pane and this column would stretch to
+          match it -- a real behaviour change to this page's scroll model
+          that PDF viewer resize/zoom/expand doesn't need and shouldn't
+          cause as a side effect. */}
+      <div className="flex-1 min-w-0 mx-auto max-w-3xl px-6 py-8 flex flex-col gap-6 lg:self-start">
       {/* "not_in_sources" notice -- citation clicked but clause not
           retrieved (Meridian's hallucination signal). Identical treatment
           to WorkspaceConversation.tsx's own notice -- see CLAUDE.md's
@@ -628,6 +646,7 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
                     deleted outright or always-on, per this prompt's
                     explicit instruction -- a developer debugging routing
                     still has a minimal way to see it. */}
+                {m.corpusWatermark && <AnswerCorpusWatermark />}
                 {DEBUG_ROUTING && m.detectedStandards && m.detectedStandards.length > 0 && (
                   <p className="text-xs text-text-muted mb-2">
                     Detected: {m.detectedStandards.join(", ")}
@@ -694,12 +713,6 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
       </div>
 
       <form onSubmit={handleSubmit} className="sticky bottom-6 flex flex-col gap-2.5">
-        {/* Sources In Scope (Phase 7) -- above the mode-selector row so it's
-            visible on every screen state (not just the empty-state header),
-            right where the user is about to ask a question. Confirmed
-            anchor via explicit sign-off before this was built. */}
-        <SourcesInScope />
-
         {/* Mode selector -- a compact native <select>, not the old button
             group. Per-conversation only: lives in this component's own
             state (declared above), reset on every fresh conversation
@@ -710,7 +723,13 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
             visible for whichever mode is currently selected, not
             hover-only -- a native `title` tooltip on each <option> is
             hover/keyboard-accessible too, but relying on that alone would
-            leave touch users guessing. */}
+            leave touch users guessing.
+
+            SourcesInScope sits at the end of this row now, not its own
+            permanent line above it -- see that component's own docstring
+            for why: "sources in scope" is informational chrome (freely
+            relocatable), unlike corpus STATUS, which never got a quiet home
+            and lives on the answer itself (AnswerCorpusWatermark.tsx). */}
         <div className="flex items-center gap-2 text-xs">
           <label htmlFor="mode-select" className="text-muted font-medium shrink-0">
             Mode
@@ -728,6 +747,8 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
             ))}
           </select>
           <span className="text-muted truncate">{MODE_META[mode].description}</span>
+          <span className="flex-1" />
+          <SourcesInScope />
         </div>
 
         <div className="flex gap-2 items-end">
@@ -765,9 +786,9 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
       </div>
 
       {activeViewer && (
-        <aside className="w-full lg:w-[440px] lg:shrink-0 border-t lg:border-t-0 lg:border-l border-border bg-surface-recessed flex flex-col min-h-0">
+        <ResizablePdfPane>
           <PdfViewerPanel {...activeViewer} onDismiss={() => setActiveViewer(null)} />
-        </aside>
+        </ResizablePdfPane>
       )}
     </div>
   );

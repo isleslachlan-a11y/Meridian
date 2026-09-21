@@ -26,6 +26,16 @@ export interface QueryRequestBody {
   project_info?: ProjectInfo | null;
   session_id?: string | null;
   conversation_id?: string | null;
+  // Workspace project reconciliation (Phase 4) -- NOT the same thing as
+  // project_info above (free-text LLM context). project_id is the real
+  // public.projects FK; passing it attaches the resulting conversation to
+  // that project on creation only, persistence-side, never read by
+  // retrieval/routing/the LLM. See backend/app/routers/query.py and
+  // tests/test_project_id_inertness.py for the full boundary. No current
+  // frontend caller sets this yet -- Workspace's own conversation UI uses
+  // the separate project-scoped flat-JSON store (conversations_store.py),
+  // not this endpoint's Postgres persistence path.
+  project_id?: string | null;
 }
 
 export interface MetaEventData {
@@ -34,6 +44,10 @@ export interface MetaEventData {
   route_reason: string | null;
   detected_standards: string[];
   is_calculation_request: boolean;
+  // The real, per-request corpus_gate.bind_corpus() output (RequestContext.
+  // corpus_watermark) -- the answer-scoped trust signal. Never hover-gated,
+  // never dismissible once rendered; see AnswerCorpusWatermark.tsx.
+  corpus_watermark: boolean;
 }
 
 // Mirrors backend/app/query_logic.py's _build_sources_payload() output --
@@ -187,16 +201,40 @@ export interface FeedbackRequestBody {
   notes?: string;
 }
 
-// Mirrors backend/app/projects_store.py's record shape (Prompt 29 D2).
+// Mirrors backend/app/client_store.py's record shape -- Workspace project
+// reconciliation Phase 4 (GET/POST/PATCH /clients). Standalone client CRUD,
+// independent of any one project -- ProjectRecord.client_id/client_name
+// below are this same row, surfaced inline via a JOIN for convenience.
+export interface ClientRecord {
+  id: string;
+  tenant_id: string;
+  name: string;
+  created_at: string;
+}
+
+// Mirrors backend/app/projects_store.py's record shape -- Postgres-backed
+// as of the Workspace project reconciliation (public.projects/
+// public.clients, supabase/migrations/0013_projects_clients.sql), replacing
+// the original flat-JSON store (Prompt 29 D2). `client`/`building_classification`
+// remain as backward-compatible convenience fields (derived server-side from
+// client_id/ncc_building_classes[0]) so existing components render unchanged;
+// client_id/client_name/ncc_building_classes/job_number/climate_zone/status
+// are the real underlying columns.
 export interface ProjectRecord {
   id: string;
   name: string;
   client: string;
+  client_id: string | null;
+  client_name: string | null;
   discipline: "hydraulic" | "mechanical" | "both";
   jurisdiction: string;
   building_classification: string;
+  ncc_building_classes: string[];
+  climate_zone: string | null;
+  job_number: string | null;
   location: string;
   notes: string;
+  status: "active" | "archived";
   tenant_id: string;
   created_at: string;
   updated_at: string;
@@ -210,9 +248,13 @@ export interface ProjectCreateBody {
   building_classification?: string;
   location?: string;
   notes?: string;
+  job_number?: string;
 }
 
-export type ProjectUpdateBody = Partial<ProjectCreateBody>;
+export interface ProjectUpdateBody extends Partial<ProjectCreateBody> {
+  climate_zone?: string;
+  status?: string;
+}
 
 // Mirrors backend/app/decisions_store.py's record shape (Prompt 29 D4).
 export interface DecisionRecord {
@@ -247,6 +289,11 @@ export interface MessageRecord {
   is_calculation_request: boolean;
   sources: SourceItem[];
   calculations: CalculationItem[];
+  // Answer-scoped corpus trust signal -- see AnswerCorpusWatermark.tsx.
+  // Optional: a message persisted before this field existed has no key at
+  // all in the flat JSON store, not a real `false` -- treat as unknown
+  // (never assume verified) rather than crashing on the missing key.
+  corpus_watermark?: boolean;
   tenant_id: string;
   created_at: string;
 }
@@ -261,6 +308,7 @@ export interface MessageCreateBody {
   is_calculation_request?: boolean;
   sources?: SourceItem[];
   calculations?: CalculationItem[];
+  corpus_watermark?: boolean;
 }
 
 // Mirrors backend/app/drawings_store.py's record shape (Drawing Library
@@ -315,6 +363,10 @@ export interface ConversationSummary {
   // everywhere but never written by pg_store.persist_query(). Render
   // conditionally; never fabricate a value when absent.
   primary_standard: string | null;
+  // Workspace project reconciliation (Phase 3): read now, but null for
+  // every existing conversation -- nothing writes a real value yet (that's
+  // Phase 4). Render conditionally; never fabricate a value when absent.
+  project_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -405,6 +457,16 @@ export interface PrecedentEventData {
 // clause_refs -- that's a different, deferred architecture (typed-card /
 // status-gate / card_gate / boards), not this. See CLAUDE.md's "Knowledge
 // Hub" section.
+// Firm trust tier, Phase 3. 'precedent' exists in the domain but has no
+// real rows yet -- nothing in this codebase's capture path sets it (no
+// capture-UI/ingestion changes are in this prompt's scope); every existing
+// card resolves to 'firm_precedent' (the column's own default). 'normative'
+// is NOT a legal value here -- see backend/app/knowledge_hub_store.py and
+// supabase/migrations/0011_knowledge_cards_trust_tier.sql's own comments
+// for why (nothing populates this table from the corpus pipeline).
+export type KnowledgeCardTrustTier = "precedent" | "firm_precedent";
+export type KnowledgeCardSourceOrigin = "licensed_corpus" | "tenant_authored";
+
 export interface KnowledgeCard {
   id: string;
   title: string;
@@ -419,6 +481,8 @@ export interface KnowledgeCard {
   ai_generated: boolean;
   colour: string | null;
   icon: string | null;
+  trust_tier: KnowledgeCardTrustTier;
+  source_origin: KnowledgeCardSourceOrigin;
   created_at: string;
   updated_at: string;
 }
@@ -451,6 +515,11 @@ export type CalcTrustTier = "normative" | "precedent";
 export interface CalcChain {
   id: string;
   tenant_id: string;
+  // Workspace project reconciliation (Phase 3) -- null for every existing
+  // chain; set at insert only when created via a project-scoped flow (none
+  // does yet, see CLAUDE.md). Never mutated by _fork_if_finalized(), which
+  // carries it forward unchanged on fork.
+  project_id: string | null;
   corpus_id: string;
   title: string;
   status: CalcChainStatus;
@@ -522,4 +591,35 @@ export interface CalculatorSpecMeta {
   standard: string;
   method: string;
   params: CalcParamSpec[];
+}
+
+// Tenant Document Intake Queue. Mirrors backend/app/routers/document_intake.py's
+// _to_response() exactly -- the row's stored columns plus the resolved,
+// caller-facing state fields. NEVER display `state` directly once
+// corpus_id/corpus_document_id are set -- always resolved_state. See
+// document_intake_store.py's resolve_submission_state() for the
+// no-parallel-status-authority invariant this shape implements.
+export type PreCorpusState = "submitted" | "received" | "rejected";
+
+export interface DocumentSubmission {
+  id: string;
+  tenant_id: string;
+  uploader_user_id: string | null;
+  original_filename: string;
+  storage_key: string;
+  content_hash: string;
+  declared_standard: string;
+  submitted_at: string;
+  // Stored pre-corpus state -- do not render this directly, see above.
+  state: PreCorpusState;
+  corpus_id: string | null;
+  corpus_document_id: string | null;
+  rejection_reason: string | null;
+  // The caller-facing value to actually display.
+  resolved_state: string;
+  resolved_via: "submission_record" | "corpus_gate";
+  // Non-null only when resolved_via === "corpus_gate" -- the whole linked
+  // corpus's status (corpus_gate has no per-document granularity, see
+  // CLAUDE.md's "Tenant Document Intake Queue" section).
+  corpus_status: string | null;
 }

@@ -34,7 +34,7 @@ export default function ProjectRail() {
   }
 
   return (
-    <aside className="w-full lg:w-72 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-bone lg:min-h-[calc(100vh-65px)] flex flex-col gap-4 p-4">
+    <aside className="w-full lg:w-72 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-bone flex flex-col gap-4 p-4">
       {/* Drawing Library entry point (Phase C) -- pinned above the project
           list since Drawings isn't a project. Only surfaces here, i.e. only
           on /workspace/* routes, since ProjectRail is the one nav mechanism

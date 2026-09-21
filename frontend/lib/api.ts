@@ -3,10 +3,12 @@ import type {
   CalcChainWithSteps,
   CalcStepCreateBody,
   CalculatorSpecMeta,
+  ClientRecord,
   ConversationDetail,
   ConversationSummary,
   DecisionCreateBody,
   DecisionRecord,
+  DocumentSubmission,
   DrawingRecord,
   DrawingSearchParams,
   FeedbackRequestBody,
@@ -193,6 +195,27 @@ export function updateProject(id: string, body: ProjectUpdateBody): Promise<Proj
   return jsonFetch<ProjectRecord>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 }
 
+// Workspace project reconciliation (Phase 4) -- standalone client CRUD.
+// Named createClientRecord/getClientRecord/updateClientRecord (not the bare
+// "createClient"/"getClient") to avoid colliding with the pre-existing
+// createClient() imported from ./supabase/browser (a Supabase auth client
+// factory, an unrelated concept that happens to share the word "client").
+export function listClients(): Promise<ClientRecord[]> {
+  return jsonFetch<ClientRecord[]>("/clients");
+}
+
+export function createClientRecord(name: string): Promise<ClientRecord> {
+  return jsonFetch<ClientRecord>("/clients", { method: "POST", body: JSON.stringify({ name }) });
+}
+
+export function getClientRecord(id: string): Promise<ClientRecord> {
+  return jsonFetch<ClientRecord>(`/clients/${id}`);
+}
+
+export function updateClientRecord(id: string, name: string): Promise<ClientRecord> {
+  return jsonFetch<ClientRecord>(`/clients/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+}
+
 export function listDecisions(projectId: string, q = ""): Promise<DecisionRecord[]> {
   const qs = q ? `?q=${encodeURIComponent(q)}` : "";
   return jsonFetch<DecisionRecord[]>(`/projects/${projectId}/decisions${qs}`);
@@ -203,6 +226,19 @@ export function createDecision(projectId: string, body: DecisionCreateBody): Pro
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+// Workspace project reconciliation (Phase 3) -- distinct from listMessages()/
+// listDecisions() above (the pre-existing project-scoped flat-JSON stores).
+// These read the Postgres-backed conversations/calc_chains tables' project_id
+// column, both of which are null for every existing row today -- nothing
+// writes them yet. See CLAUDE.md's "Workspace Project Reconciliation" section.
+export function listProjectConversations(projectId: string): Promise<ConversationSummary[]> {
+  return jsonFetch<ConversationSummary[]>(`/projects/${projectId}/conversations`);
+}
+
+export function listProjectCalcChains(projectId: string): Promise<CalcChain[]> {
+  return jsonFetch<CalcChain[]>(`/projects/${projectId}/calc-chains`);
 }
 
 export function listMessages(projectId: string): Promise<MessageRecord[]> {
@@ -465,8 +501,11 @@ export function getCalculatorSpecs(): Promise<CalculatorSpecMeta[]> {
   return jsonFetch<CalculatorSpecMeta[]>("/chains/calculator-specs");
 }
 
-export function createChain(title: string): Promise<CalcChain> {
-  return jsonFetch<CalcChain>("/chains", { method: "POST", body: JSON.stringify({ title }) });
+export function createChain(title: string, projectId?: string | null): Promise<CalcChain> {
+  return jsonFetch<CalcChain>("/chains", {
+    method: "POST",
+    body: JSON.stringify({ title, project_id: projectId ?? null }),
+  });
 }
 
 export function getChain(chainId: string): Promise<CalcChainWithSteps> {
@@ -479,4 +518,38 @@ export function addChainStep(chainId: string, body: CalcStepCreateBody): Promise
 
 export function finalizeChain(chainId: string): Promise<CalcChainWithSteps> {
   return jsonFetch<CalcChainWithSteps>(`/chains/${chainId}/finalize`, { method: "POST" });
+}
+
+// Tenant Document Intake Queue. list/create are the only tenant-facing
+// (firm-admin) surface built here -- the platform-staff transition/reject/
+// link endpoints have no frontend caller by design (out of Phase 3 scope,
+// see CLAUDE.md's "Tenant Document Intake Queue" section: staff act through
+// the API directly for now, no platform-staff frontend).
+export function listDocumentSubmissions(): Promise<DocumentSubmission[]> {
+  return jsonFetch<DocumentSubmission[]>("/document-submissions");
+}
+
+/** POST /document-submissions -- multipart, NOT jsonFetch(): the body is a
+ *  file plus a form field, not JSON. Deliberately does not set
+ *  Content-Type itself -- the browser sets the multipart boundary
+ *  automatically from the FormData body; setting it manually would omit
+ *  that boundary and break parsing server-side. */
+export async function createDocumentSubmission(
+  file: File,
+  declaredStandard: string,
+): Promise<DocumentSubmission> {
+  const ah = await authHeaders();
+  const form = new FormData();
+  form.append("file", file);
+  form.append("declared_standard", declaredStandard);
+  const resp = await fetch(`${API_BASE}/document-submissions`, {
+    method: "POST",
+    headers: ah,
+    body: form,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(extractErrorDetail(data));
+  }
+  return data as DocumentSubmission;
 }

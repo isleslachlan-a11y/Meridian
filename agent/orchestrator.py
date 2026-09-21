@@ -56,6 +56,7 @@ from agent.prompts import SYSTEM_PROMPT
 from agent.stage_events import StageEvent
 from agent.tools import ALL_CALC_TOOLS
 from config import get_config
+from models import ModelRole, announce_resolved_models, resolve_model, resolve_model_key
 from agent.state_detector import detect_state, is_ncc_query, STATE_NAMES as _STATE_NAMES
 from rag.indexer import (
     CATEGORIES,
@@ -136,8 +137,15 @@ _patch_anthropic_prompt_caching()
 #                       instant as) the agent's own internal timeout —
 #                       previously both used the same value and raced,
 #                       cutting off successful runs mid-synthesis.
+#
+# No "model" key here anymore -- these dicts previously carried a hardcoded
+# model literal each, resolved once at import time. Model resolution now
+# happens per call via models.resolve_model(ModelRole.REACT_SYNTHESIS, mode)
+# at each actual usage site (build_agent(), run_query(),
+# _run_concise_direct()) -- deliberately NOT cached into these dicts, so a
+# future env-var override (models.py's Phase 5) is picked up the same way
+# everywhere, without this module needing its own separate resolution path.
 CONCISE_CONFIG: dict = {
-    "model":             "claude-haiku-4-5-20251001",
     "max_tokens":        512,
     "max_iterations":    1,
     "top_k":             5,           # increased: merging reduces effective count
@@ -147,7 +155,6 @@ CONCISE_CONFIG: dict = {
 CONCISE_CONFIG["drain_deadline_s"] = CONCISE_CONFIG["agent_budget_s"] + 15.0
 
 STANDARD_CONFIG: dict = {
-    "model":             "claude-sonnet-4-6",
     "max_tokens":        2048,
     "max_iterations":    3,      # reduced from 6 for performance; SIMPLE queries use direct path
     "top_k":             7,
@@ -157,7 +164,6 @@ STANDARD_CONFIG: dict = {
 STANDARD_CONFIG["drain_deadline_s"] = STANDARD_CONFIG["agent_budget_s"] + 30.0
 
 DETAILED_CONFIG: dict = {
-    "model":             "claude-sonnet-4-6",
     "max_tokens":        4096,
     "max_iterations":    12,
     "top_k":             8,
@@ -242,16 +248,24 @@ def _clean_history(history: list[dict]) -> list[dict]:
 _query_cache: dict[str, str] = {}
 
 
-def _cache_key(query: str, mode: str) -> str:
-    return hashlib.sha256(f"{mode}:{query.strip().lower()}".encode()).hexdigest()
+def _cache_key(query: str, mode: str, model_id: str) -> str:
+    # model_id is part of the key -- see models.py's Phase 5 env-override
+    # mechanism. Without it, a cached response from before an override was
+    # applied (or after one was removed) would be served under the new
+    # model's identity, silently misrepresenting which model actually
+    # produced it. Two different resolved models for the same (mode, query)
+    # must produce two distinct cache entries.
+    return hashlib.sha256(
+        f"{mode}:{model_id}:{query.strip().lower()}".encode()
+    ).hexdigest()
 
 
-def _get_cached(query: str, mode: str) -> str | None:
-    return _query_cache.get(_cache_key(query, mode))
+def _get_cached(query: str, mode: str, model_id: str) -> str | None:
+    return _query_cache.get(_cache_key(query, mode, model_id))
 
 
-def _set_cached(query: str, mode: str, response: str) -> None:
-    _query_cache[_cache_key(query, mode)] = response
+def _set_cached(query: str, mode: str, model_id: str, response: str) -> None:
+    _query_cache[_cache_key(query, mode, model_id)] = response
 
 
 # ── Agent cache ────────────────────────────────────────────────────────────────
@@ -279,7 +293,7 @@ def set_retrieval_mode(mode: str) -> None:
 _current_instrumentation: dict | None = None
 
 
-def _new_instrumentation(model: str) -> dict:
+def _new_instrumentation(model: str, model_key: str = "") -> dict:
     return {
         "retrieved_chunks": [],
         "context_nodes": [],
@@ -287,6 +301,9 @@ def _new_instrumentation(model: str) -> dict:
         "tool_calls": [],
         "agent_iterations": 0,
         "model_synthesis": model,
+        # models.py registry key for `model` above -- see QueryRecord's own
+        # model_synthesis_key field docstring in utils/query_logger.py.
+        "model_synthesis_key": model_key,
         "timings_ms": {"retrieval": 0.0, "agent_loop": None, "synthesis": None},
         "token_counts": {"input": None, "output": None, "cache_read": None, "cache_write": None},
         # Response animation (backed by real SSE stage events): an
@@ -315,7 +332,7 @@ def get_query_instrumentation() -> dict | None:
     return _current_instrumentation
 
 
-def reset_query_instrumentation(model: str) -> dict:
+def reset_query_instrumentation(model: str, model_key: str = "") -> dict:
     """Start a fresh instrumentation collector for an in-flight query.
 
     run_query() calls this internally. The fast path (agent/direct_retriever.py
@@ -324,7 +341,7 @@ def reset_query_instrumentation(model: str) -> dict:
     return a populated dict afterwards.
     """
     global _current_instrumentation
-    _current_instrumentation = _new_instrumentation(model)
+    _current_instrumentation = _new_instrumentation(model, model_key)
     return _current_instrumentation
 
 
@@ -773,8 +790,25 @@ def make_knowledge_tool(
     This skips the internal LLM synthesis call inside the query engine (~5-15s
     per tool call for Sonnet), letting the ReActAgent synthesize from raw chunks.
 
-    For concise mode: falls through to the full query engine (not normally
-    reached — concise mode uses _run_concise_direct bypassing the agent).
+    For concise mode: falls through to the full query engine's own internal
+    synthesis (not normally reached — concise mode uses _run_concise_direct,
+    bypassing the agent and this tool entirely; kept for completeness/direct
+    testing only).
+
+    Model-registry note: get_or_build_query_engine()'s RetrieverQueryEngine is
+    built WITHOUT an explicit llm= — its internal synthesis call (only reached
+    below, never on the retrieve+rerank path above) implicitly reads
+    LlamaIndex's global Settings.llm, which is permanently pinned to
+    ModelRole.HYDE (see rag/indexer.py) for the whole process lifetime. That
+    is fine for concise mode, since ModelRole.HYDE and concise's own
+    ModelRole.REACT_SYNTHESIS both default to the same model today — but it
+    is NOT the mode-resolved ReActAgent model, so this path must never be
+    reached as a silent standard/detailed fallback: a detailed-mode
+    ModelRole.REACT_SYNTHESIS override (e.g. opus-5 via Phase 5's env
+    mechanism) would otherwise have one tool call in the middle of an agent
+    run silently synthesize on the unrelated, un-overridden HyDE model
+    instead. Standard/detailed therefore surface a retrieval error instead of
+    falling through to engine.query() below.
     """
     def search_fn(query: str) -> str:
         engine = get_or_build_query_engine(index, index_dir, mode=_current_mode)
@@ -818,9 +852,16 @@ def make_knowledge_tool(
                         return main_context
                     return "No relevant clauses found in this knowledge base."
             except Exception as exc:
-                print(f"  Rerank path failed ({exc}), falling back to full query")
+                # Do NOT fall through to engine.query() below -- that path
+                # implicitly synthesizes on Settings.llm (the HyDE model),
+                # not the mode-resolved ReActAgent model. See this
+                # function's own docstring "Model-registry note" above.
+                print(f"  Rerank path failed ({exc}) — reporting retrieval error, not falling back to engine.query()")
+                return f"Retrieval error: {exc}"
 
-        # Fallback / concise: full synthesised query (includes internal LLM call)
+        # Concise only (not normally reached — see docstring above): full
+        # synthesised query, using Settings.llm/ModelRole.HYDE. Deliberately
+        # the one place in this codebase where that is acceptable.
         try:
             result = engine.query(query)
             return str(result)
@@ -1120,9 +1161,13 @@ def _run_concise_direct(
     ]
 
     # Single streaming Haiku call — tokens yield immediately
+    # _run_concise_direct() is only ever called for mode="concise" (see
+    # run_query()'s own Part B branch) -- ModelRole.REACT_SYNTHESIS's
+    # concise-mode entry is haiku-4-5, matching CONCISE_CONFIG's own
+    # (now-removed) hardcoded model literal exactly.
     yield StageEvent("synthesis", "started", (time.perf_counter() - _t0) * 1000)
     with client.messages.stream(
-        model=cfg["model"],
+        model=resolve_model(ModelRole.REACT_SYNTHESIS, "concise"),
         max_tokens=cfg["max_tokens"],
         system=CONCISE_SYSTEM_PROMPT,
         messages=messages,
@@ -1168,7 +1213,13 @@ def build_agent(mode: str = "standard") -> ReActAgent:
     if mode in _cached_agents:
         return _cached_agents[mode]
 
-    cfg = _MODE_CONFIGS.get(mode, STANDARD_CONFIG)
+    # Direct indexing, not .get(mode, STANDARD_CONFIG) -- an unrecognised
+    # mode must raise here, not silently resolve as "standard" before
+    # resolve_model() below ever sees it (that .get() fallback used to
+    # defeat resolve_model()'s own fail-loud guarantee at the one call site
+    # feeding it a mode value).
+    cfg = _MODE_CONFIGS[mode]
+    model_id = resolve_model(ModelRole.REACT_SYNTHESIS, mode)
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
@@ -1207,7 +1258,7 @@ def build_agent(mode: str = "standard") -> ReActAgent:
             warnings.warn("No tools available — agent answers from base training only.", stacklevel=2)
 
         llm = Anthropic(
-            model=cfg["model"],
+            model=model_id,
             api_key=api_key,
             max_tokens=cfg["max_tokens"],
         )
@@ -1227,7 +1278,7 @@ def build_agent(mode: str = "standard") -> ReActAgent:
 
         _cached_agents[mode] = agent
         print(
-            f"Agent [{mode}] built: model={cfg['model']} "
+            f"Agent [{mode}] built: model={model_id} "
             f"agent_budget_s={cfg['agent_budget_s']}s max_tokens={cfg['max_tokens']}"
         )
         return agent
@@ -1241,11 +1292,22 @@ def build_agent(mode: str = "standard") -> ReActAgent:
 # ── Warm-up ────────────────────────────────────────────────────────────────────
 
 def warm_up() -> None:
-    """Pre-populate resource cache on Streamlit app startup.
+    """Pre-populate resource cache on process startup.
+
+    Called from both backend/app/main.py's FastAPI lifespan() and
+    streamlit_app/pages/01_Standards_Specialist.py's own startup path -- the
+    one shared process-startup hook both surfaces already have, which is why
+    models.py's announce_resolved_models() (Phase 5: log the fully resolved
+    (mode, role) -> model ID table, including any active env overrides) is
+    called from here rather than needing a second call site per surface.
+    Model config VALIDATION already happened earlier and unconditionally, at
+    models.py's own import time (transitively, via this module's `from
+    models import ...` at the top) -- this call is for the log line only.
 
     Triggers index loading (fast if FAISS present, else standard JSON).
     Builds the standard-mode agent in a background daemon thread.
     """
+    announce_resolved_models()
     _cached_load_indexes()
 
     def _build_standard() -> None:
@@ -1297,11 +1359,18 @@ def run_query(
     global _current_instrumentation
 
     cache_key_query = clean_query or full_query
-    cfg = _MODE_CONFIGS.get(mode, STANDARD_CONFIG)
-    _current_instrumentation = _new_instrumentation(cfg["model"])
+    # Direct indexing -- see build_agent()'s identical comment for why the
+    # old .get(mode, STANDARD_CONFIG) fallback was removed.
+    cfg = _MODE_CONFIGS[mode]
+    react_model_id = resolve_model(ModelRole.REACT_SYNTHESIS, mode)
+    react_model_key = resolve_model_key(ModelRole.REACT_SYNTHESIS, mode)
+    _current_instrumentation = _new_instrumentation(react_model_id, react_model_key)
 
     # ── Cache hit ──────────────────────────────────────────────────────────────
-    cached = _get_cached(cache_key_query, mode)
+    # react_model_id doubles as the cache-key model for every branch below
+    # (concise direct, and the ReAct agent path) -- both resolve
+    # ModelRole.REACT_SYNTHESIS for this exact mode, computed once above.
+    cached = _get_cached(cache_key_query, mode, react_model_id)
     if cached is not None:
         yield cached
         return
@@ -1346,7 +1415,7 @@ def run_query(
             return   # not cached: a miss today may succeed after re-indexing
 
         if full_response:
-            _set_cached(cache_key_query, "concise", full_response)
+            _set_cached(cache_key_query, "concise", react_model_id, full_response)
         return
 
     # ── Standard / Detailed: ReActAgent path ──────────────────────────────────
@@ -1489,4 +1558,4 @@ def run_query(
         return
 
     if full_response:
-        _set_cached(cache_key_query, mode, full_response)
+        _set_cached(cache_key_query, mode, react_model_id, full_response)

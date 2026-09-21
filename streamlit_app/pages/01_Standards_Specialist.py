@@ -38,6 +38,7 @@ from agent.preprocessor import detect_query_context, preprocess_query
 from agent.prompts import GROUNDING_INSTRUCTION, RESPONSE_MODE_LABELS, RESPONSE_MODES
 from agent.response_cache import ResponseCache
 from agent.response_extraction import extract_final_answer
+from models import ModelRole, resolve_model
 from rag.router import classify_query
 from utils.export import generate_calculation_note
 from utils.query_logger import QueryRecord, log_query, new_query_id
@@ -447,6 +448,29 @@ def _render_suggested_questions() -> None:
 
 # ── Chat processing ───────────────────────────────────────────────────────────
 
+def _session_cache_model_identity(mode: str) -> str:
+    """Return a composite model identity string for the session cache key.
+
+    The session cache is checked BEFORE the router decides fast_path/
+    multi_doc/agent for standard/detailed modes (see the .get() call site
+    below), so at check time it isn't yet known which synthesis role will
+    actually produce the response. Rather than guess, this combines every
+    role that could plausibly produce a response for this mode
+    (DIRECT_RETRIEVAL_SYNTHESIS for fast_path/multi_doc, REACT_SYNTHESIS for
+    the agent route and for concise) into one identity string. Any override
+    (models.py's Phase 5 env mechanism) that changes what EITHER role would
+    resolve to for this mode invalidates every cache entry for it -- a
+    conservative, correct choice: a cache hit must never be served under a
+    model identity that didn't actually produce it, even at the cost of
+    over-invalidating when only the unused role changed.
+    """
+    react_model = resolve_model(ModelRole.REACT_SYNTHESIS, mode)
+    if mode == "concise":
+        return react_model
+    direct_model = resolve_model(ModelRole.DIRECT_RETRIEVAL_SYNTHESIS, mode)
+    return f"{direct_model}+{react_model}"
+
+
 def _process_prompt(prompt: str, context_prefix: str) -> None:
     """Handle one user turn: stream the agent reply token-by-token into the UI.
 
@@ -535,7 +559,8 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
     with st.chat_message("assistant"):
         # Session-scoped LRU cache check — fast dedup within one session
         _session_cache: ResponseCache = st.session_state.response_cache
-        cached = _session_cache.get(prompt, current_mode)
+        _cache_model_identity = _session_cache_model_identity(current_mode)
+        cached = _session_cache.get(prompt, current_mode, _cache_model_identity)
         query_start = time.perf_counter()
         query_error: str | None = None
         first_token_time: float | None = None
@@ -565,7 +590,7 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
                 else:
                     history_topics = extract_topics(st.session_state.messages[:-1])
                     history_summary = "; ".join(history_topics[-3:])
-                    route_decision = classify_query(prompt, history_summary)
+                    route_decision = classify_query(prompt, history_summary, mode=current_mode)
                     route_confidence = route_decision.confidence
                     if forced == "auto":
                         route = route_decision.route
@@ -682,7 +707,9 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
                 """
                 nonlocal full_response, first_token_time, query_error
 
-                for token in answer_fast_path(prompt, route_decision, st.session_state.messages[:-1]):
+                for token in answer_fast_path(
+                    prompt, route_decision, st.session_state.messages[:-1], mode=current_mode
+                ):
                     full_response += token
                     if first_token_time is None:
                         first_token_time = time.perf_counter()
@@ -700,7 +727,9 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
                 """
                 nonlocal full_response, first_token_time, query_error
 
-                for token in answer_multi_doc(prompt, route_decision, st.session_state.messages[:-1]):
+                for token in answer_multi_doc(
+                    prompt, route_decision, st.session_state.messages[:-1], mode=current_mode
+                ):
                     full_response += token
                     if first_token_time is None:
                         first_token_time = time.perf_counter()
@@ -785,7 +814,9 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
                     query_error = "Response timed out (see logs/timeout.log)"
 
                 if query_error is None and full_response:
-                    _session_cache.set(prompt, current_mode, full_response)
+                    _session_cache.set(
+                        prompt, current_mode, _cache_model_identity, full_response
+                    )
 
             except Exception as exc:
                 query_error = str(exc)
@@ -812,7 +843,16 @@ def _process_prompt(prompt: str, context_prefix: str) -> None:
             route=route,
             route_confidence=route_confidence,
             route_reason=route_reason,
+            # route_decision is non-None iff classify_query() actually ran
+            # for this turn (see the routing block above) -- mirrors
+            # backend/app/query_logic.py's identical convention so a skipped
+            # classifier call is never misreported as having resolved one.
+            model_classifier=(
+                resolve_model(ModelRole.QUERY_CLASSIFIER, current_mode)
+                if route_decision is not None else None
+            ),
             model_synthesis=_inst.get("model_synthesis", ""),
+            model_synthesis_key=_inst.get("model_synthesis_key", ""),
             retrieved_chunks=_inst.get("retrieved_chunks", []),
             tool_calls=_inst.get("tool_calls", []),
             agent_iterations=_inst.get("agent_iterations", 0),

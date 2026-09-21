@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CATEGORY_LABEL, type ApiErrorCategory } from "@/lib/apiErrors";
-import type { ConversationSummary } from "@/lib/types";
+import type { ConversationSummary, ProjectRecord } from "@/lib/types";
 
 // App shell consolidation -- region 3 of the single sidebar (AppRail.tsx).
 // Rendering logic extracted from the deleted QueryHistoryPanel.tsx
@@ -74,6 +74,12 @@ export interface HistorySectionData {
   errorInfo: { category: ApiErrorCategory; message: string } | null;
   loading: boolean;
   onRetry: () => void;
+  // Workspace project reconciliation (Phase 3) -- used only to resolve a
+  // conversation's project_id to a display name for grouping. Null (fetch
+  // not yet resolved, or failed) degrades to the pre-existing flat
+  // Today/Earlier rendering, same as every conversation having no
+  // project_id -- never a hard failure.
+  projects: ProjectRecord[] | null;
 }
 
 export default function HistorySection({
@@ -89,7 +95,7 @@ export default function HistorySection({
   // this to close the mobile drawer.
   onNavigate?: () => void;
 }) {
-  const { conversations, errorInfo, loading, onRetry } = data;
+  const { conversations, errorInfo, loading, onRetry, projects } = data;
 
   if (!expanded) {
     // Collapsed rail state -- icon only, matching every other region's own
@@ -112,6 +118,15 @@ export default function HistorySection({
 
   const today = conversations?.filter((c) => isToday(c.updated_at)) ?? [];
   const earlier = conversations?.filter((c) => !isToday(c.updated_at)) ?? [];
+
+  // Workspace project reconciliation (Phase 3): project-grouped view only
+  // replaces Today/Earlier once at least one real conversation carries a
+  // project_id -- today that's none of them (nothing writes project_id yet,
+  // see pg_store.py's persist_query() docstring), so this stays null and
+  // the pre-existing flat rendering below is completely unchanged. Once
+  // Phase 4 starts setting project_id, this activates automatically with
+  // no further UI change needed.
+  const projectGroups = conversations ? groupConversationsByProject(conversations, projects) : null;
 
   return (
     <section
@@ -154,15 +169,51 @@ export default function HistorySection({
           <p className="text-xs text-text-muted px-2">No past queries yet.</p>
         )}
 
-        {!loading && today.length > 0 && (
+        {!loading && !projectGroups && today.length > 0 && (
           <ConversationGroup label="Today" items={today} pathname={pathname} onNavigate={onNavigate} />
         )}
-        {!loading && earlier.length > 0 && (
+        {!loading && !projectGroups && earlier.length > 0 && (
           <ConversationGroup label="Earlier" items={earlier} pathname={pathname} onNavigate={onNavigate} />
         )}
+
+        {!loading &&
+          projectGroups &&
+          projectGroups.map((g) => (
+            <ConversationGroup key={g.key} label={g.label} items={g.items} pathname={pathname} onNavigate={onNavigate} />
+          ))}
       </div>
     </section>
   );
+}
+
+// Groups by project_id, "Unassigned" last, project buckets alphabetical by
+// name. Returns null (not an empty array) when no conversation carries a
+// project_id -- callers use that null to fall back to the pre-existing flat
+// Today/Earlier rendering rather than showing a single all-encompassing
+// "Unassigned" heading for data that has always been unassigned.
+function groupConversationsByProject(
+  conversations: ConversationSummary[],
+  projects: ProjectRecord[] | null,
+): { key: string; label: string; items: ConversationSummary[] }[] | null {
+  if (!conversations.some((c) => c.project_id !== null)) return null;
+
+  const nameById = new Map((projects ?? []).map((p) => [p.id, p.name]));
+  const buckets = new Map<string, { label: string; items: ConversationSummary[] }>();
+
+  for (const c of conversations) {
+    const key = c.project_id ?? "__unassigned__";
+    const label = c.project_id ? nameById.get(c.project_id) ?? "Unknown project" : "Unassigned";
+    if (!buckets.has(key)) buckets.set(key, { label, items: [] });
+    buckets.get(key)!.items.push(c);
+  }
+
+  return Array.from(buckets.entries())
+    .map(([key, { label, items }]) => ({ key, label, items }))
+    .sort((a, b) => {
+      if (a.key === "__unassigned__") return 1;
+      if (b.key === "__unassigned__") return -1;
+      return a.label.localeCompare(b.label);
+    });
 }
 
 function ConversationGroup({

@@ -33,6 +33,13 @@ projects.json
 decisions.json
 conversation_messages.json
 
+# Workspace project reconciliation: projects.json is archived (moved, not
+# deleted) to this timestamped pattern by
+# _project_reconciliation_phase2_migrate.py — same real client/project data
+# as projects.json itself, so it needs the same exclusion. A plain
+# `projects.json` entry above does not glob-match this filename.
+projects.json.archived-*
+
 # Eval run output — real query/response data + represents API spend.
 # evals/golden_set.jsonl and evals/baseline.json ARE committed (regression contract).
 evals/runs/

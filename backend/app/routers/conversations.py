@@ -28,6 +28,9 @@ class MessageCreate(BaseModel):
     is_calculation_request: bool = False
     sources: list[dict] = []
     calculations: list[dict] = []
+    # Answer-scoped corpus trust signal -- see conversations_store.py's
+    # create_message() and CLAUDE.md's "Answer Surface Chrome" (Signal A).
+    corpus_watermark: bool = False
 
 
 @router.get("/projects/{project_id}/messages")

@@ -23,6 +23,7 @@ from corpus_gate import bind_corpus
 from backend.app import pg_store
 from backend.app.context import RequestContext, get_request_context
 from backend.app.dual_logging import log_completed_query
+from backend.app.projects_store import get_project
 from backend.app.query_logic import QueryOutcome, SSEEvent, process_query
 from backend.app.sse import SSE_HEADERS, format_sse
 from utils.query_logger import new_query_id
@@ -51,6 +52,15 @@ class QueryRequest(BaseModel):
     project_info: dict | None = None
     session_id: str | None = None
     conversation_id: str | None = None
+    # Workspace project reconciliation Phase 4 -- NOT the same thing as
+    # project_info above. project_info is free-text context (name/number/
+    # class/disciplines/location/jurisdiction) injected into full_query for
+    # the LLM to read (see query_logic._build_context_prefix()); project_id
+    # is the real public.projects FK, used ONLY to attach the resulting
+    # conversation to a project on creation (pg_store.persist_query()'s
+    # CREATE path) -- it is never read by process_query() and never reaches
+    # retrieval/routing/the LLM. See tests/test_project_id_inertness.py.
+    project_id: str | None = None
 
 
 @router.post("/query")
@@ -66,6 +76,14 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
         except pg_store.ConversationAccessError:
             raise HTTPException(status_code=403, detail="conversation belongs to a different tenant")
         # Postgres connectivity errors propagate as HTTP 500 (same as entitlements.py)
+
+    # Same "check before streaming starts" reasoning as conversation_id
+    # above -- a cross-tenant project_id fails loud (404) before any tokens
+    # are sent, rather than silently attaching to nothing later.
+    if req.project_id is not None:
+        project = get_project(req.project_id)
+        if project is None or project.get("tenant_id") != ctx.tenant_id:
+            raise HTTPException(status_code=404, detail="project not found")
 
     query_id = new_query_id()
     session_id = req.session_id or str(uuid.uuid4())
@@ -91,6 +109,7 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
                 project_info=req.project_info,
                 binding=_binding,
                 tenant_id=ctx.tenant_id,
+                corpus_watermark=ctx.corpus_watermark,
             ):
                 if event.event == "done":
                     # Dual-logging write happens here, synchronously, so
@@ -108,6 +127,7 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
                         binding_mode=ctx.binding_mode.value,
                         corpus_watermark=ctx.corpus_watermark,
                         conversation_id=req.conversation_id,
+                        project_id=req.project_id,
                     )
                     event.data["log_id"] = log_id
                     event.data["conversation_id"] = conv_id

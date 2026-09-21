@@ -101,12 +101,25 @@
   --color-rule: var(--color-border);
   --color-mono-ink: var(--color-ink);
 
-  /* Axis 1 -- corpus trust. CLOSED SET OF TWO. A third requires review. */
+  /* Axis 1 -- corpus trust. Firm trust tier prompt: the "closed set of two"
+     above is now three -- --color-firm-precedent, reviewed and confirmed
+     (see CLAUDE.md's "Firm trust tier" section) before being added, per
+     this axis's own stated review requirement. Represents
+     public.knowledge_cards.trust_tier = 'firm_precedent' (tenant-authored
+     "company brain" content) -- distinct from BOTH --normative (pine,
+     solid, corpus-derived) and --precedent (amber, dashed, the existing
+     calc-chain/drawings/Firm-Precedent-Register meaning) at a glance: solid
+     bone fill (not translucent), solid pine-700 border (not dashed, and a
+     lighter weight than normative's pine-900 so the two are never
+     confusable even in solid-vs-solid comparison), ink text. */
   --color-normative: var(--color-pine-900);
   --color-on-normative: var(--color-cream); /* text sitting on --color-normative */
   --color-precedent: #b45309; /* stock amber-700 (moved from amber-600 -- see audit: amber-600 measured 3.00:1 as a border, the floor, and less margin still as a DASHED border) */
   --color-precedent-subtle: #fffbeb; /* stock amber-50 -- fill */
   --color-precedent-ink: #92400e; /* stock amber-800 -- text only */
+  --color-firm-precedent: var(--color-pine-700); /* border -- deliberately lighter than --color-normative's pine-900 */
+  --color-firm-precedent-subtle: var(--color-bone); /* fill -- SOLID, not a translucent wash (unlike --precedent-subtle) */
+  --color-firm-precedent-ink: var(--color-ink); /* text -- near-black on bone, same pairing PrecedentForm.tsx-style inputs already rely on */
 
   /* Axis 2 -- citation resolution. --citation-resolved has no token. */
   --color-citation-no-position: #bae6fd; /* stock sky-200 -- matches the one existing call site exactly */
@@ -169,7 +182,16 @@
      was never otherwise in scope. */
   --color-error: #f87171; /* stock red-400 -- 5.94:1 on --surface */
 
-  /* Axis 1 -- corpus trust. Lifted pine + amber; see Check B in the report. */
+  /* Axis 1 -- corpus trust. Lifted pine + amber; see Check B in the report.
+     --color-firm-precedent/-subtle/-ink are deliberately NOT overridden
+     here -- unlike --normative/--precedent, which sit directly on the
+     theme-variant --color-surface and so need re-derived values per theme,
+     firm-precedent's whole badge (bone fill, pine-700 border, ink text) is
+     built entirely from primitives that don't change between themes (bone/
+     pine-700/ink are :root-only, never reassigned in this block) -- the
+     same bone-fill/dark-text pairing --color-on-normative's own dark-mode
+     value already relies on (light fill, dark text, persisting into dark
+     mode by design). */
   --color-normative: #4fa77d; /* lifted pine -- 5.60:1 on --surface as text/icon use; still unambiguously green, not teal */
   --color-on-normative: var(--color-pine-950); /* = --surface, NOT cream -- cream-on-lifted-pine measures 2.76:1 and fails outright */
   --color-precedent: #f59e0b; /* amber-500 -- 7.65:1 as a border on --surface, deliberately more headroom than light mode's dashed-border margin allowed */
@@ -228,6 +250,9 @@
   --color-precedent: var(--color-precedent);
   --color-precedent-subtle: var(--color-precedent-subtle);
   --color-precedent-ink: var(--color-precedent-ink);
+  --color-firm-precedent: var(--color-firm-precedent);
+  --color-firm-precedent-subtle: var(--color-firm-precedent-subtle);
+  --color-firm-precedent-ink: var(--color-firm-precedent-ink);
   --color-citation-no-position: var(--color-citation-no-position);
   --color-citation-no-position-subtle: var(--color-citation-no-position-subtle);
   --color-citation-no-position-ink: var(--color-citation-no-position-ink);
