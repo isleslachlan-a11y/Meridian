@@ -102,7 +102,15 @@ hand into `.env` on the box, which is never committed (see `.gitignore`).
 3. `docker compose ps` — all three services should reach `healthy`
    (`api`/`web` have `HEALTHCHECK`s baked into their own Dockerfiles;
    `caddy` has no explicit healthcheck but will crash-loop visibly if its
-   config is bad).
+   config is bad). `api` now does a real Postgres connectivity check
+   (`db.py`'s `check_connection()` — one real connection, one trivial
+   query) during its own startup, before `HEALTHCHECK` ever gets a chance
+   to report anything — so a bad `SUPABASE_DATABASE_PASSWORD` or an
+   unreachable pooler now fails here, as a container that never comes up,
+   rather than as a container that reports `healthy` while every real
+   request 500s. `docker compose logs api` shows the failure directly, plus
+   the `[db] Postgres connection mode: ...` line confirming which mode it
+   was even trying (see section 7).
 4. `docker compose logs -f caddy` — confirm it obtained a certificate for
    `MERIDIAN_DOMAIN` with no ACME errors. (This step will fail until DNS in
    section 4 actually points at this box — do section 4 first if `caddy`
@@ -161,6 +169,53 @@ on the box (or `scripts/routing_report.py` / `scripts/timing_report.py`
 against it) for recent volume before/during a live demo session, so a
 tester's exploratory clicking doesn't surprise you on spend.
 
+## 7. Postgres connection mode
+
+`MERIDIAN_PG_CONNECTION_MODE` (`.env`, read by the `api` container via its
+existing `env_file: .env`) selects which of Supabase's three Postgres
+connection paths `db.py` — the single connection factory every
+Postgres-backed module in this project imports from (`entitlements.py`,
+`pg_store.py`, `profile_store.py`, `drawings_store.py`, `precedent_store.py`,
+`knowledge_hub_store.py`, `calc_chain_store.py`, `utils/knowledge_cards.py`)
+— actually uses:
+
+| Value | Path | Notes |
+|---|---|---|
+| `pooler_session` | Supavisor session-mode pooler, port 5432 | **Recommended, the default in `.env.example`.** IPv4-safe, keeps session-level Postgres features available. Set this on the VPS — the same value local dev uses, deliberately (see `.env.example` on `main`) — so testing locally actually validates production behaviour. |
+| `pooler_transaction` | Supavisor transaction-mode pooler, port 6543 | IPv4-safe, but no session-level features (`LISTEN`/`NOTIFY`, session-scoped `SET`, advisory locks, cursors spanning transactions). `db.py` will refuse to start in this mode if code requiring one of those is ever added (`_SESSION_FEATURE_DEPENDENCIES`) — as of this writing there is none. |
+| `direct` | `db.<ref>.supabase.co` directly, port 5432 | IPv6-only. Confirmed NOT to resolve on at least one real local dev machine ("could not translate host name") — this was the root cause of a real production-shaped outage (`pg_store.py`'s connection was silently left on this path while `entitlements.py`'s had already moved off it; see `CLAUDE.md`'s Postgres Connections section). May or may not resolve from a given VPS provider — **do not assume it works here just because it might.** |
+
+An unrecognised value halts the app at startup (`db.py`'s `resolve_mode()`
+raises before `warm_up()` runs, in `backend/app/main.py`'s `lifespan()`) —
+it does not fall back to the default or to any other mode. The active mode,
+resolved host, and port are logged once at startup (`docker compose logs
+api`, look for a line starting `[db] Postgres connection mode:`) — check
+this first when diagnosing a connectivity issue on the box, before assuming
+anything about CORS or the network. **There is no fallback between modes at
+runtime either** — if the configured mode's connection fails, `db.py` lets
+the real `psycopg2` error propagate; it never silently retries a different
+mode.
+
+**Switching to `direct` during a pooler incident:**
+
+1. Confirm it's actually a pooler-side incident and not something else —
+   check `docker compose logs api` for the actual `psycopg2` error first.
+2. On the box: edit `.env`, set `MERIDIAN_PG_CONNECTION_MODE=direct`.
+3. `docker compose up -d api` — **not** `docker compose restart api`.
+   `restart` reuses the already-running container with the environment it
+   was originally created with; it does not re-read `.env`. `up -d` detects
+   the changed `env_file` content and recreates the `api` container with the
+   new value. (`web`/`caddy` are unaffected either way — this var is
+   backend-only.)
+4. `docker compose logs api | grep '\[db\]'` — confirm the new mode logged
+   correctly before assuming the switch worked.
+5. If `direct` also fails to resolve from this box (the same IPv6 gap seen
+   locally is possible here too, depending on the VPS provider/region's
+   IPv6 support) — there is no fourth mode to fall back to. Wait out the
+   Supavisor incident, or provision IPv6 connectivity for the box.
+6. To switch back once the pooler incident is over: repeat steps 2–4 with
+   `MERIDIAN_PG_CONNECTION_MODE=pooler_session`.
+
 ---
 
 ## Teardown / rollback
@@ -181,6 +236,5 @@ tester's exploratory clicking doesn't surprise you on spend.
   region swap of the *same* containers/compose file, not a rebuild — nothing
   in `Dockerfile.api`, `frontend/Dockerfile`, `docker-compose.yml`, or
   `Caddyfile` is Singapore-specific. Only the Supabase Postgres project's own
-  region (already fixed, see `backend/app/entitlements.py`'s
-  `SUPABASE_POOLER_HOST`) stays wherever it already is — moving the app
-  server doesn't move the database.
+  region (already fixed, see `db.py`'s `SUPABASE_POOLER_HOST`) stays
+  wherever it already is — moving the app server doesn't move the database.

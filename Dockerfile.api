@@ -48,7 +48,7 @@ COPY utils/ ./utils/
 COPY services/ ./services/
 COPY backend/ ./backend/
 COPY data/ ./data/
-COPY config.py corpus.py corpus_gate.py ./
+COPY config.py corpus.py corpus_gate.py db.py ./
 COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
 RUN chmod +x /usr/local/bin/api-entrypoint.sh
 
