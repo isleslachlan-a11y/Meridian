@@ -26,8 +26,38 @@ from dataclasses import dataclass
 # Closed enumeration -- Phase 0's traced, real pipeline stages only. Adding
 # a new stage identifier means adding it here first, deliberately, not
 # discovering it as a side effect of a typo passing validation.
-STAGE_IDS = frozenset({"routing", "retrieval", "reranking", "calculation", "synthesis"})
-TRANSITIONS = frozenset({"started", "completed"})
+#
+# "decision_lookup" (Decision Retrieval, Phase 3) -- a real, traced
+# pipeline transition, same bar every other stage here meets: the firm-
+# precedent lookup that runs inside answer_fast_path()/answer_multi_doc()
+# right before the synthesis call, per agent/orchestrator.py's
+# _inject_decision_precedent_context(). Conditional, like "reranking" and
+# "calculation" above it -- present only on fast_path/multi_doc (never
+# concise, never a query with no resolved clauses to key off); folded into
+# the agent route's own "retrieval" tool-call timing rather than emitted
+# separately there, matching "reranking"'s own precedent for the identical
+# reason (make_knowledge_tool()'s search_fn has no separately observable
+# boundary to emit a second stage event from inside one synchronous tool
+# call).
+STAGE_IDS = frozenset({"routing", "retrieval", "reranking", "decision_lookup", "calculation", "synthesis"})
+
+# "failed" (Decision Retrieval, Phase 3) -- the one stage in this whole
+# scaffolding that can genuinely fail without failing the query around it:
+# a decision lookup failure must never fail the user's answer (additive,
+# non-binding by construction -- see CLAUDE.md's "Decision Retrieval"
+# section), but per explicit instruction it must be LOUD, not silently
+# indistinguishable from a stage that simply never ran. "failed" is
+# deliberately scoped to "decision_lookup" only today (see StageEvent.
+# __post_init__'s own cross-check below) -- no other stage in this
+# codebase has a defined failure mode of its own yet; widening this to
+# every stage is a separate, future decision, not assumed here.
+TRANSITIONS = frozenset({"started", "completed", "failed"})
+
+# Stages allowed to use the "failed" transition -- deliberately a narrower
+# set than STAGE_IDS itself, checked independently in __post_init__ below,
+# so a future stage can't silently start emitting "failed" just because the
+# transition value exists in TRANSITIONS.
+_FAILURE_CAPABLE_STAGES = frozenset({"decision_lookup"})
 
 
 @dataclass(frozen=True)
@@ -58,3 +88,8 @@ class StageEvent:
             raise ValueError(f"Unrecognised stage identifier {self.stage!r}. Valid: {sorted(STAGE_IDS)}")
         if self.transition not in TRANSITIONS:
             raise ValueError(f"Unrecognised transition {self.transition!r}. Valid: {sorted(TRANSITIONS)}")
+        if self.transition == "failed" and self.stage not in _FAILURE_CAPABLE_STAGES:
+            raise ValueError(
+                f"Stage {self.stage!r} does not support the 'failed' transition. "
+                f"Failure-capable stages: {sorted(_FAILURE_CAPABLE_STAGES)}."
+            )

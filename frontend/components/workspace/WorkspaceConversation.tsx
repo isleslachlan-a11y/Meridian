@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API_BASE, createMessage, listMessages, postCitationClick, streamQuery } from "@/lib/api";
-import { resolveCitation } from "@/lib/citations";
+import { resolveCitation, resolveDecisionCitation } from "@/lib/citations";
 import { buildFollowUps } from "@/lib/followups";
 import type { CalculatorMeta } from "@/lib/calculators";
 import type {
   CalcExtractionResult,
   CalcOfferEventData,
   CalculationItem,
+  DecisionsEventData,
   DoneEventData,
   DrawingRecord,
   MessageRecord,
@@ -19,13 +20,16 @@ import type {
   StageEventData,
 } from "@/lib/types";
 import AnswerCorpusWatermark from "../AnswerCorpusWatermark";
-import MessageContent from "../MessageContent";
+import MessageContent, { isDecisionCitation } from "../MessageContent";
+import DecisionPrecedentPanel from "../decisionRetrieval/DecisionPrecedentPanel";
+import DecisionRecordDetailModal from "../decisionRetrieval/DecisionRecordDetailModal";
 import FeedbackButtons from "../FeedbackButtons";
 import StageProgress from "../StageProgress";
 import VerificationNoticeIcon from "../VerificationNoticeIcon";
 import CalculatorCard from "./CalculatorCard";
 import ExtractionCard from "./ExtractionCard";
 import DecisionCaptureButton from "./DecisionCaptureButton";
+import DecisionRecordCaptureButton from "./DecisionRecordCaptureButton";
 import RightPanelTabs, { type ViewerState } from "./RightPanelTabs";
 
 // Answer surface chrome (Phase 1): see Chat.tsx's identical constant for the
@@ -46,6 +50,12 @@ interface DisplayMessage {
   error?: string;
   sources?: SourceItem[] | null; // undefined = not yet known, null = empty result, [] = none
   calculations?: CalculationItem[];
+  // Decision Retrieval -- see Chat.tsx's identical field for the full
+  // reasoning. Session-only, not persisted to project-scoped history --
+  // same accepted limitation the Firm Precedent Register already has (that
+  // register was never wired into this surface at all; this feature is,
+  // per its own explicit scope).
+  decisions?: DecisionsEventData["decisions"];
   // Answer Surface Chrome, Signal A -- see Chat.tsx's identical field for
   // the full reasoning. AnswerCorpusWatermark.tsx.
   corpusWatermark?: boolean;
@@ -156,9 +166,15 @@ function fromRecord(r: MessageRecord): DisplayMessage {
 export default function WorkspaceConversation({
   project,
   onDecisionSaved,
+  onDecisionRecordSaved,
 }: {
   project: ProjectRecord;
   onDecisionSaved?: () => void;
+  // Decision records (clause-anchored firm decisions) -- deliberately a
+  // SEPARATE callback from onDecisionSaved above, never reused: that one
+  // refreshes DecisionsList (the older, unrelated project-scoped
+  // decisions.json-backed feature); this one refreshes DecisionRecordsList.
+  onDecisionRecordSaved?: () => void;
 }) {
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [mode, setMode] = useState<ResponseMode>("standard");
@@ -174,6 +190,10 @@ export default function WorkspaceConversation({
   // tab hidden. Populated only via DrawingPicker's user-initiated search,
   // never automatically from the chat/SSE pipeline (out of scope here).
   const [selectedDrawing, setSelectedDrawing] = useState<DrawingRecord | null>(null);
+
+  // Decision Retrieval -- see Chat.tsx's identical state for the full
+  // reasoning.
+  const [decisionModalId, setDecisionModalId] = useState<string | null>(null);
 
   // "not_in_sources" notice — auto-dismissed after 4 s. Distinct from the
   // panel's own "no_position" sub-state (which opens the panel without marker).
@@ -241,7 +261,20 @@ export default function WorkspaceConversation({
     });
   }
 
-  function handleCitationClick(citationText: string, sources: SourceItem[], queryId?: string) {
+  function handleCitationClick(
+    citationText: string,
+    sources: SourceItem[],
+    queryId?: string,
+    decisionsSynthesis?: DecisionsEventData["decisions"]["synthesis"],
+  ) {
+    // Decision Retrieval: see Chat.tsx's identical branch for the full
+    // reasoning -- must run before resolveCitation() to keep a
+    // [decision:<id>] span off the clause-resolution path entirely.
+    if (isDecisionCitation(citationText)) {
+      const result = resolveDecisionCitation(citationText, decisionsSynthesis ?? []);
+      if (result.ok) setDecisionModalId(result.decision.id);
+      return;
+    }
     const result = resolveCitation(citationText, sources);
     if (result.ok) {
       // Success — open panel with header-line bbox marker.
@@ -387,6 +420,16 @@ export default function WorkspaceConversation({
             snapshot.calculations = (evt.data.calculations as CalculationItem[]) ?? [];
             updateMessage(assistantId, { calculations: snapshot.calculations });
             break;
+          case "decisions": {
+            // Session-only, like stage above -- deliberately NOT written to
+            // `snapshot` (persist()'s POST /projects/{id}/messages body has
+            // no decisions field; see DisplayMessage.decisions' own comment
+            // for why this matches the Firm Precedent Register's existing,
+            // accepted limitation).
+            const decisionsData = evt.data as unknown as DecisionsEventData;
+            updateMessage(assistantId, { decisions: decisionsData.decisions });
+            break;
+          }
           case "calc_extraction": {
             // calc_imperative route: show the confirmation quiz card
             const extData = evt.data as { extraction: CalcExtractionResult };
@@ -530,8 +573,9 @@ export default function WorkspaceConversation({
                       <MessageContent
                         text={m.content}
                         onCitationClick={
-                          m.sources?.length
-                            ? (txt) => handleCitationClick(txt, m.sources!, m.queryId)
+                          m.sources?.length || m.decisions?.synthesis.length
+                            ? (txt) =>
+                                handleCitationClick(txt, m.sources ?? [], m.queryId, m.decisions?.synthesis)
                             : undefined
                         }
                       />
@@ -580,15 +624,30 @@ export default function WorkspaceConversation({
                           query={messages[messages.findIndex((x) => x.id === m.id) - 1]?.content ?? ""}
                           response={m.content}
                         />
-                        <DecisionCaptureButton
-                          projectId={project.id}
-                          queryId={m.queryId}
-                          defaultTitle={messages[messages.findIndex((x) => x.id === m.id) - 1]?.content ?? ""}
-                          availableCitations={(m.sources ?? []).map((s) =>
-                            s.clause_id ? `${s.document_id} ${s.clause_id}` : s.document_id,
-                          )}
-                          onSaved={onDecisionSaved}
-                        />
+                        <div className="flex items-center gap-3">
+                          <DecisionCaptureButton
+                            projectId={project.id}
+                            queryId={m.queryId}
+                            defaultTitle={messages[messages.findIndex((x) => x.id === m.id) - 1]?.content ?? ""}
+                            availableCitations={(m.sources ?? []).map((s) =>
+                              s.clause_id ? `${s.document_id} ${s.clause_id}` : s.document_id,
+                            )}
+                            onSaved={onDecisionSaved}
+                          />
+                          <DecisionRecordCaptureButton
+                            project={project}
+                            userQuestion={messages[messages.findIndex((x) => x.id === m.id) - 1]?.content ?? ""}
+                            answerText={m.content}
+                            sources={m.sources ?? []}
+                            queryId={m.queryId}
+                            onSaved={onDecisionRecordSaved}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {!m.streaming && m.decisions && (
+                      <div className="mt-3">
+                        <DecisionPrecedentPanel decisions={m.decisions} />
                       </div>
                     )}
                   </div>
@@ -597,6 +656,10 @@ export default function WorkspaceConversation({
             );
           })}
         </div>
+
+        {decisionModalId && (
+          <DecisionRecordDetailModal decisionId={decisionModalId} onClose={() => setDecisionModalId(null)} />
+        )}
 
         <form onSubmit={handleSubmit} className="sticky bottom-6 flex flex-col gap-2">
           <div className="flex gap-2 text-xs">

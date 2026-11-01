@@ -37,6 +37,28 @@ export function isToday(iso: string): boolean {
   );
 }
 
+// Conversation ownership and visibility (Phase 4) -- a private thread only
+// ever appears in THIS caller's own list (the backend's visibility filter
+// already guarantees that), so this icon only ever marks the viewer's own
+// rows, never someone else's.
+function LockIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="11"
+      height="11"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+      className="inline-block shrink-0"
+    >
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 export function HistoryIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -246,10 +268,27 @@ function ConversationGroup({
                 active ? "bg-normative text-on-normative" : "text-text-primary hover:bg-surface"
               }`}
             >
-              <p className="truncate">{c.title || "Untitled query"}</p>
-              {c.primary_standard && (
+              <p className="truncate flex items-center gap-1">
+                {c.visibility === "private" && <LockIcon />}
+                <span className="truncate">{c.title || "Untitled query"}</span>
+              </p>
+              {/* Conversation ownership and visibility (Phase 4): a
+                  tenant-visible thread the viewer doesn't own shows who
+                  started it -- author_display_name preferred, falling back
+                  to initials, and "Unattributed" (never a fabricated name)
+                  for a grandfathered created_by-null row. Concatenated with
+                  primary_standard when both are present rather than
+                  rendering two separate subtitle lines. */}
+              {(c.primary_standard || !c.is_owner) && (
                 <p className={`text-xs truncate ${active ? "text-on-normative/80" : "text-text-muted"}`}>
-                  {c.primary_standard}
+                  {[
+                    c.primary_standard,
+                    !c.is_owner
+                      ? `by ${c.author_display_name ?? c.author_initials ?? "unattributed"}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               )}
             </Link>

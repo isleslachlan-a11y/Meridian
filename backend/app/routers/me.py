@@ -58,6 +58,7 @@ from backend.app.jwt_verify import AuthenticationError, verify_jwt
 from backend.app.profile_store import (
     DISCIPLINE_OPTIONS,
     TERMS_VERSION,
+    compute_initials,
     get_terms_acceptance,
     get_user_discipline,
     record_terms_acceptance,
@@ -152,26 +153,6 @@ def _extract_display_name(payload: dict) -> str | None:
     return None
 
 
-def _compute_initials(display_name: str | None) -> str | None:
-    """Server-side initials derivation -- single source of truth for the
-    avatar, per this phase's explicit requirement. Two characters maximum.
-    None if there is no display name to derive from -- never a fabricated
-    fallback (e.g. derived from email or organisation name instead).
-
-    First letter of the first word + first letter of the last word when
-    there's more than one word; the first (up to) two letters of the word
-    itself when there's exactly one. Always uppercased.
-    """
-    if not display_name:
-        return None
-    words = display_name.split()
-    if not words:
-        return None
-    if len(words) == 1:
-        return words[0][:2].upper()
-    return (words[0][0] + words[-1][0]).upper()
-
-
 class ProfileInfo(BaseModel):
     email: str
     display_name: str | None
@@ -235,7 +216,7 @@ def get_my_profile(
     discipline = get_user_discipline(user_id)
 
     display_name = _extract_display_name(payload)
-    initials = _compute_initials(display_name)
+    initials = compute_initials(display_name)
     terms_accepted_version = get_terms_acceptance(user_id)
 
     return ProfileInfo(

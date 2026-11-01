@@ -14,6 +14,8 @@ import Link from "next/link";
 import { getChain } from "@/lib/api";
 import type { CalcChainWithSteps, CalcStep } from "@/lib/types";
 import MeridianMark from "@/components/MeridianMark";
+import CalcReviewForm from "./CalcReviewForm";
+import CalcReviewPanel from "./CalcReviewPanel";
 import { NormativeBadge, PrecedentBadge, UnverifiedReferenceNotice } from "./CalcChainBadges";
 import CalcStepClauseViewer from "./CalcStepClauseViewer";
 
@@ -69,6 +71,12 @@ export default function ChainReviewSheet({ chainId }: { chainId: string }) {
   const [chain, setChain] = useState<CalcChainWithSteps | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewerStep, setViewerStep] = useState<CalcStep | null>(null);
+  // Review Capture -- per-step comment toggle (which step's inline form is
+  // open, if any) and a shared refresh signal CalcReviewPanel's history
+  // list listens to, so a per-step submission (owned here, not by the
+  // panel) still shows up in the one shared review history below.
+  const [commentingStepId, setCommentingStepId] = useState<string | null>(null);
+  const [reviewsRefreshKey, setReviewsRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,14 +175,39 @@ export default function ChainReviewSheet({ chainId }: { chainId: string }) {
                         View clause
                       </button>
                     )}
+                    {isFinalized && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCommentingStepId(commentingStepId === step.id ? null : step.id)
+                        }
+                        className="text-xs text-pine-700 hover:text-pine-900 underline"
+                      >
+                        Comment on this step
+                      </button>
+                    )}
                     {step.trust_tier === "normative" ? <NormativeBadge /> : <PrecedentBadge />}
                   </div>
                 </div>
                 <ReviewStepDetail step={step} />
+                {commentingStepId === step.id && (
+                  <CalcReviewForm
+                    snapshotId={chain.id}
+                    stepRef={step.id}
+                    compact
+                    onCancel={() => setCommentingStepId(null)}
+                    onSubmitted={() => {
+                      setCommentingStepId(null);
+                      setReviewsRefreshKey((k) => k + 1);
+                    }}
+                  />
+                )}
               </div>
             );
           })}
       </div>
+
+      {isFinalized && <CalcReviewPanel chain={chain} refreshKey={reviewsRefreshKey} />}
 
       {viewerStep && viewerStep.document_id && viewerStep.clause_id && viewerStep.page !== null && (
         <CalcStepClauseViewer

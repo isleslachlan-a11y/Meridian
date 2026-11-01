@@ -459,6 +459,7 @@ def answer_fast_path(
         _cached_load_indexes,
         _clean_history,
         _get_anthropic_client,
+        _inject_decision_precedent_context,
         _inject_state_schedule_context,
         _rerank,
         _trim_history,
@@ -547,6 +548,20 @@ def answer_fast_path(
         main_body_nodes=all_nodes,
         main_context_str=context_str,
     )
+    _decision_lookup_start_ms = _ts_ms()
+    context_str, _decision_stage_outcome = _inject_decision_precedent_context(
+        nodes=all_nodes,
+        main_context_str=context_str,
+    )
+    if _decision_stage_outcome is not None:
+        # Genuine before/after timestamps -- _decision_lookup_start_ms was
+        # captured BEFORE the call above, this one after, so the reported
+        # duration is real, not fabricated. None (a no-op -- no tenant
+        # context, or no resolved clauses) emits nothing at all rather than
+        # a dangling/fabricated stage -- see _inject_decision_precedent_
+        # context()'s own docstring.
+        yield StageEvent("decision_lookup", "started", _decision_lookup_start_ms)
+        yield StageEvent("decision_lookup", _decision_stage_outcome, _ts_ms())
 
     history = _clean_history(_trim_history(raw_history))
 
@@ -810,6 +825,7 @@ def answer_multi_doc(
         _cached_load_indexes,
         _clean_history,
         _get_anthropic_client,
+        _inject_decision_precedent_context,
         _inject_state_schedule_context,
         _rerank,
         _trim_history,
@@ -891,6 +907,14 @@ def answer_multi_doc(
         main_body_nodes=all_nodes,
         main_context_str=context_str,
     )
+    _decision_lookup_start_ms = _ts_ms()
+    context_str, _decision_stage_outcome = _inject_decision_precedent_context(
+        nodes=all_nodes,
+        main_context_str=context_str,
+    )
+    if _decision_stage_outcome is not None:
+        yield StageEvent("decision_lookup", "started", _decision_lookup_start_ms)
+        yield StageEvent("decision_lookup", _decision_stage_outcome, _ts_ms())
 
     history = _clean_history(_trim_history(raw_history))
 

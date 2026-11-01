@@ -35,7 +35,10 @@ from backend.app.document_intake_store import (
     AmbiguousCorpusLinkError,
     DuplicateSubmissionError,
     InvalidStateTransitionError,
+    SourceTypeNotYetSupportedError,
     SubmissionNotFoundError,
+    SubmissionValidationError,
+    UnrecognisedSourceTypeError,
     compute_content_hash,
     create_submission,
     get_submission,
@@ -43,8 +46,11 @@ from backend.app.document_intake_store import (
     list_submissions,
     reject_submission,
     resolve_submission_state,
+    resolve_tier,
     transition_state,
+    validate_submission_fields,
 )
+from backend.app.projects_store import get_project
 from pydantic import BaseModel
 
 router = APIRouter(tags=["document-intake"])
@@ -69,10 +75,13 @@ def _require_platform_staff(ctx: RequestContext) -> None:
 
 
 def _to_response(row: dict) -> dict:
-    """Merge the stored row with its resolved, caller-facing state. The
-    frontend must display resolved_state, not the raw `state` column, once
-    a corpus link exists -- see resolve_submission_state()'s own docstring
-    for the no-parallel-status-authority invariant this implements.
+    """Merge the stored row with its resolved, caller-facing state AND its
+    resolved trust tier. The frontend must display resolved_state (not the
+    raw `state` column) and resolved_trust_tier/resolved_origin_marker/
+    resolved_axis (there is no stored tier column to display instead) --
+    see resolve_submission_state()'s and resolve_tier()'s own docstrings
+    for the two independent no-stored-derived-value invariants this
+    implements.
     """
     try:
         resolved = resolve_submission_state(row)
@@ -81,7 +90,21 @@ def _to_response(row: dict) -> dict:
         # degrade to the stored `state` column when the linkage target
         # can't be resolved.
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return {**row, **resolved}
+
+    # resolve_tier() raises UnrecognisedSourceTypeError/SourceTypeNotYetSupportedError
+    # on a bad value, but source_type is NOT NULL + CHECK-constrained (0014)
+    # and immutable after insert, and the API rejects client_guideline
+    # before a row is ever created -- a row that made it into the table can
+    # never carry a value either exception would fire for. No try/except
+    # here for the same reason _to_response() doesn't guard against a row
+    # with an impossible `state`.
+    spec = resolve_tier(row["source_type"])
+    tier = {
+        "resolved_trust_tier": spec.trust_tier,
+        "resolved_origin_marker": spec.origin_marker,
+        "resolved_axis": spec.axis,
+    }
+    return {**row, **resolved, **tier}
 
 
 class RejectRequest(BaseModel):
@@ -100,13 +123,48 @@ class LinkRequest(BaseModel):
 @router.post("/document-submissions", status_code=201)
 async def create_submission_route(
     file: UploadFile = File(...),
-    declared_standard: str = Form(...),
+    source_type: str = Form(...),
+    declared_standard: str | None = Form(None),
+    project_id: str | None = Form(None),
+    # Accepted ONLY so their presence can be explicitly rejected below --
+    # there is no trust_tier/origin_marker column, and a client-supplied
+    # value must be a loud 422, never a silently-ignored extra form field
+    # (which is what FastAPI would otherwise do with an undeclared field).
+    trust_tier: str | None = Form(None),
+    origin_marker: str | None = Form(None),
     ctx: RequestContext = Depends(get_request_context),
 ) -> dict:
     _require_tenant_admin(ctx)
 
-    if not declared_standard.strip():
-        raise HTTPException(status_code=422, detail="declared_standard must be non-empty.")
+    # All pure, I/O-free validation lives in validate_submission_fields()
+    # (document_intake_store.py) -- unit-tested directly there, not
+    # re-derived here. Same "fail loud before touching storage/DB" ordering
+    # routers/query.py's project_id ownership check already established.
+    try:
+        spec = validate_submission_fields(
+            source_type, declared_standard, project_id, trust_tier, origin_marker
+        )
+    except UnrecognisedSourceTypeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SourceTypeNotYetSupportedError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "source_type_not_yet_supported", "message": str(exc)},
+        ) from exc
+    except SubmissionValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # Normalisation + the one check validate_submission_fields() can't do
+    # itself (a real tenant-ownership lookup needs a DB connection) stay
+    # here, in the router.
+    declared_standard = declared_standard.strip() if spec.requires_declared_standard else None
+    if spec.requires_project:
+        project_id = project_id.strip()  # type: ignore[union-attr]  -- non-None, enforced above
+        project = get_project(project_id)
+        if project is None or project.get("tenant_id") != ctx.tenant_id:
+            raise HTTPException(status_code=404, detail="project not found")
+    else:
+        project_id = None
 
     if file.content_type not in _ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -147,7 +205,9 @@ async def create_submission_route(
             original_filename=file.filename or "upload.pdf",
             storage_key=storage_key,
             content_hash=content_hash,
-            declared_standard=declared_standard.strip(),
+            source_type=source_type,
+            declared_standard=declared_standard,
+            project_id=project_id,
         )
     except DuplicateSubmissionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

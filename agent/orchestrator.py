@@ -35,6 +35,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import warnings
@@ -282,6 +283,45 @@ def set_retrieval_mode(mode: str) -> None:
         _current_mode = mode
 
 
+# ── Decision Retrieval -- module-level lookup context ──────────────────────
+# Same module-global pattern as _current_mode above, for the identical
+# reason (build_agent() caches one agent per mode across many queries, and
+# FunctionTool.acall's sync_to_async executor thread doesn't propagate
+# contextvars -- see "Per-query instrumentation" below). Set once per query
+# by backend/app/query_logic.py's process_query(), via
+# set_decision_lookup_context(), BEFORE calling into answer_fast_path()/
+# answer_multi_doc()/run_query() -- never passed as an argument to any of
+# those three. This is a deliberate, narrow exception to this module and
+# direct_retriever.py otherwise remaining free of project-derived data: the
+# value reaches ONLY _inject_decision_precedent_context() below (and its
+# direct_retriever.py twin call sites), never retrieval, reranking, or the
+# routing/synthesis-of-normative-content path -- see CLAUDE.md's "Decision
+# Retrieval" section for the full boundary, and the permanent structural
+# regression guard sitting alongside the older project-data inertness suite
+# for the proof.
+_current_decision_lookup_ctx: dict | None = None
+
+
+def set_decision_lookup_context(tenant_id: str | None, ranking_context: dict | None) -> None:
+    """tenant_id: the caller's RequestContext.tenant_id -- required for the
+    lookup to run at all (None means "no tenant context available", e.g. a
+    non-HTTP caller, and the injection becomes a no-op).
+
+    ranking_context: the CURRENT query's own project attributes (client_id/
+    ncc_building_classes/climate_zone/jurisdiction), already resolved by
+    routers/query.py via get_project() -- this module never resolves or
+    re-queries a project of its own. May be None (no project attached to
+    this query) -- lookup and ranking still proceed, just with every
+    candidate decision falling to the recency-only tier (see
+    decision_retrieval_store._rank_key()'s own docstring)."""
+    global _current_decision_lookup_ctx
+    _current_decision_lookup_ctx = (
+        {"tenant_id": tenant_id, "ranking_context": ranking_context}
+        if tenant_id is not None
+        else None
+    )
+
+
 # ── Per-query instrumentation ──────────────────────────────────────────────────
 # Mirrors the _current_mode pattern above: a module-level collector for the
 # single in-flight query, reset at the start of run_query(). FunctionTool.acall
@@ -316,6 +356,18 @@ def _new_instrumentation(model: str, model_key: str = "") -> dict:
         # per mode across many queries, so a tool wrapper closure has no
         # way to reach any single query's own SSE plumbing directly.
         "stage_events": [],
+        # Decision Retrieval -- keyed by decision id so a decision surfaced
+        # across more than one ReAct tool call (each with its own set of
+        # resolved clauses) is recorded once, not duplicated. Each value is
+        # the full decision dict (question/decision/rationale/anchors/
+        # project fields/created_at) plus "bucket" (synthesis/additional/
+        # earlier_edition/needs_review) -- the first bucket a decision is
+        # seen in wins; a decision's bucket is not expected to change within
+        # one query. query_logic.py reads this via
+        # get_decisions_surfaced_ids()/the full dict for query_log.jsonl's
+        # decision_ids_surfaced field (Phase 1) and the "decisions" SSE
+        # event (Phase 3).
+        "decisions_surfaced": {},
         # Private bookkeeping (not part of the public instrumentation
         # contract read by query_log.jsonl/dual_logging.py) -- the
         # perf_counter() reference _record_stage() measures ts_ms against,
@@ -386,6 +438,135 @@ def _record_context_nodes(nodes: list) -> None:
             "score": getattr(n, "score", None),
             "text_snippet": text[:600],
         })
+
+
+# ── Decision Retrieval -- firm-precedent context injection ─────────────────
+# Same insertion shape as _inject_state_schedule_context() above: append a
+# clearly-labelled block to an already-built context string, a fast no-op
+# when nothing applies. Deliberately keyed on resolved clauses ONLY
+# (document_id/clause_id pairs already sitting in `nodes`) -- no new
+# retrieval, no corpus_gate involvement, no change to the retrieval/rerank
+# pipeline itself. See backend/app/decision_retrieval_store.py for the
+# lookup/ranking logic this wraps.
+
+_DECISION_BLOCK_HEADER = (
+    "[Firm Precedent -- informs, does not bind. These are the firm's own prior "
+    "positions, not part of the corpus. Reference one only via its exact "
+    "[decision:<id>] marker below, never by paraphrasing it as if it were a "
+    "standard. Every normative requirement (\"must\", \"shall\", \"is required\") "
+    "must still be supported by a normative clause citation above -- a decision "
+    "citation alone is never sufficient support for a normative claim.]"
+)
+
+
+def _format_decision_block(decisions: list[dict]) -> str:
+    parts = [_DECISION_BLOCK_HEADER]
+    for d in decisions:
+        parts.append(
+            f"[decision:{d['id']}]\n"
+            f"Question: {d['question']}\n"
+            f"Firm position: {d['decision']}\n"
+            f"Rationale: {d['rationale']}"
+        )
+    return "\n\n".join(parts)
+
+
+def _resolved_clause_pairs_from_nodes(nodes: list) -> list[tuple[str, str]]:
+    """Same document_id/clause_id derivation as _record_context_nodes() above
+    -- deliberately not re-reading instrumentation["context_nodes"] (this
+    runs once per tool call in the ReAct route, and re-deriving from the raw
+    `nodes` list directly is simpler than diffing the accumulated
+    instrumentation list). Deduped, empty clause_id/document_id pairs
+    dropped."""
+    seen: set[tuple[str, str]] = set()
+    pairs: list[tuple[str, str]] = []
+    for n in nodes:
+        node = getattr(n, "node", n)
+        meta = getattr(node, "metadata", {}) or {}
+        document_id = meta.get("document_id") or meta.get("standard") or ""
+        clause_id = meta.get("clause_id") or ""
+        if not document_id or not clause_id:
+            continue
+        pair = (document_id, clause_id)
+        if pair not in seen:
+            seen.add(pair)
+            pairs.append(pair)
+    return pairs
+
+
+def _record_decisions_surfaced(result) -> None:
+    inst = _current_instrumentation
+    if inst is None:
+        return
+    inst.setdefault("decisions_surfaced", {})
+    for bucket_name, bucket in (
+        ("synthesis", result.synthesis),
+        ("additional", result.additional),
+        ("earlier_edition", result.earlier_edition),
+        ("needs_review", result.needs_review),
+    ):
+        for d in bucket:
+            inst["decisions_surfaced"].setdefault(d["id"], {**d, "bucket": bucket_name})
+
+
+def _inject_decision_precedent_context(nodes: list, main_context_str: str) -> tuple[str, str | None]:
+    """Append a firm-precedent block to `main_context_str` when the query's
+    resolved clauses match any of the tenant's own canonical, current-
+    edition decisions.
+
+    Returns (new_context_str, stage_outcome). stage_outcome is one of:
+      - None -- a fast no-op: Decision Retrieval isn't engaged for this
+        query (no tenant context) or there are no resolved clauses to key
+        off. This is NOT a failure -- there was nothing to attempt, so
+        direct_retriever.py's callers emit no "decision_lookup" stage event
+        at all for this case (never a dangling/fabricated stage).
+      - "completed" -- the lookup genuinely ran, whether or not any
+        decisions matched.
+      - "failed" -- the lookup raised. Logged LOUDLY to stderr (never
+        silently swallowed) regardless of what the caller does with the
+        returned outcome; `main_context_str` is always returned unchanged
+        on failure -- this layer is additive and non-binding by
+        construction, never a reason to fail the user's answer.
+
+    direct_retriever.py's answer_fast_path()/answer_multi_doc() (both real
+    generators with an existing yield point for this) turn a non-None
+    outcome into a real StageEvent("decision_lookup", ...) pair.
+    orchestrator.py's own search_fn() (NOT a generator -- a synchronous
+    ReActAgent tool function) does not emit a separate stage event at all,
+    by deliberate choice: folded into the surrounding tool call's own
+    "retrieval" timing, the same precedent "reranking" already established
+    for the identical reason (no separately observable boundary inside one
+    synchronous tool call) -- see agent/stage_events.py's own comment.
+    """
+    ctx = _current_decision_lookup_ctx
+    if ctx is None:
+        return main_context_str, None
+
+    pairs = _resolved_clause_pairs_from_nodes(nodes)
+    if not pairs:
+        return main_context_str, None
+
+    try:
+        from backend.app.decision_retrieval_store import lookup_canonical_decisions
+
+        result = lookup_canonical_decisions(
+            ctx["tenant_id"], pairs, ranking_context=ctx["ranking_context"], limit=3,
+        )
+    except Exception as exc:
+        print(
+            f"[decision_retrieval] lookup failed for tenant_id={ctx['tenant_id']!r} "
+            f"({len(pairs)} resolved clause(s)): {exc}. Answer proceeds unaffected -- "
+            f"this layer is additive and non-binding, never a reason to fail the query.",
+            file=sys.stderr,
+        )
+        return main_context_str, "failed"
+
+    _record_decisions_surfaced(result)
+
+    if not result.synthesis:
+        return main_context_str, "completed"
+
+    return main_context_str + "\n\n---\n\n" + _format_decision_block(result.synthesis), "completed"
 
 
 def _record_retrieval(nodes: list, elapsed_s: float, retriever_label: str = "automerge_fusion") -> None:
@@ -847,6 +1028,13 @@ def make_knowledge_tool(
                         main_context = _inject_state_schedule_context(
                             query=query,
                             main_body_nodes=nodes,
+                            main_context_str=main_context,
+                        )
+                        # Outcome deliberately discarded here -- no separate
+                        # stage event for the ReAct route, see this
+                        # function's own docstring.
+                        main_context, _decision_stage_outcome = _inject_decision_precedent_context(
+                            nodes=nodes,
                             main_context_str=main_context,
                         )
                         return main_context

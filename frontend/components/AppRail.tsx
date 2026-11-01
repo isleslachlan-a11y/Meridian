@@ -73,6 +73,13 @@ const NAV_ITEMS: RailItem[] = [
   // matching icon, no restructuring) -- see CLAUDE.md's "Firm Precedent
   // Register" section, which names this as the precedent to follow.
   { key: "document-intake", label: "Document Submissions", href: "/document-intake" },
+  // Promotion gate (card_gate.py) -- same minimal-addition pattern again.
+  // No client-side role/capability gate on this entry: GET /review-queue
+  // itself already returns [] for a member with neither can_review nor
+  // can_approve, which the page renders as an honest "nothing for you"
+  // state, not an error -- an always-visible link with an empty result is
+  // correct here, not a bug to hide behind a role check.
+  { key: "review-queue", label: "Review Queue", href: "/review-queue" },
 ];
 
 function PrecedentsIcon() {
@@ -139,6 +146,15 @@ function DocumentIntakeIcon() {
   );
 }
 
+function ReviewQueueIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="9" />
+    </svg>
+  );
+}
+
 const ICONS: Record<string, () => React.ReactElement> = {
   standards: StandardsIcon,
   calculators: CalculatorIcon,
@@ -146,6 +162,7 @@ const ICONS: Record<string, () => React.ReactElement> = {
   precedents: PrecedentsIcon,
   drawings: DrawingsIcon,
   "document-intake": DocumentIntakeIcon,
+  "review-queue": ReviewQueueIcon,
 };
 
 function PinIcon({ pinned }: { pinned: boolean }) {

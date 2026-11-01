@@ -110,9 +110,14 @@ def list_project_conversations_route(
     """Conversations attached to this project (public.conversations.project_id)
     -- distinct from GET /projects/{id}/decisions and /projects/{id}/messages,
     which are the older project-scoped flat-JSON stores. See CLAUDE.md's
-    "Conversation Persistence" section for why these are separate."""
+    "Conversation Persistence" section for why these are separate.
+
+    Every project-attached conversation is visibility='tenant' by
+    construction (see pg_store.persist_query()'s create-path rule), so
+    every tenant member sees the same list here -- user_id is passed only
+    to resolve is_owner/author_display_name/author_initials per row."""
     _require_owned_project(project_id, ctx.tenant_id)
-    return list_conversations_by_project(ctx.tenant_id, project_id)
+    return list_conversations_by_project(ctx.tenant_id, project_id, ctx.user_id)
 
 
 @router.get("/projects/{project_id}/calc-chains")

@@ -71,6 +71,25 @@
    * *label* (amber) by coincidence, not by design -- kept as separate tokens
    * precisely so dark mode can move them independently.
    *
+   * A FIFTH token, --color-decision-block (Decision Retrieval, 2026-10-01),
+   * sits OUTSIDE all four axes above -- it is deliberately NOT a fifth axis
+   * value and must never be folded into axis 1 (corpus trust). A
+   * decision_records row isn't a corpus-trust value at all: it isn't a
+   * source in the corpus, it's a firm POSITION about a corpus source. This
+   * token is block-level container chrome for the "Firm precedent" section
+   * of an answer (the section itself, not any citation inside it) --
+   * citations appearing within a decision's own rationale text keep their
+   * normal axis-1/axis-2 colours unchanged. Named --color-decision-block,
+   * not --color-*-precedent-anything, specifically so it can't be mistaken
+   * for a trust tier by a future reader scanning token names. Genuinely new
+   * hue (indigo) -- distinct from pine (normative/firm_precedent), amber
+   * (precedent/accent/field-default/corpus-status-validated), red
+   * (citation-unresolved/error/field-missing), and sky
+   * (citation-no-position) -- chosen so this block reads as clearly its own
+   * thing at a glance, never confusable with the red hallucination signal
+   * in particular (axis 1/amber and axis 2/red were both already "heavily
+   * spoken for" per explicit review before this hue was picked).
+   *
    * ADOPTED (light + dark): surfaces, text, rule, mono-ink, corpus-trust
    * (normative/precedent), citation-no-position -- at trust-tier call sites,
    * the app shell (AppRail, QueryHistoryPanel), and PdfViewerPanel.tsx's
@@ -148,6 +167,16 @@
   --color-corpus-status-validated: #d97706; /* stock amber-600 -- coincidence, see header note */
   --color-corpus-status-draft: #c2410c; /* stock orange-700, matches settings/page.tsx today */
   --color-corpus-status-unknown: #57534e; /* stock stone-600, matches settings/page.tsx today */
+
+  /* Decision Retrieval "Firm precedent" block chrome -- NOT an axis, see
+     header note. Hand-computed WCAG contrast (same discipline as the rest
+     of this file): indigo-800 ink on cream measures ~9.36:1, on
+     indigo-50 fill ~8.88:1 (both far past 4.5:1 text floor); indigo-700
+     border on cream measures ~7.45:1 (far past the 3:1 UI-component
+     floor). */
+  --color-decision-block: #4338ca; /* stock indigo-700 -- border */
+  --color-decision-block-subtle: #eef2ff; /* stock indigo-50 -- fill */
+  --color-decision-block-ink: #3730a3; /* stock indigo-800 -- text only */
 }
 
 /*
@@ -223,6 +252,15 @@
   --color-corpus-status-validated: #f59e0b;
   --color-corpus-status-draft: #fb923c;
   --color-corpus-status-unknown: #a8a29e;
+
+  /* Decision Retrieval "Firm precedent" block chrome -- not an axis, see
+     :root's header note. Re-derived (not inverted), same discipline as
+     every other token in this block: indigo-400 border measures ~5.51:1 on
+     --surface (>3:1 floor); indigo-300 ink measures ~8.24:1 (>4.5:1 floor),
+     both comparable to this file's existing sky-400/sky-300 dark-mode pair. */
+  --color-decision-block: #818cf8; /* indigo-400 */
+  --color-decision-block-subtle: rgba(79, 70, 229, 0.15); /* translucent indigo-600 wash */
+  --color-decision-block-ink: #a5b4fc; /* indigo-300 */
 }
 
 @theme inline {
@@ -269,6 +307,9 @@
   --color-corpus-status-validated: var(--color-corpus-status-validated);
   --color-corpus-status-draft: var(--color-corpus-status-draft);
   --color-corpus-status-unknown: var(--color-corpus-status-unknown);
+  --color-decision-block: var(--color-decision-block);
+  --color-decision-block-subtle: var(--color-decision-block-subtle);
+  --color-decision-block-ink: var(--color-decision-block-ink);
 
   --font-display: var(--font-cormorant), serif;
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;

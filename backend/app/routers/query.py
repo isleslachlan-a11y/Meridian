@@ -56,10 +56,17 @@ class QueryRequest(BaseModel):
     # project_info above. project_info is free-text context (name/number/
     # class/disciplines/location/jurisdiction) injected into full_query for
     # the LLM to read (see query_logic._build_context_prefix()); project_id
-    # is the real public.projects FK, used ONLY to attach the resulting
+    # is the real public.projects FK, used to attach the resulting
     # conversation to a project on creation (pg_store.persist_query()'s
-    # CREATE path) -- it is never read by process_query() and never reaches
-    # retrieval/routing/the LLM. See tests/test_project_id_inertness.py.
+    # CREATE path) -- the literal project_id value itself is never passed to
+    # process_query() and never reaches retrieval/routing. As of Decision
+    # Retrieval, project-DERIVED attributes (not project_id itself -- see
+    # decision_ranking_context, built from this field just below in the
+    # route handler) DO reach the LLM's own prompt, but only inside a
+    # separately-labelled firm-precedent block, never altering retrieval,
+    # reranking, or routing. See tests/test_project_id_inertness.py and
+    # CLAUDE.md's "Decision Retrieval" section for the exact, narrowed
+    # boundary this maintains.
     project_id: str | None = None
 
 
@@ -70,7 +77,7 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
     # specific conversation_id is supplied; new conversations need no check.
     if req.conversation_id is not None:
         try:
-            pg_store.assert_conversation_owner(req.conversation_id, ctx.tenant_id)
+            pg_store.assert_conversation_owner(req.conversation_id, ctx.tenant_id, ctx.user_id)
         except pg_store.ConversationNotFoundError:
             raise HTTPException(status_code=404, detail="conversation not found")
         except pg_store.ConversationAccessError:
@@ -80,10 +87,25 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
     # Same "check before streaming starts" reasoning as conversation_id
     # above -- a cross-tenant project_id fails loud (404) before any tokens
     # are sent, rather than silently attaching to nothing later.
+    #
+    # Decision Retrieval: this is also the ONE place decision_ranking_context
+    # is ever resolved -- a closed bundle of the current project's own
+    # ranking attributes, derived from the SAME get_project() call that
+    # already validates ownership here, never a second query. Passed into
+    # process_query() below; see that function's own docstring and
+    # CLAUDE.md's "Decision Retrieval" section for the full boundary this
+    # maintains (project_id itself is never threaded any further).
+    decision_ranking_context: dict | None = None
     if req.project_id is not None:
         project = get_project(req.project_id)
         if project is None or project.get("tenant_id") != ctx.tenant_id:
             raise HTTPException(status_code=404, detail="project not found")
+        decision_ranking_context = {
+            "client_id": project.get("client_id"),
+            "ncc_building_classes": project.get("ncc_building_classes") or [],
+            "climate_zone": project.get("climate_zone"),
+            "jurisdiction": project.get("jurisdiction"),
+        }
 
     query_id = new_query_id()
     session_id = req.session_id or str(uuid.uuid4())
@@ -110,6 +132,7 @@ def query(req: QueryRequest, ctx: RequestContext = Depends(get_request_context))
                 binding=_binding,
                 tenant_id=ctx.tenant_id,
                 corpus_watermark=ctx.corpus_watermark,
+                decision_ranking_context=decision_ranking_context,
             ):
                 if event.event == "done":
                     # Dual-logging write happens here, synchronously, so

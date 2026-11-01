@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { getProfile, listDocumentSubmissions } from "@/lib/api";
+import { getSourceTypeOption } from "@/lib/documentIntake";
 import type { DocumentSubmission } from "@/lib/types";
+import { SourceTypeTierBadge } from "@/components/documentIntake/SourceTypeTierBadge";
 import { SubmissionStateBadge } from "@/components/documentIntake/SubmissionStateBadge";
 import SubmissionUploadForm from "@/components/documentIntake/SubmissionUploadForm";
 
@@ -45,8 +47,9 @@ export default function DocumentIntakePage() {
         <div>
           <h1 className="font-display text-2xl font-semibold text-pine-900">Document Submissions</h1>
           <p className="text-sm text-muted mt-1">
-            Submit licensed standards documents for indexing, and track where each one sits.
-            Indexing is a manual review step, not automatic.
+            Submit firm documents and track where each one sits. A document is only admissible if
+            it can be anchored to a standard, a project, or a firm decision. Indexing is a manual
+            review step, not automatic.
           </p>
         </div>
         {isAdmin && (
@@ -90,12 +93,18 @@ export default function DocumentIntakePage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">{s.declared_standard}</p>
+                  <p className="text-sm font-medium text-text-primary">
+                    {s.declared_standard || getSourceTypeOption(s.source_type).label}
+                  </p>
                   <p className="text-xs text-text-muted mt-0.5">
-                    {s.original_filename} · submitted {new Date(s.submitted_at).toLocaleDateString()}
+                    {s.original_filename} · {getSourceTypeOption(s.source_type).label} · submitted{" "}
+                    {new Date(s.submitted_at).toLocaleDateString()}
                   </p>
                 </div>
-                <SubmissionStateBadge submission={s} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <SourceTypeTierBadge tier={s.resolved_trust_tier} />
+                  <SubmissionStateBadge submission={s} />
+                </div>
               </div>
               {s.state === "rejected" && s.rejection_reason && (
                 <p className="flex items-start gap-1.5 text-xs text-error bg-error/10 border border-error/40 rounded px-2 py-1">

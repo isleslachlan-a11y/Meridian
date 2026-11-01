@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getConversation, postCitationClick, streamQuery } from "@/lib/api";
+import { getConversation, postCitationClick, setConversationVisibility, streamQuery } from "@/lib/api";
 import { categorizeError, CATEGORY_LABEL, type ApiErrorCategory } from "@/lib/apiErrors";
-import { resolveCitation } from "@/lib/citations";
+import { resolveCitation, resolveDecisionCitation } from "@/lib/citations";
 import { useRotatingPlaceholder } from "@/lib/useRotatingPlaceholder";
 import type {
+  ConversationVisibility,
+  DecisionsEventData,
   DoneEventData,
   MetaEventData,
   PrecedentEventData,
@@ -15,7 +17,9 @@ import type {
   StageEventData,
 } from "@/lib/types";
 import AnswerCorpusWatermark from "./AnswerCorpusWatermark";
-import MessageContent from "./MessageContent";
+import MessageContent, { isDecisionCitation } from "./MessageContent";
+import DecisionPrecedentPanel from "./decisionRetrieval/DecisionPrecedentPanel";
+import DecisionRecordDetailModal from "./decisionRetrieval/DecisionRecordDetailModal";
 import FeedbackButtons from "./FeedbackButtons";
 import PrecedentPanel from "./precedents/PrecedentPanel";
 import MeridianMark from "./MeridianMark";
@@ -71,6 +75,13 @@ interface DisplayMessage {
   // empty array standing in for "checked, found nothing" (PrecedentPanel
   // itself is simply never rendered in that case).
   precedents?: PrecedentRecord[];
+  // Decision Retrieval -- populated only if a "decisions" SSE event arrives
+  // for this turn (four buckets: synthesis/additional/earlier_edition/
+  // needs_review); absent (undefined) otherwise, same "never a synthetic
+  // empty-buckets object standing in for absence" convention as
+  // `precedents` above -- DecisionPrecedentPanel itself is simply never
+  // rendered in that case.
+  decisions?: DecisionsEventData["decisions"];
   // Citation click-to-source-viewer (ported from WorkspaceConversation.tsx).
   // undefined = not yet known (still streaming), [] = generation completed
   // with no sources, non-empty = what MessageContent's onCitationClick
@@ -152,6 +163,17 @@ function SendLoadingIcon() {
   );
 }
 
+// Conversation ownership and visibility (Phase 4) -- same hand-rolled
+// inline-SVG convention as every other icon in this file/HistorySection.tsx.
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="inline-block shrink-0">
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 interface ChatProps {
   // Set only when navigated to via the Standards query-history panel
   // (Prompt 32 Phase 2) -- loads that conversation's prior messages and
@@ -179,6 +201,22 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   const [conversationId, setConversationId] = useState<string | undefined>(initialConversationId);
   const [historyError, setHistoryError] = useState<{ category: ApiErrorCategory; message: string } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(!!initialConversationId);
+  // Conversation ownership and visibility (Phase 4). null until a
+  // conversation actually exists in Postgres -- a brand-new, not-yet-saved
+  // chat has no visibility/ownership to represent yet (isOwner below
+  // defaults to true for that case, since project_id is never sent from
+  // this component -- see submit()'s streamQuery() call -- so every
+  // conversation created here is always this caller's own private thread
+  // by construction; wiring a real project selector into this composer is
+  // a separate, still-needed prompt, not this one).
+  const [conversationMeta, setConversationMeta] = useState<{
+    visibility: ConversationVisibility;
+    isOwner: boolean;
+    authorDisplayName: string | null;
+    authorInitials: string | null;
+  } | null>(null);
+  const [visibilityUpdating, setVisibilityUpdating] = useState(false);
+  const isOwner = conversationMeta ? conversationMeta.isOwner : true;
   const sessionId = useRef(newId());
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +243,13 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   // null when the panel is closed. Single instance, never a stack: opening a
   // second citation while one is already open replaces this value in place.
   const [activeViewer, setActiveViewer] = useState<ViewerState | null>(null);
+  // Decision Retrieval -- opened by clicking an inline [decision:<id>]
+  // citation (resolved against THIS turn's own `decisions.synthesis`, per
+  // resolveDecisionCitation()'s own rule). Independent of
+  // DecisionPrecedentPanel's own internal modal state, which handles clicks
+  // originating from inside the panel itself -- two separate trigger
+  // points, same underlying modal component.
+  const [decisionModalId, setDecisionModalId] = useState<string | null>(null);
   // "not_in_sources" notice -- auto-dismissed after 4s, same convention as
   // WorkspaceConversation.tsx.
   const [notInSourcesNotice, setNotInSourcesNotice] = useState<string | null>(null);
@@ -268,7 +313,25 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
   // state, so there is nothing left to recover. See AppRail.tsx's own
   // header comment for the fuller reasoning.
 
-  function handleCitationClick(citationText: string, sources: SourceItem[], queryId?: string) {
+  function handleCitationClick(
+    citationText: string,
+    sources: SourceItem[],
+    queryId?: string,
+    decisionsSynthesis?: DecisionsEventData["decisions"]["synthesis"],
+  ) {
+    // Decision Retrieval: branch BEFORE resolveCitation() -- a
+    // [decision:<id>] span must never fall into the clause-citation
+    // resolution path (which would correctly, but misleadingly, report
+    // not_in_sources and render Meridian's hallucination notice for a
+    // legitimate firm precedent citation). Resolved only against this
+    // turn's own synthesis bucket, per resolveDecisionCitation()'s own rule
+    // -- never against `sources`, which is a different candidate set
+    // entirely (SourceItem, not DecisionRetrievalItem).
+    if (isDecisionCitation(citationText)) {
+      const result = resolveDecisionCitation(citationText, decisionsSynthesis ?? []);
+      if (result.ok) setDecisionModalId(result.decision.id);
+      return;
+    }
     const result = resolveCitation(citationText, sources);
     if (result.ok) {
       setActiveViewer({
@@ -348,6 +411,12 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
           corpusWatermark: m.payload.corpus_watermark,
         }));
         setMessages(loaded);
+        setConversationMeta({
+          visibility: conv.visibility,
+          isOwner: conv.is_owner,
+          authorDisplayName: conv.author_display_name,
+          authorInitials: conv.author_initials,
+        });
         setHistoryLoading(false);
       })
       .catch((err) => {
@@ -371,9 +440,34 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }
 
+  // Conversation ownership and visibility (Phase 4) -- owner-only, per the
+  // control's own render guard below. Best-effort: on failure (e.g. a race
+  // where ownership changed server-side), leaves conversationMeta
+  // unchanged rather than optimistically flipping it -- never claim a
+  // visibility change succeeded when the server didn't confirm it.
+  async function handleToggleVisibility() {
+    if (!conversationId || !conversationMeta || visibilityUpdating) return;
+    const next: ConversationVisibility = conversationMeta.visibility === "private" ? "tenant" : "private";
+    setVisibilityUpdating(true);
+    try {
+      const updated = await setConversationVisibility(conversationId, next);
+      setConversationMeta((prev) => (prev ? { ...prev, visibility: updated.visibility } : prev));
+    } catch {
+      // Swallowed deliberately -- a failed visibility change must not crash
+      // the conversation the user is otherwise successfully using; the
+      // control simply stays at its prior state, which is still accurate.
+    } finally {
+      setVisibilityUpdating(false);
+    }
+  }
+
   async function submit(question: string) {
     const q = question.trim();
-    if (!q || streaming) return; // client-side concurrent-submit guard
+    // isOwner guard is defense-in-depth -- the composer form isn't rendered
+    // at all for a non-owner (see the read-only branch below), so this
+    // should be unreachable in practice; the real enforcement is server-side
+    // (assert_conversation_owner() before /query starts streaming).
+    if (!q || streaming || !isOwner) return; // client-side concurrent-submit guard
 
     const userMsg: DisplayMessage = { id: newId(), role: "user", content: q };
     const assistantId = newId();
@@ -454,6 +548,11 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
             updateMessage(assistantId, { precedents: precedentData.precedents });
             break;
           }
+          case "decisions": {
+            const decisionsData = evt.data as unknown as DecisionsEventData;
+            updateMessage(assistantId, { decisions: decisionsData.decisions });
+            break;
+          }
           case "done": {
             const done = evt.data as unknown as DoneEventData;
             updateMessage(assistantId, {
@@ -469,6 +568,18 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
             // conversation instead of creating a new one each time.
             if (!conversationId && done.conversation_id) {
               setConversationId(done.conversation_id);
+              // Matches persist_query()'s own create-path rule exactly:
+              // this component never sends project_id, so a conversation
+              // created here is always visibility='private', created_by =
+              // the current caller -- set explicitly (rather than left
+              // null) so the visibility indicator/toggle below has a real
+              // value to render the instant the thread exists.
+              setConversationMeta({
+                visibility: "private",
+                isOwner: true,
+                authorDisplayName: null,
+                authorInitials: null,
+              });
               // No navigation happens here (URL stays "/"), so
               // QueryHistoryPanel.tsx (a route-group sibling, not an
               // ancestor/descendant of this component) wouldn't otherwise
@@ -591,6 +702,35 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
           </button>
         </div>
       )}
+      {/* Conversation ownership and visibility (Phase 4). Only rendered
+          once a conversation actually exists (conversationId set) -- a
+          brand-new, not-yet-saved chat has nothing to show a lock/toggle
+          for yet. The toggle itself is owner-only; a non-owner sees the
+          same indicator but no control, matching "only the owner changes
+          visibility". */}
+      {conversationId && conversationMeta && (
+        <div className="flex items-center gap-1.5 text-xs text-text-muted shrink-0 -mb-2">
+          {conversationMeta.visibility === "private" ? <LockIcon /> : null}
+          <span>
+            {conversationMeta.visibility === "private" ? "Only visible to you" : "Visible to your firm"}
+          </span>
+          {!conversationMeta.isOwner && (
+            <span>
+              · Started by {conversationMeta.authorDisplayName ?? conversationMeta.authorInitials ?? "unattributed"}
+            </span>
+          )}
+          {conversationMeta.isOwner && (
+            <button
+              type="button"
+              onClick={handleToggleVisibility}
+              disabled={visibilityUpdating}
+              className="text-normative hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-normative focus-visible:outline-offset-1 rounded"
+            >
+              {conversationMeta.visibility === "private" ? "Make visible to firm" : "Make private"}
+            </button>
+          )}
+        </div>
+      )}
       {/* Composer redesign: the example-question chip grid is deleted, not
           hidden -- a curated question set both misrepresents capability
           and biases feedback toward known-good paths (this prompt's own
@@ -671,8 +811,8 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
                     text={m.content}
                     cursorState={m.streaming ? "streaming" : null}
                     onCitationClick={
-                      m.sources?.length
-                        ? (txt) => handleCitationClick(txt, m.sources!, m.queryId)
+                      m.sources?.length || m.decisions?.synthesis.length
+                        ? (txt) => handleCitationClick(txt, m.sources ?? [], m.queryId, m.decisions?.synthesis)
                         : undefined
                     }
                   />
@@ -706,12 +846,34 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
                     <PrecedentPanel precedents={m.precedents} />
                   </div>
                 )}
+                {!m.streaming && m.decisions && (
+                  <div className="mt-3">
+                    <DecisionPrecedentPanel decisions={m.decisions} />
+                  </div>
+                )}
               </div>
             )}
           </div>
         ))}
       </div>
 
+      {decisionModalId && (
+        <DecisionRecordDetailModal decisionId={decisionModalId} onClose={() => setDecisionModalId(null)} />
+      )}
+
+      {!isOwner ? (
+        // Conversation ownership and visibility (Phase 4): a tenant-visible
+        // thread is read-only to non-owners -- no composer at all, rather
+        // than a disabled one (a disabled form invites "why can't I type
+        // here" in a way a plain status notice doesn't). role="status", not
+        // "alert" -- this is a persistent content state, not a stream
+        // failure (CLAUDE.md's own established convention for this
+        // distinction).
+        <div role="status" className="sticky bottom-6 text-sm text-text-muted bg-surface border border-rule rounded-2xl px-4 py-3.5">
+          You can read this conversation, but only{" "}
+          {conversationMeta?.authorDisplayName ?? conversationMeta?.authorInitials ?? "its owner"} can add to it.
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="sticky bottom-6 flex flex-col gap-2.5">
         {/* Mode selector -- a compact native <select>, not the old button
             group. Per-conversation only: lives in this component's own
@@ -783,6 +945,7 @@ export default function Chat({ initialConversationId }: ChatProps = {}) {
           </button>
         </div>
       </form>
+      )}
       </div>
 
       {activeViewer && (

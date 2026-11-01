@@ -61,11 +61,18 @@ def compute_stage_timings_ms(stage_events: list[dict]) -> dict[str, float]:
     number reflects total time actually spent in that stage, not one
     sample of it.
 
-    An unmatched "started" with no following "completed" (e.g. the stream
-    was interrupted mid-stage) contributes nothing for that occurrence --
-    silently under-counting a genuinely incomplete stage is the correct,
-    honest behaviour here, not an error: there is no real end timestamp to
-    report.
+    An unmatched "started" with no following "completed"/"failed" (e.g. the
+    stream was interrupted mid-stage) contributes nothing for that
+    occurrence -- silently under-counting a genuinely incomplete stage is
+    the correct, honest behaviour here, not an error: there is no real end
+    timestamp to report.
+
+    "failed" (Decision Retrieval's "decision_lookup" stage, the one stage
+    with a defined failure mode -- see agent/stage_events.py) ends a
+    pending "started" the same way "completed" does: a failure has a real,
+    known end timestamp, so its duration is just as honest to report as a
+    success's -- "how long did the lookup run before it failed" is real
+    diagnostic signal, not a fabricated number.
     """
     totals: dict[str, float] = {}
     pending: dict[str, float] = {}
@@ -75,7 +82,7 @@ def compute_stage_timings_ms(stage_events: list[dict]) -> dict[str, float]:
             continue
         if transition == "started":
             pending[stage] = ts
-        elif transition == "completed" and stage in pending:
+        elif transition in ("completed", "failed") and stage in pending:
             totals[stage] = totals.get(stage, 0.0) + (ts - pending.pop(stage))
     return {k: round(v, 1) for k, v in totals.items()}
 
@@ -129,6 +136,19 @@ class QueryRecord:
     # zero-filled, so a missing stage stays honestly distinguishable from
     # a stage that ran in 0ms.
     stage_timings_ms: dict[str, float] = field(default_factory=dict)
+    # Decision Retrieval -- every decision id surfaced across all four
+    # buckets (synthesis/additional/earlier_edition/needs_review), not just
+    # the ones that entered synthesis -- Phase 4's evals need the full
+    # surfaced set, not only what the model saw. Always a list, never None
+    # -- [] covers both "the lookup ran and found nothing" and "the lookup
+    # never ran for this query at all" (concise mode -- a named, tracked
+    # known gap, see CLAUDE.md -- out_of_scope, or no resolved clause
+    # citations). Unlike model_classifier/stage_timings_ms, "ran but empty"
+    # vs. "never ran" isn't independently meaningful here: whether decision
+    # lookup applies to a given query is already fully determined by
+    # route/response_mode on this same record, so collapsing both to []
+    # loses no information a consumer of this field would otherwise need.
+    decision_ids_surfaced: list[str] = field(default_factory=list)
     error: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:

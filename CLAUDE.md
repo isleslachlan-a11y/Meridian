@@ -28,6 +28,55 @@ it is additive on top of 1-2's existing engine, not a fourth pipeline.
 
 ---
 
+## Product Scope — Company Brain, Not Generic Search
+
+Meridian's direction: a company brain for engineering consultancies — the standards corpus as the
+verified base layer, firm judgement layered on top with its own trust tier, clause-anchored and
+version-aware. This section is the standing guardrail against two specific drift directions found
+tempting in feature work: growing into generic enterprise search, and growing standalone surfaces
+that duplicate what belongs inside the brain. Read this section before proposing a new feature, not
+just before touching intake code — it governs product shape, not one subsystem.
+
+**Admissibility test.** Anything ingested or stored as knowledge must be anchorable to a clause, a
+project, or a decision. If it can't be, it doesn't belong in Meridian. Enforced today at the
+`source_type` layer (see "Document Intake — Source-Type Tagging and Admissibility") for documents
+submitted through the Tenant Document Intake Queue — a closed seven-value set, no `other`/`general`
+value by design. **Known, pre-existing gap, confirmed via Phase 0 recon of this section, not fixed
+here** (no behavioural changes were in scope for writing this section): Streamlit's Knowledge Hub
+still has two upload paths that predate this rule and do not enforce it — "Upload PDF" (Manage mode's
+AI card-extraction flow, `streamlit_app/pages/03_Knowledge_Hub.py`, discipline-tagged only, no
+clause/project/decision anchor) and "Upload PDF(s)" (the raw `documents/<category>/` corpus-ingestion
+flow feeding the manual `rebuild_index()` runbook). Closing that gap is a real, separately-scoped
+follow-on — do not assume the admissibility test already holds everywhere just because it holds for
+one intake path.
+
+**Not generic enterprise search.** Do not add broad crawlers or connectors — SharePoint, OneDrive,
+Google Drive, email, Aconex — whose output isn't typed and anchored. An integration is admissible
+only when it feeds a real, closed `source_type` (or a future one added deliberately, never a
+catch-all). None of these connectors exist in this codebase today (confirmed via search); if one is
+ever proposed, it must name which `source_type` it produces before being built.
+
+**Project is the unit of work.** New features attach to projects (`public.projects`, see "Workspace
+Project Reconciliation"), not to an individual user's conversation.
+
+**No standalone learning surface.** Onboarding and learning are served by reading firm decisions and
+precedent in context — the Firm Precedent Register, decision capture, calc-chain review — not by a
+separate LMS. Proposals for courses, modules, or quizzes as their own surface are out of scope.
+Confirmed via direct search that no such surface exists anywhere in this codebase today (the only
+"quiz"/"lesson" hits anywhere are unrelated incidental phrasing — `ExtractionCard.tsx`'s informal
+"confirmation quiz" naming and "lessons learned" as ordinary firm-knowledge copy) — this is a standing
+prohibition on building one, not a description of something removed.
+
+**Firm knowledge never binds.** Firm precedent informs; only normative sources (and, once built, a
+project-scoped client-requirement tier) bind through `corpus_gate`. `knowledge_cards.trust_tier` has
+no `normative` value at all, by construction — see "Firm Trust Tier".
+
+**Capture is a by-product of review, not a standalone chore.** Prefer capture paths that fall out of
+existing workflow — calc-chain review, RFI responses, decision capture — over a dedicated "save this"
+surface asking an engineer to do extra work outside what they were already doing.
+
+---
+
 ## Tech Stack — Do Not Deviate
 
 | Layer | Technology | Version |
@@ -562,7 +611,7 @@ problem.
 
 Both stay live — one is not a migration path for the other. Postgres schema: `public.conversations` (`id`, `tenant_id` FK, `title`, `primary_standard`, `project_id` nullable FK → `public.projects` `ON DELETE SET NULL` — Workspace project reconciliation, persistence-only, see that section below, null for every conversation until a real caller sets it — timestamps) and `public.messages` (`id`, `conversation_id` FK ON DELETE CASCADE, `role` CHECK IN `('user','assistant')`, `content`, `payload jsonb` — sources/calculations/route/route_confidence/detected_standards/binding_mode/corpus_watermark/query_id). An AFTER INSERT trigger bumps the parent conversation's `updated_at`. RLS is enabled with no policies — FastAPI reads via the service-role key (bypasses RLS), so this is defense-in-depth only; access control is still `RequestContext`/`corpus_gate`.
 
-`pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). That failure is no longer silent, though — see "Silent Failure Audit" below for what it's logged/counted/surfaced as instead, and why "must not fail the query" and "must not be visible at all" are different requirements. `assert_conversation_owner(conversation_id, tenant_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant `conversation_id` fails fast (403/404) rather than after tokens have been sent.
+`pg_store.persist_query()` always runs inside a `try/except` in `dual_logging.py` — a Postgres failure here must never surface to the client (it runs after streaming has ended). That failure is no longer silent, though — see "Silent Failure Audit" below for what it's logged/counted/surfaced as instead, and why "must not fail the query" and "must not be visible at all" are different requirements. `assert_conversation_owner(conversation_id, tenant_id, user_id)` is called *before* streaming starts in the `/query` handler, so a cross-tenant OR non-owner `conversation_id` fails fast (403/404) rather than after tokens have been sent — its signature and behaviour were extended by "Conversation Ownership and Visibility" below; this line is stale as a description of tenant-only checking, kept only as the pointer into that section.
 
 `GET /conversations`/`GET /conversations/{id}` now have a real frontend consumer — `AppRail.tsx`'s `HistorySection.tsx` (App Shell Consolidation) — this store is no longer write-only in practice; the line above stating otherwise was stale.
 
@@ -575,6 +624,234 @@ console on every failure, and warns loudly at module load if the resolved `NEXT_
 doesn't match the page's own origin — both specifically so the next occurrence of this failure class,
 whatever its real cause, identifies itself immediately instead of requiring the same from-the-wire
 diagnosis again. The user-facing message is unaffected either way.
+
+---
+
+## Conversation Ownership and Visibility
+
+Every `public.conversations` row has a real owner and a real visibility. Before this feature, neither
+concept existed: every conversation was visible tenant-wide to any member, and
+`assert_conversation_owner()` — despite its name — only ever checked `tenant_id`, never who actually
+created the row. This closes that gap and adds a `private`/`tenant` visibility choice on top of it.
+
+**Premise correction, found in Phase 0 of this feature, before any code was written.** An earlier,
+separately-scoped prompt ("Project-scoped visibility — shared threads by default") assumed conversations
+already had an owner concept to build a visibility layer on top of. Phase 0 found the opposite: no
+`created_by` column existed anywhere, and every thread was already tenant-wide visible with no write gate
+beyond tenant membership. That prompt was superseded by this one, which does three things in order of
+dependency: (1) establish ownership (`created_by`), (2) close the open write path that ownership without
+enforcement would otherwise leave in place, (3) add the visibility layer on top of a real owner concept.
+
+### Schema — two migrations, in dependency order
+
+**`supabase/migrations/0016_conversations_ownership.sql`** — adds `conversations.created_by uuid NULL
+REFERENCES auth.users(id) ON DELETE SET NULL`.
+
+**A real, empirically-proven design correction from the prompt's own original wording.** The prompt's own
+draft schema called for a `NOT VALID CHECK` constraint (`created_by IS NOT NULL`, added `NOT VALID` so the
+56 pre-existing null-`created_by` rows wouldn't fail validation at ADD-TIME). Before writing the real
+migration, this was tested directly against a throwaway Postgres temp table — and found broken: `NOT VALID`
+only skips the ADD-time bulk validation scan; the constraint is still re-evaluated against the *new* row
+image on **every subsequent UPDATE**, even one that touches an unrelated column. This would have broken
+`messages_bump_conversation`'s trigger-driven `updated_at` bump for all 56 legacy rows the moment any of
+them received a new message. The fix: a `BEFORE INSERT OR UPDATE` trigger
+(`conversations_created_by_guard` / `reject_conversation_created_by_violation()`), which can see both `OLD`
+and `NEW` and therefore express the real rule a CHECK constraint structurally cannot:
+
+```sql
+IF NEW.created_by IS NULL AND (TG_OP = 'INSERT' OR OLD.created_by IS NOT NULL) THEN
+    RAISE EXCEPTION 'conversations.created_by is required for a new conversation and can never be
+        unset from an existing owner ...';
+END IF;
+```
+
+Reading this precisely: a `created_by IS NULL` row is a **legacy, grandfathered value that may itself
+continue to be updated on unrelated columns** — but it is never a *target* state for a write. A new
+conversation must always be created with a real owner (`INSERT ... created_by IS NULL` always rejected);
+an existing owner may never be unset (`UPDATE` from non-null to null always rejected); an *existing*
+null-`created_by` row may be updated on other columns freely (`TG_OP = 'UPDATE'` with `OLD.created_by IS
+NULL` and `NEW.created_by` still `NULL` never fires the guard). Proven live against the real table, not a
+temp table: an `INSERT` with `created_by=NULL` raises; an `UPDATE` unsetting a real owner raises; an
+`UPDATE` to an unrelated column on a real pre-existing null-`created_by` row succeeds unchanged. This is a
+genuine, reported deviation from the prompt's own literal instruction — the stated intent ("structural
+guarantee for new rows, permissive for legacy null rows") is what was built; the specific mechanism named
+in the prompt could not deliver it.
+
+Attribution for the 56 pre-existing rows was investigated and found impossible, not skipped: `utils/
+query_logger.py`'s `QueryRecord` carries no `conversation_id` field at all (confirmed via grep, zero
+matches), so there is no join key back to a real user for any historical row. Every pre-existing row's
+`created_by` stayed `NULL` — this is the grandfathered state the trigger's second branch exists for.
+
+**`supabase/migrations/0017_conversations_visibility.sql`** — adds `conversations.visibility text NOT
+NULL CHECK (visibility IN ('private', 'tenant'))`, deliberately with **no DB-level `DEFAULT`** — every
+insert site must set it explicitly, matching this codebase's "no silent fallback" posture; a future
+insert site that forgets to pass it gets a loud `NOT NULL` violation, never a silently-defaulted value.
+**All 56 existing rows were backfilled to `'tenant'`, not `'private'`** — this preserves their actual
+current behaviour (already tenant-wide visible, and ownerless, so there is no real "owner" for whom
+`'private'` could even mean anything) rather than retroactively hiding real historical conversations from
+the whole tenant as a side effect of adding a column.
+
+First real per-row RLS policies on `conversations`/`messages` (`conversations_visibility_select`,
+`conversations_owner_insert`, `conversations_owner_update`, `messages_visibility_select`,
+`messages_owner_insert` — the message policies reach the parent conversation via an `EXISTS` subquery,
+same as `public.messages` has no `tenant_id` of its own by design, see "Conversation Persistence" above).
+**Same caveat as every other RLS policy in this codebase**: FastAPI's service-role connection (`db.py`)
+bypasses these entirely — they are real and DB-enforced, but defense-in-depth against a future direct-
+Postgres-as-authenticated-user path, not what actually gates today's requests. That gating is
+`pg_store.py`'s own application-layer SQL, below.
+
+### The corrected rule set (this is the actual behavioural contract, not just the schema)
+
+- A new conversation attached to a project (`project_id` set) is `visibility='tenant'`; one created
+  without a project is `visibility='private'`. Computed **server-side, inside `persist_query()` itself**,
+  from `project_id` alone — never accepted as a parameter, never taken from the client, no code path can
+  call this function with an explicit visibility override.
+- **Only the owner changes visibility.** Attaching a private thread to a project does **not** change its
+  visibility — `set_conversation_visibility()` takes no `project_id` parameter at all, by design, so the
+  two actions can never be conflated.
+- **Tenant-visible threads are read-only to non-owners.** Being listable/readable never implies writable —
+  proven as two structurally distinct properties in `tests/test_conversation_ownership_visibility.py`
+  (`test_tenant_visible_readable_by_non_owner` passing while `test_tenant_visible_write_still_denied_for_
+  non_owner` also passes, on the same row).
+- **A `created_by IS NULL` conversation is tenant-owned**: any tenant member may read and write it, per
+  the grandfather clause above — this decays naturally as legacy rows age out or (if a future feature ever
+  allows it) get claimed; nothing purges or migrates them proactively as part of this feature.
+
+### `pg_store.py` — the real gate, since RLS is bypassed
+
+`assert_conversation_owner(conversation_id, tenant_id, user_id)` — **a genuinely renamed-by-behaviour
+function**: from Prompt 33 through this feature's own Phase 2, it checked tenant membership only, despite
+its name always having claimed to check ownership. As of this feature's Phase 3, it does what its name
+says: raises `ConversationNotFoundError` (no such row), or `ConversationAccessError` for either a
+cross-tenant row *or* a same-tenant row owned by a different, real user. A `created_by IS NULL` row never
+raises for any same-tenant caller. **Confirmed via a full caller audit before changing this**: `routers/
+query.py`'s `POST /query` handler is the only real call site in the whole codebase — this was the "close
+an open write path" half of the feature, a deliberate, flagged behaviour change on an already-live
+endpoint, not a new one.
+
+`list_conversations(tenant_id, user_id, limit, offset)` / `list_conversations_by_project(tenant_id,
+project_id, user_id)` / `get_conversation_with_messages(conversation_id, tenant_id, user_id)` — all three
+now take `user_id` and apply the identical three-way filter the RLS policy above expresses declaratively:
+`created_by = user_id OR created_by IS NULL OR visibility = 'tenant'`. **`get_conversation_with_messages()`
+closes a second, distinct open read path** found while extending it for this feature: before this change,
+`GET /conversations/{id}` scoped by `tenant_id` alone, so any tenant member could read the full message
+content of *any* conversation in the tenant regardless of visibility, the moment `visibility` existed as a
+concept at all — "tenant-visible threads are read-only to non-owners" presupposes non-owners can read
+*tenant-visible* ones, not that everyone can read everything. A row invisible to `user_id` returns `None`
+here, indistinguishable from a genuinely missing row — same "don't leak UUID existence" posture the
+original cross-tenant-only version already had, just now extended to the visibility axis too.
+
+Every row returned by these three functions also carries `is_owner` (bool — mirrors
+`assert_conversation_owner()`'s exact permission rule: `True` for the real owner or a grandfathered
+null-`created_by` row), `author_display_name`, and `author_initials` — see `_attach_author_info()` below.
+
+`set_conversation_visibility(conversation_id, tenant_id, user_id, visibility)` — owner-only, reusing
+`assert_conversation_owner()`'s exact rule rather than re-deriving it (so the write gate and the
+visibility gate can never independently drift apart). `visibility` must be exactly `'private'` or
+`'tenant'`; anything else raises `ValueError` before any connection is even opened.
+
+### Author attribution — `profile_store.compute_initials()` / `get_display_names()`
+
+A JWT only carries the *requesting* user's own claims — showing who authored someone *else's* tenant-
+visible thread needs a way to look up an arbitrary other user's display name. `backend/app/routers/me.py`
+already had `_compute_initials()`/`_extract_display_name()` for the caller's own avatar (reading the
+caller's own JWT `user_metadata` claim); this feature generalised the initials half into
+`profile_store.compute_initials()` (moved, not duplicated — `me.py` now imports the shared function) and
+added `profile_store.get_display_names(user_ids: list[str]) -> dict[str, str | None]`, which reads
+`auth.users.raw_user_meta_data` directly via Postgres for arbitrary user ids — the same underlying column a
+JWT's `user_metadata` claim is generated from, just reachable for someone who isn't the current caller.
+Checks both `"full_name"` and `"name"` keys, same as `_extract_display_name()`; returns `None` (never a
+fabricated fallback) for any user id with no matching key, no `auth.users` row, or an empty input list.
+**Confirmed live**: every real user in this environment today has `raw_user_meta_data = {"email_verified":
+true}` only — no `full_name`/`name` set for anyone — so `author_display_name`/`author_initials` correctly
+render as unattributed for all real data right now; this is the honest degrade the feature's own rule
+requires ("threads with no recorded author display as unattributed, never invented"), not a bug.
+
+`pg_store._attach_author_info(rows, user_id)` batches one `get_display_names()` call per distinct
+`created_by` in a result set (never one call per row) and computes `is_owner`/`author_display_name`/
+`author_initials` for every row returned by the three read functions above.
+
+### A real bug found and fixed at boot, the moment this feature's own migrations landed
+
+`pg_store.check_persistence_path()` (Silent Failure Audit's boot-time write-path proof, see below) runs
+the exact `INSERT` shape `persist_query()` uses, inside a rollback-only transaction, to prove the write
+path is genuinely usable before the app finishes starting. Its own `INSERT INTO conversations` predated
+`created_by`/`visibility` and never supplied either — the first real restart after 0016/0017 landed, this
+correctly (and loudly) failed application startup: `conversations_created_by_guard` rejected the
+two-column probe insert exactly as designed, since `created_by IS NULL` on `INSERT` is never a valid
+target state. Fixed by reproducing `persist_query()`'s real CREATE-path shape exactly — resolving a real
+`user_id` from `public.app_users` for the same tenant the probe already selects, and inserting with
+`project_id=NULL, created_by=<that user>, visibility='private'` (matching `persist_query()`'s own "no
+project_id → private" rule). If the chosen tenant genuinely has no `app_users` member (a fresh-install
+edge case, same posture as the existing "no tenants at all" skip), this logs and returns rather than
+raising — not a broken persistence path, nothing to exercise yet. Verified live, both the failure (before
+the fix, a real restart) and the fix (after it, `[pg_store] persistence path check passed` at boot,
+confirmed via a full uvicorn restart, not just a standalone function call).
+
+### API and frontend
+
+`backend/app/routers/conversations_pg.py`'s `ConversationSummary` gained `project_id`, `created_by`,
+`visibility`, `is_owner`, `author_display_name`, `author_initials` (the first four were already read by
+`pg_store.list_conversations()` before this feature but silently dropped by the old, narrower Pydantic
+response model — this closes that too). New `PATCH /conversations/{id}/visibility` (owner-only, 403 for
+anyone else, 422 for an invalid `visibility` literal). `backend/app/routers/projects.py`'s `GET
+/projects/{id}/conversations` now threads `ctx.user_id` through — every project-attached conversation is
+`visibility='tenant'` by construction, so this endpoint's listing itself is unfiltered by ownership; only
+`is_owner`/author fields are newly resolved per row.
+
+`frontend/components/HistorySection.tsx` / `frontend/components/workspace/ProjectHistoryPanel.tsx` — a
+small lock glyph on a private row (which, by construction, only ever appears in the *viewer's own* list,
+since no one else can see a private thread) and, for a tenant-visible row the viewer doesn't own, "by
+{author}" text (display name, falling back to initials, falling back to "unattributed" — never a
+fabricated name).
+
+`frontend/components/Chat.tsx` — a per-conversation visibility indicator + owner-only toggle ("Make
+visible to firm" / "Make private"), rendered once a conversation actually exists (`conversationId` set);
+best-effort on failure (leaves the prior state displayed rather than optimistically claiming success). A
+non-owner viewing a tenant-visible thread sees the same indicator with no toggle, and the entire composer
+`<form>` is replaced by a `role="status"` read-only notice naming the owner — not a disabled form, since a
+disabled composer invites "why can't I type here" in a way a plain notice doesn't (same reasoning as this
+codebase's other `role="status"`-not-`"alert"` persistent-content-state conventions).
+
+**A genuine premise gap, found and reported rather than built around**: the prompt's own "new-conversation
+flow: when a project is selected, show 'Visible to your firm' with a toggle to make it private" could not
+be built as specified — `Chat.tsx` has no project selector at all today, and `project_id` is never sent to
+`POST /query` from any frontend surface (confirmed via grep) — this matches the pre-existing, independently
+documented fact under "Workspace Project Reconciliation" above ("no caller passes a real `project_id` to
+`POST /query` yet ... a deliberately separate, not-yet-scoped decision"). The owner-only visibility toggle
+on an *existing* conversation (above) covers the same underlying capability without a project-selection UI
+that doesn't exist yet; wiring a real project picker into the composer remains that separate, still-needed
+piece of work.
+
+### Tests — real Postgres, not RLS, and why
+
+`tests/test_conversation_ownership_visibility.py` is the **first `tests/` module in this codebase with a
+real Postgres dependency** — every other permanent test module here (`test_models.py`, `test_no_literal_
+models.py`, `test_firm_trust_tier_corpus_gate.py`, `test_project_id_inertness.py`, `test_document_intake_
+source_type.py`) is DB-free by design (pure logic or source-scan). Ownership/visibility is fundamentally
+row-level runtime behaviour — no source-scan or pure-function check can prove it. Its live test class
+(`LiveConversationOwnershipVisibilityTests`) is `unittest.skipUnless`-gated on a successful real connection
++ a real `public.app_users` row at import time, so a checkout without `.env`/Supabase access still runs
+`python -m unittest discover -s tests` cleanly — it skips this file's live cases rather than failing them.
+**Deliberately exercises `pg_store.py`'s own functions directly, never RLS** — per this feature's own
+explicit instruction: RLS is bypassed entirely by the service-role connection every one of these functions
+already uses, so an RLS-only suite would pass while proving nothing about the actual live request path (a
+real, separate, disposable RLS proof — `supabase-py`, anon key, a genuine authenticated session — already
+exists per this codebase's established convention, see `_conversation_ownership_phase2_apply.py`/
+`_firm_trust_tier_rls_live_check.py`). Covers: cross-tenant read/write/listing denial, same-tenant private
+read/write/visibility-change denial for a non-owner, the same three allowed for the real owner, tenant-
+visible read-allowed-but-write-still-denied for a non-owner (proving the two are independent, not that one
+implies the other), a real owner flipping visibility both directions, a real project-attached conversation
+defaulting to `'tenant'`, and — using a genuine pre-existing grandfathered row, read-only, never mutated —
+that a `created_by IS NULL` conversation is readable/writable by an arbitrary same-tenant member. Every
+conversation this suite creates is deleted in its own `tearDown`; the grandfathered-row cases are the only
+ones that touch real historical data, and only ever via reads.
+
+**Golden-set eval deliberately not run for this feature** — same established deferral convention as
+Workspace Project Reconciliation/Document Intake above: zero files in `agent/`/`rag/`/`services/`/
+`calculators/` changed for this feature (confirmed via `git status`), so there is nothing a live,
+paid pipeline run could regress-test that isn't already covered by the structural/live-DB evidence above.
+Flagged here, not silently skipped, for whoever next has budget for a full paid run.
 
 ---
 
@@ -1777,8 +2054,309 @@ Output in `training_data/`. The Knowledge Hub → Manage → Usage & Training Da
 - **`corpus_gate.py` must never gain a trust-tier or row-level check of any kind.** Its API is whole-corpus-only (`bind_corpus`/`promote_corpus`, both keyed by `corpus_id`) by design — confirmed structurally in "Firm Trust Tier" above and enforced by `tests/test_firm_trust_tier_corpus_gate.py`. Firm content is excluded from the normative binding path by being absent from the retrieval pipeline entirely (`knowledge_cards` is not an index category), never by a `corpus_gate` rejection. Do not add one, even for a plausible-sounding reason — this is the exact "stop and report, don't add a parallel check" case a prior prompt anticipated and this codebase now has a permanent regression test for.
 - **Any table whose RLS policy resolves the caller's tenant via a subquery against `public.app_users` depends on `app_users_self_select` (`0012_app_users_self_select.sql`).** Without it, `app_users` (RLS-enabled, otherwise zero policies) silently empties that subquery for every authenticated caller, making the dependent policy deny everyone rather than scope by tenant — a real bug found and fixed while verifying "Firm Trust Tier"'s own RLS policy, which also silently broke the pre-existing `document_submissions` policy the same way. Never verify a new tenant-scoping RLS policy by checking `pg_policies` alone — prove it under a real authenticated session (`supabase-py`, anon key, sign-in), the same way `_firm_trust_tier_rls_live_check.py` does, or it can pass review while being non-functional.
 - **`public.projects`/`public.clients` (Workspace project reconciliation) is the one project entity — `projects.json` is retired.** Reintroducing a second project store anywhere — a new JSON file, a parallel Postgres table, a per-feature cache shaped like a project — is an architectural violation, not a style choice. `backend/app/projects_store.py`'s `get_project(project_id)` keeps its original no-tenant-arg signature deliberately; never change it without updating `conversations.py`/`decisions.py`, which both depend on that exact contract.
-- **`project_id` on `conversations`/`calc_chains` is persistence-only.** It must never be read by anything in `agent/`, `rag/`, `services/`, or `calculators/` — enforced structurally by `tests/test_project_id_inertness.py` (both signature checks and a full-source string scan per module). Never conflate it with `project_info` (`backend/app/routers/query.py`'s pre-existing, unrelated field, which IS deliberately injected into `full_query` for the LLM) — see "Workspace Project Reconciliation" above for the full distinction.
+- **`project_id` on `conversations`/`calc_chains` is persistence-only with respect to the engine — it must never be read by anything in `rag/`, `services/`, `calculators/`, `agent/direct_retriever.py`, or the bulk of `agent/orchestrator.py`, still enforced structurally by `tests/test_project_id_inertness.py`'s signature and full-source-scan checks.** Never conflate it with `project_info` (`backend/app/routers/query.py`'s pre-existing, unrelated field, which IS deliberately injected into `full_query` for the LLM) — see "Workspace Project Reconciliation" above for the full distinction. **Superseded in two specific respects by Decision Retrieval (2026-10-01):** `backend/app/query_logic.py` and `agent/orchestrator.py` are deliberately *not* asserted fully inert to project-derived data anymore — `query_logic.py` may receive a `decision_ranking_context` bundle (project attributes resolved in `routers/query.py`, never re-queried or extended inside `query_logic.py`) and pass it, before any engine call, to `orchestrator.set_decision_lookup_context()`; `orchestrator.py` alone then holds it in module state, readable only inside the one function that injects the firm-precedent block into a synthesis prompt. The narrowed, still-enforced invariant (project data may reach only the decision lookup, never retrieval/reranking/routing/synthesis-of-normative-content) is asserted by two AST-based tests, not a substring grep, one per file — see "Decision Retrieval" below and "Workspace Project Reconciliation"'s own supersession note for the full reasoning, including why the old blanket claims were retired rather than kept green by a naming trick, and why this note itself was revised once already when its first version understated orchestrator.py's own footprint.
 - **`calc_chains.project_id` is set at insert only, never mutated by an `UPDATE`.** It is carried forward by `_fork_if_finalized()`'s existing copy-forward column list, exactly like `tenant_id`/`corpus_id`/`title` already were — never given its own separate update path, and never redesign the fork-on-write mechanism itself as a side effect of this.
+- **`document_submissions.source_type` is a closed seven-value set with no `other`/`general` value — never add a catch-all.** A document that doesn't fit one of the seven existing values needs a new, deliberately-scoped source type (its own decision, its own mapping entry), never a generic bucket. This is a structural enforcement of Meridian's product-scope boundary (every document must anchor to a clause, a project, or a firm decision), not just a data-modelling preference.
+- **A submission's trust tier is always derived from `source_type` via `resolve_tier()`/`SOURCE_TYPE_TIER_MAP` (`backend/app/document_intake_store.py`) — never stored on `document_submissions`, never accepted from the client.** There is no `trust_tier`/`origin_marker` column on that table by design; `POST /document-submissions` accepts those two field names only so their presence can be rejected (422), never silently ignored. Do not add a stored tier column to this table "for convenience" — see "Document Intake — Source-Type Tagging and Admissibility" for why that would be a pure drift risk with no benefit.
+- **`document_submissions.source_type` is immutable after insert**, enforced by the `document_submissions_source_type_immutable` trigger — the same structural pattern as `knowledge_cards_trust_tier_immutable`. Never add a code path that updates it, even for an admin "fix a miscategorised upload" flow; the correct fix is a new submission.
+- **Promotion of a document-intake submission into a `public.knowledge_cards` row is not built and must not be added as a side effect of unrelated work.** "Derived at intake, stored at promotion" is the standing rule for when that prompt does land: the tier is computed live from `source_type` at intake time, and only becomes a stored, immutable value on `knowledge_cards` (via that table's own existing trigger) at the point of promotion — never before.
+- **`public.corpus_documents` is descriptive identity and edition ONLY — it must never gain a status, trust-tier, or servability column of any kind.** A registry that grows a status field is the exact parallel-authority violation Firm Trust Tier already caught once in `corpus_gate`, rebuilt in a new location. `corpus_gate.bind_corpus()` remains the sole binding authority, whole-corpus-only. `corpus_gate.py` and `backend/app/corpus_document_registry.py` must never import each other — enforced by `tests/test_corpus_document_registry_boundary.py`.
+- **`corpus_documents.edition`/`standard_id` are supplied explicitly, by hand, in `_corpus_document_registry_phase2_reconcile.py`'s `RECONCILIATION_DATA` — never parsed or inferred from a filename or `document_key`.** Three incompatible year-embedding conventions and one document family with no year anywhere already exist in this codebase's own real documents; a parser for this would guess wrong. A missing edition halts reconciliation; it is never defaulted or invented.
+- **The current-edition mechanism (`corpus_documents.is_current` + the `corpus_documents_one_current_edition` partial unique index) is the one definition of "current version" — any future feature needing that concept consumes it via `resolve_document(tenant_id, standard_id=...)`, never re-derives it.** The DB enforces at most one current row per `(tenant_id, standard_id)`; "at least one" is reconciliation's own invariant, not a second DB mechanism — do not add one without genuine need.
+- **`resolve_document()` (`backend/app/corpus_document_registry.py`) returns identity/edition fields only — no servability/status/tier field exists on the row, and none may be added to its return shape.** Clause-level position stays `rag/indexer.py`'s `resolve_clause()`'s job, unchanged — never merge the two resolvers, and never make either call `corpus_gate`.
+- **A new `public.conversations` row must always be created with a real `created_by` — never re-introduce a code path that inserts one with `created_by IS NULL`.** Enforced structurally by the `conversations_created_by_guard` trigger (`0016_conversations_ownership.sql`), not merely by convention in `pg_store.py` — an `INSERT` supplying `NULL` raises loudly. A `created_by IS NULL` row is a legacy, grandfathered value only; it must never become a way to intentionally create an "unowned" conversation going forward.
+- **`conversations.created_by` can never be unset from an existing owner once set — no `UPDATE` may set it back to `NULL`.** Enforced by the same trigger. If a future feature needs to transfer or revoke ownership, that is a new, deliberately-scoped decision — never a silent nulling of this column.
+- **`conversations.visibility` is computed exactly once, server-side, inside `pg_store.persist_query()`, from `project_id` alone (`'tenant'` if set, else `'private'`) — never accepted as a request parameter, never defaulted at the DB level (there is deliberately no `DEFAULT` on this column).** The only other place visibility may change is the owner-only `set_conversation_visibility()`/`PATCH /conversations/{id}/visibility` path. Never add a second call site that sets or infers visibility.
+- **Attaching a conversation to a project must never implicitly change its visibility, and changing visibility must never touch `project_id`.** These are two independent actions on purpose — `set_conversation_visibility()` takes no `project_id` parameter, by design. Never merge them into a single call or endpoint.
+- **`assert_conversation_owner()`, `list_conversations()`, `list_conversations_by_project()`, and `get_conversation_with_messages()` must never regress to tenant-only scoping.** All four apply the same three-way rule (owner, grandfathered `created_by IS NULL`, or `visibility='tenant'`) — this is what actually gates the live request path, since RLS is bypassed by the service-role connection every one of them uses (see "Conversation Ownership and Visibility" above). Narrowing any of the four back to a bare `tenant_id` check — even for an apparently-unrelated refactor — silently reopens a real cross-user read/write leak inside a single tenant, exactly the class of bug this feature exists to close.
+- **Author attribution (`author_display_name`/`author_initials`) must never be fabricated.** `profile_store.get_display_names()` returns `None` for a user with no `full_name`/`name` set — render that as "unattributed," never a guessed name derived from an email address or organisation. A thread with `created_by IS NULL` must likewise never be attributed to anyone.
+- **`decision_records`/`decisions`/`decisions.json` are three separate, unrelated systems that all happen to share the word "decision" — never merge, rename, or cross-call between them, and never reuse `decisions_store.py`/`decisions.py`/`routers/decisions.py`/bare `/decisions` as a name for anything in the `decision_records` feature.** See "Decision Records" above for the full collision history (this has already happened once before, between the other two).
+- **A `decision_record_anchors` row must never be created from a citation the caller cannot prove was resolved server-side.** `decision_record_store.resolve_anchor()` MUST call `corpus_document_registry.resolve_document(tenant_id, ...)` before `rag.indexer.resolve_clause()`, in that order, always — `resolve_clause()`'s own cache is process-global, not tenant-scoped, so reversing this order silently reopens cross-tenant clause resolution with no test failing until someone re-checks it specifically. `tests/test_decision_records.py` is the permanent regression guard for this exact ordering.
+- **A `decision_record_anchors` row's admissibility bar is page-required, bbox-optional — never tighten this back to requiring bbox.** A resolved-but-no-bbox clause (e.g. a table-only clause) is a legitimate anchor, matching `calc_steps_normative_requires_binding`'s own precedent; excluding it would silently make every table-anchored decision impossible to capture, including from the frontend's own `extractResolvedAnchors()` pre-fill, which deliberately does not reuse `resolveCitation()`'s stricter `ok: true` (bbox-required) state for this exact reason.
+- **`decision_records`/`decision_record_anchors` rows are permanent — there is no `DELETE` path, enforced by `decision_records_undeletable`/the anchors' own append-only trigger, for every connection role including service-role.** Never add one. A correction is a new `decision_records` row with `superseded_by` set on the row it replaces (once the promotion gate exists), never an `UPDATE`/`DELETE` of an existing row's content. Any script or test that creates real `decision_records` rows against a live tenant must account for this being permanent — see `tests/test_decision_records_live.py`'s own header comment for the raw-SQL-plus-rollback technique that avoids it.
+- **`decision_records.question`/`.decision`/`.rationale` become immutable the moment `status` leaves `'candidate'`, and `.trust_tier`/`.source_origin` are immutable from the moment of insert.** Both are enforced by DB triggers, not just application code — never bypass either by writing raw SQL that skips `decision_record_store.py`'s own functions outside of the disposable/test scripts already exempted elsewhere in this file.
+- **`card_gate.py` is the sole authority for status transitions on any tenant-knowledge card table (`decision_records` today) — never `UPDATE` a card's `status` column directly from anywhere else.** Enforced structurally by both the `decision_records_status_transition_guard` DB trigger (the `SET LOCAL app.pending_transition_id` backstop) and `tests/test_card_gate_boundary.py`'s grep-based scan. See "Promotion Gate" below.
+- **`card_gate.py` must never call, import, or be called by `corpus_gate.py`, and must never gain any influence over normative binding.** Its entire API is card-review-lifecycle only (`transition()`/`get_transition_history()`), keyed by `(card_kind, card_id, tenant_id)` — the same "two independent authorities, never conflated" pattern already established between `corpus_gate`/`resolve_clause()`/`resolve_document()`. A card reaching `canonical` status changes nothing about what the standards answer stream can cite.
+- **`calc_snapshot` is a recognized `card_kind` value with no backing table — `_CARD_KIND_TABLE_MAP` deliberately omits it, and `transition()` raises `CardKindNotYetImplementedError` for it.** `public.calc_chains.status` (`draft`/`finalized`) is a separate, already-complete lifecycle incompatible with the 6-value card-gate machine — never wire it into `card_gate`, and never add a `calc_chains` row to `_CARD_KIND_TABLE_MAP`. The real future path is a finalized calc chain being materialized into a *separate* card row, a deferred Knowledge-Hub-fold follow-on.
+- **`actor_kind` must never be accepted from an HTTP request body.** `CardTransitionRequest` has no `actor_kind` field and uses `extra="forbid"` — `routers/cards.py` hardcodes `actor_kind="user"` server-side on every call. If a future `"system"` actor is ever needed (e.g. an automated promotion), that caller must invoke `card_gate.transition()` in-process, never through this endpoint.
+- **Capabilities (`can_review`/`can_approve`) are always re-resolved live from `public.app_users` inside `transition()` itself — never trust a capability value passed in by the caller, cached from an earlier check, or read from a JWT claim.** This is what makes same-card separation (see below) and every other capability check structurally unspoofable.
+- **Same-card separation — the actor who authored a card's own `candidate→reviewed` transition can never also perform that same card's `reviewed→canonical` transition — is enforced only on that one edge, inside `transition()`, by a live query against `card_transitions`.** Never relax this to "any reviewer/approver pair" or extend/restrict it to other edges without re-deriving the rule from the status machine in "Promotion Gate" below.
+- **`card_transitions` rows are permanent and append-only — the `card_transitions_append_only` trigger rejects every `UPDATE`/`DELETE`, for every connection role.** Never add a correction path that mutates a transition row; a wrong or accidental transition is represented by a later, real transition, not a fix to the historical record.
+- **`calc_reviews.snapshot_id` must always reference a *finalized* `calc_chains` row — reviewing a draft chain is rejected structurally, not just by convention.** Enforced by the `calc_reviews_validate_insert` DB trigger and, first, by `calc_review_store._require_finalized_snapshot()`. Never weaken this to "any chain" — a draft's content can still change in place, so a review attached to one would have no stable target.
+- **`calc_reviews` rows are permanent and append-only except `promoted_decision_id`, which may be set exactly once (`NULL` → a real value) and never changed again.** Enforced by `calc_reviews_append_only`. Never add an edit/delete path for a review's own verdict or comment — a correction is a new review row, never a mutation of an existing one.
+- **A promoted decision's anchors must always be validated against the snapshot's own resolved (`trust_tier='normative'`) input-step citations — never trust a client-supplied `(document_id, clause_id)` pair, and never derive an anchor from drafted or hand-typed text.** `calc_review_store.promote_review()`'s anchor list comes solely from the caller's explicit `selected_anchors` argument; `tests/test_calc_reviews_live.py`'s `test_clause_reference_mentioned_only_in_drafted_text_is_never_auto_anchored` is the permanent regression guard for this exact property.
+- **`services/calc_review_drafting.py` must never gain a Postgres connection, and its tool schema must never gain a clause-reference/anchor field.** Both are structurally enforced today (no `get_connection`/`psycopg2` import in the module at all; the tool schema has exactly `{question, decision, rationale}`) and proven by `tests/test_calc_review_drafting.py`. This is the real guarantee behind "a draft never persists without the promote call" and "the model can never produce a citation" — not application-level discipline alone.
+- **The `_conn` testing-only seam on `card_gate.transition()`, `calc_review_store.create_review()`, and `calc_review_store.promote_review()` must never be passed by a real caller.** Each function's own docstring says so explicitly. It exists solely so a permanent regression suite can exercise real validation logic against live Postgres inside a rollback-only transaction, for tables whose real rows can never be deleted.
+- **A `[decision:<id>]` span must never fall into the clause-citation resolution path, in either frontend parser.** `citations.ts`'s `resolveCitation()` and `MessageContent.tsx`'s citation-class assignment both have an early, explicit branch (`isDecisionCitation()`/`parsed.kind === "decision"`) that runs BEFORE any `.clause-ref`/hallucination-notice logic — enforced by a permanent regression test (`citations.decision-citation.test.mts`), not merely by the branch existing today. Rendering a legitimate firm-precedent citation as Meridian's red hallucination signal is precisely inverted meaning — the worst failure mode this feature could ship, and the reason the test exists at all, not just the branch.
+- **`_inject_decision_precedent_context()` (and anything that calls `lookup_canonical_decisions()`) must only ever read the `synthesis` bucket when building the model's prompt.** `additional`/`earlier_edition`/`needs_review` are side-panel-only by construction — never add a code path that injects any of the other three buckets into a synthesis prompt, regardless of how plausible-sounding the reason (e.g. "show the user why it's excluded" belongs in the frontend side panel, never in what the model sees).
+- **`--color-decision-block` is not, and must never become, a fifth corpus-trust-axis value.** A `decision_records` row is a firm POSITION about a corpus source, not a source in the corpus — it has no legitimate claim on the axis that is deliberately closed at three (`--normative`/`--precedent`/`--color-firm-precedent`). This token is block-level container chrome only; a citation inside a decision's own rationale text keeps its normal corpus-trust colour, unchanged.
+- **`agent/normative_claim_check.py`'s anti-laundering check never auto-rewrites an answer and never blocks/fails a query.** It is a heuristic flag for visibility (logged loudly, recorded in instrumentation) — treating a flagged sentence as ground truth, or wiring it to alter/withhold the response, would be a new, unreviewed decision, not an extension of what this module was built to do.
+- **Decision Retrieval is excluded from `agent/orchestrator.py`'s `_run_concise_direct()` — do not silently wire it in as a side effect of unrelated concise-mode work.** This is a deliberately named, golden-set-tracked gap (`DR4`, shared with the Firm Precedent Register's identical, older gap), not an oversight; closing it is its own, separately-scoped prompt (it needs real design for how/whether a firm-precedent block fits concise mode's much shorter output, not just a call-site addition).
+
+---
+
+## Promotion Gate — `card_gate` as sole authority for tenant knowledge status
+
+Generic, DB-and-Python-enforced status-transition authority for tenant-authored knowledge cards —
+review lifecycle only, never a normative-binding decision. `decision_records` (see "Decision Records"
+above) is the first real `card_kind`; `calc_snapshot` is registered as a recognized kind but has no
+backing table yet (see below) — the mechanism is built generic over card kind from day one, not
+retrofitted once a second kind exists.
+
+**The one property this whole feature exists for, stated the same way `corpus_gate.py`'s own opening
+line states its property**: no card's `status` column is ever written except through `card_gate.transition()`,
+and every transition it performs is permanently logged in `card_transitions`, with the acting user's
+live-resolved capability and (on the one edge where it matters) same-card separation checked before the
+write, never after.
+
+### The status machine (6 statuses, 8 edges)
+
+```
+candidate ──review──▶ reviewed ──approve──▶ canonical
+    │                     │                     │
+  reject                reject              needs_review (flag for re-review)
+    ▼                     ▼                     │
+ rejected              rejected          ┌───────┴────────┐
+                                          ▼                ▼
+                                     canonical         superseded
+                                     (re-approve)   (retire, no successor edge)
+                                                          ▲
+                                                          │
+                                                     canonical
+                                                  (direct supersede)
+```
+
+The 8 edges: `candidate→reviewed`, `candidate→rejected`, `reviewed→canonical`, `reviewed→rejected`,
+`canonical→needs_review`, `needs_review→canonical`, `needs_review→superseded`, `canonical→superseded`.
+Every other `(from, to)` pair — including any attempt to leave `rejected`/`superseded`, or to skip a
+step (`candidate→canonical` directly) — raises `IllegalTransitionError`. The 6 statuses widen
+`decision_records.status`'s original `CHECK` (which pinned it to `'candidate'` only, named
+`decision_records_status_candidate_only` specifically so this feature could `DROP`/`ADD` it by name —
+see "Decision Records" above) to `decision_records_status_check CHECK (status IN ('candidate',
+'reviewed', 'canonical', 'needs_review', 'superseded', 'rejected'))`.
+
+**The machine is mirrored independently in two places, by design, kept in sync by convention** — the
+same duality pattern `document_intake_store.py`'s `SOURCE_TYPE_TIER_MAP` already established for a
+different closed set: `card_gate.py`'s Python `_STATUS_MACHINE` dict (the one place application logic
+reads it) and `0019_card_gate.sql`'s `card_transitions_pair_check` CHECK constraint (a 16-tuple
+`IN`-list covering both `'decision'` and `'calc_snapshot'` × the 8 edges each — the DB backstop, which
+must independently reject the same illegal pairs even if `card_gate.py` itself were bypassed).
+
+### Schema (`supabase/migrations/0019_card_gate.sql`)
+
+`public.card_transitions` — `id`, `tenant_id` FK→`tenants`, `card_kind` text, `card_id` uuid
+(**no FK** — polymorphic across card kinds, the same "no stable target table to reference" reasoning
+`document_submissions.corpus_document_id`/`calc_steps.document_id` already established elsewhere in
+this codebase for a free-text/untyped identity), `from_status`, `to_status`, `actor_kind` (default
+`'user'`), `actor_id` (FK→`auth.users`, nullable), `note` (nullable), `created_at`. Four CHECK
+constraints: `card_transitions_actor_kind_check` (`'user'`/`'system'` only),
+`card_transitions_actor_id_matches_kind` (`'user'` requires `actor_id` set, `'system'` requires it
+null), `card_transitions_pair_check` (the 16-tuple machine mirror above), and
+`card_transitions_note_required_check` (`btrim(note) <> ''` required for any transition *into*
+`'rejected'`, or for `needs_review→canonical` specifically — a re-approval after a flagged re-review
+needs the same accountability a rejection does).
+
+**Append-only, unconditionally**: `card_transitions_append_only`/`reject_card_transitions_mutation()`
+rejects every `UPDATE`/`DELETE`, same structural pattern as `decision_record_anchors`'s own append-only
+trigger — no grandfather-clause branch, since every `card_transitions` row is append-only from this
+table's first row.
+
+`public.app_users` gained `can_review boolean NOT NULL DEFAULT false` and `can_approve boolean NOT NULL
+DEFAULT false` — additive booleans on existing tenant membership, per the prompt's own recommended
+capability model, not a new role value and not a new table. Deliberately orthogonal to `role`
+(`'tester'`/`'admin'`, binding-mode-relevant — see "Auth & Entitlements") and to `is_platform_staff`
+(cross-tenant, Tenant Document Intake Queue) — three independent boolean/enum axes on the same row,
+none of them derivable from the others.
+
+### The DB backstop — `SET LOCAL` + `current_setting()`, not a bare `EXISTS`
+
+`enforce_decision_record_status_transition()` / `decision_records_status_transition_guard` (a `BEFORE
+UPDATE` trigger on `decision_records`) is the structural guarantee that `card_gate.transition()`'s own
+Python validation can never be bypassed by a stray `UPDATE decision_records SET status = ...` from
+anywhere else — including future code that forgets this rule exists. A bare `EXISTS (SELECT 1 FROM
+card_transitions WHERE card_id = NEW.id AND from_status = OLD.status AND to_status = NEW.status)` was
+considered and rejected: it would pass for a **stale, previously-real** transition row of the same
+`(from, to)` pair (e.g. a genuine `needs_review→canonical` transition logged during an earlier review
+cycle), letting a later, unrelated direct `UPDATE` "reuse" that old row's existence to skip logging a
+new one. The real mechanism: `card_gate.transition()` issues `SET LOCAL app.pending_transition_id =
+'<uuid>'` immediately before **both** the `card_transitions` INSERT and the card table's own status
+`UPDATE`, in the same transaction; the trigger checks `current_setting('app.pending_transition_id',
+true)` matches a `card_transitions` row inserted in *this* transaction with exactly this `card_id`/
+`from_status`/`to_status`. Proven live, not just designed: reusing a stale transition id for a
+different, wrong `(from, to)` pair on a follow-up direct `UPDATE` correctly fails.
+
+### `card_gate.py` (repo root, alongside `corpus_gate.py`/`db.py`/`models.py`)
+
+```python
+_KNOWN_CARD_KINDS = frozenset({"decision", "calc_snapshot"})
+_KNOWN_STATUSES = frozenset({"candidate", "reviewed", "canonical", "needs_review", "superseded", "rejected"})
+_KNOWN_ACTOR_KINDS = frozenset({"user", "system"})
+_CARD_KIND_TABLE_MAP: dict[str, str] = {"decision": "decision_records"}   # calc_snapshot deliberately absent
+```
+
+Exception hierarchy, all under `CardGateError`: `UnknownCardKindError`, `UnknownStatusError`,
+`UnknownActorKindError`, `CardKindNotYetImplementedError` (raised for `calc_snapshot` — recognized as a
+valid kind, just has no backing table yet), `CardNotFoundError`, `IllegalTransitionError`,
+`InsufficientCapabilityError`, `SameCardSeparationError`, `NoteRequiredError`, `InvalidSuccessorError`.
+
+`_TransitionRule` (frozen dataclass: `requires_any_of`, `note_required`, `allow_system_actor`,
+`same_card_separation`) and `_STATUS_MACHINE` (one rule per edge) are the Python mirror of the DB's
+`card_transitions_pair_check` — `reviewed→canonical` is the sole edge with `same_card_separation=True`.
+
+`transition(card_kind, card_id, to_status, *, tenant_id, actor_kind="user", actor_user_id=None,
+note=None, successor_card_id=None, _conn=None) -> dict` — every unknown-value/malformed-input check
+(`UnknownCardKindError`/`UnknownStatusError`/`UnknownActorKindError`/actor-kind-vs-actor-id mismatch/
+`CardKindNotYetImplementedError`/successor-required-vs-forbidden) raises **before** `get_connection()`
+is ever called — proven by `tests/test_card_gate.py`'s 8 DB-free tests. Once past validation: `SELECT
+... FOR UPDATE` the card row (tenant-scoped), look up the edge in `_STATUS_MACHINE` (unknown pair →
+`IllegalTransitionError`), live-query `app_users` for the acting user's `can_review`/`can_approve`
+against `rule.requires_any_of` (→ `InsufficientCapabilityError`), same-card-separation query when
+`rule.same_card_separation` (→ `SameCardSeparationError`), note-required check (→ `NoteRequiredError`),
+successor validation for `to_status="superseded"`, then `SET LOCAL` + the `card_transitions` INSERT +
+the card table's status `UPDATE` (setting `superseded_by` too when superseding), all in the caller's
+transaction.
+
+**`_conn` is a testing-only seam, not a general parameter — its own docstring says so explicitly
+("never pass this from a real caller").** When provided, `transition()` uses the caller's connection
+instead of opening its own, and never commits or closes it (`owns_connection = _conn is None` gates
+both). This lets `tests/test_card_gate_live.py` wrap a call to the **real** `transition()` function —
+exercising real SQL, real capability queries, real same-card-separation logic — inside its own
+`SAVEPOINT`/`ROLLBACK`, proving genuine behaviour against live Postgres without ever committing
+permanent data. This matters specifically because `decision_records`/`card_transitions` rows are both
+undeletable by design (see "Decision Records" above) — without this seam, a permanent regression suite
+covering `card_gate` would either need to accept permanent test rows on every CI run (unacceptable at
+scale) or fall back to mocking, which proves nothing about the real trigger/constraint interaction this
+feature's entire value proposition depends on.
+
+`get_transition_history(card_kind, card_id, tenant_id) -> list[dict]` — a plain read against
+`card_transitions`, tenant-scoped. Raises `UnknownCardKindError` for a bad kind, but **not**
+`CardKindNotYetImplementedError` for `calc_snapshot` — a read against a kind with zero rows is
+harmless and correctly returns `[]`; only a *write* needs a backing table to write to.
+
+### Capability model and same-card separation
+
+`can_review`/`can_approve` are plain, additive booleans on `app_users` — the prompt's own recommended
+model, confirmed over the alternative (a separate `card_reviewers` table) because a reviewer/approver
+is a property of tenant membership, not a card-specific grant, and this codebase already has exactly
+one place tenant membership lives. **A user can hold both flags simultaneously** (a small firm with
+few staff) — this is legal and expected; same-card separation is enforced *per card*, not by forbidding
+a user from ever holding both capabilities.
+
+**Same-card separation, precisely**: on the `reviewed→canonical` edge only, `transition()` queries
+whether the acting user is the `actor_id` of *this specific card's own* `candidate→reviewed`
+`card_transitions` row. If so, `SameCardSeparationError` — the same person cannot review and approve
+their own review of the same card, even if they hold both capabilities. A different reviewer's
+`reviewed→canonical` approval on the same card succeeds normally, as does the same user's approval on
+a *different* card they didn't review. **No override exists for small pilot firms** — confirmed with
+the user explicitly during Phase 0; separation is always enforced, full stop.
+
+**Proving this required a genuine second, distinct real actor** — `app_users.user_id` has a real FK to
+`auth.users(id)`, so a synthetic/fake uuid can never stand in for a second reviewer/approver in a live
+test. `tests/test_card_gate_live.py` creates a real throwaway Supabase auth account
+(`admin_client.auth.admin.create_user()`/`delete_user()`, the same pattern `_card_gate_phase2_live_check.py`
+established during development) for its distinct-actors happy-path test, and separately grants the
+existing test user *both* capabilities for the same-card-separation test specifically — granting only
+`can_review` would make that test fail on `InsufficientCapabilityError` instead of
+`SameCardSeparationError`, testing the wrong rule (a real bug caught and fixed during Phase 2 of this
+feature's own development).
+
+### API (`backend/app/routers/cards.py`)
+
+| Endpoint | Notes |
+|---|---|
+| `POST /cards/{kind}/{card_id}/transition` | Body: `to_status`, `note`, `successor_card_id` — **no `actor_kind` field**, `extra="forbid"`. Server hardcodes `actor_kind="user"`. |
+| `GET /cards/{kind}/{card_id}/transitions` | Full transition history for one card, tenant-scoped. |
+| `GET /review-queue` | The acting user's own review queue — see below. |
+
+`_map_card_gate_error()` is the one shared exception→HTTP mapper: `CardNotFoundError`→404,
+`InsufficientCapabilityError`/`SameCardSeparationError`→403, everything else (`IllegalTransitionError`,
+`NoteRequiredError`, `InvalidSuccessorError`, `UnknownStatusError`, `CardKindNotYetImplementedError`)→422.
+
+`decision_record_store.list_review_queue(tenant_id, user_id)` — resolves the caller's live capabilities,
+unions the matching statuses (`candidate` if `can_review`; `reviewed` + `needs_review` if `can_approve`),
+batch-fetches the matching `decision_records` rows, their anchors, and author display names (never a
+per-row round trip). **A real bug found and fixed here**: the anchors query originally compared a
+Python list of `str` decision ids against a real `uuid` column with no cast
+(`psycopg2.errors.UndefinedFunction: operator does not exist: uuid = text`) — fixed with an explicit
+`WHERE a.decision_id = ANY(%s::uuid[])` cast.
+
+### Tenant capability management (`backend/app/tenant_members_store.py`, `routers/tenant_members.py`)
+
+The **first tenant-scoped member-management surface in this codebase** — Phase 0 confirmed no
+"list tenant members" endpoint existed anywhere before this feature. `GET /me/tenant-members` (any
+tenant member may list, for visibility) and `PATCH /me/tenant-members/{user_id}` (admin-only,
+`_require_admin(ctx)` — 403 if `ctx.role != "admin"`) with a partial-update body (`can_review`/
+`can_approve`, either or both, `extra="forbid"`). `list_tenant_members()`/`set_member_capabilities()`
+are tenant-scoped by construction, using `profile_store.get_display_names()`/`compute_initials()` (the
+same author-attribution helpers "Conversation Ownership and Visibility" built) for display names.
+
+### Frontend
+
+`StatusChip.tsx` — deliberately **neutral styling for every status except `rejected`**, which reuses
+the pre-existing generic `--color-error` token. Explicitly flagged, not a silent omission: this
+codebase's four governed colour axes (corpus trust / citation resolution / field-provenance /
+corpus-binding-status — see "Standards Specialist Theming") don't cover "review workflow state," and
+adding a fifth axis needs its own review per Hard Constraints — this follows the exact precedent
+`SubmissionStateBadge.tsx` (Tenant Document Intake Queue) already established for an identical
+"workflow state doesn't fit the four axes" situation.
+
+`CardTransitionControls.tsx` — `ACTIONS_BY_STATUS` (candidate: Review/Reject; reviewed: Approve/Reject;
+needs_review: Approve-only, note required) is a **UX courtesy mirror only, never authoritative** — the
+server's own rejection (422/403) is the real enforcement, consistent with this codebase's established
+"app-layer validation is a courtesy, the DB/server is the real authority" convention (see "Workspace
+Project Reconciliation" for the same pattern elsewhere). Two-state component (action buttons /
+note-entry form); `onTransitioned` triggers the parent's refetch.
+
+`frontend/app/(app)/review-queue/page.tsx` — fetches `getReviewQueue()` + `listProjects()` (name
+resolution), renders each item with its question/decision/rationale/clause anchors/project/author/
+source and embeds `CardTransitionControls`. Sidebar entry added to `AppRail.tsx`'s `NAV_ITEMS`, same
+minimal-addition pattern established by the Firm Precedent Register / Tenant Document Intake Queue
+sidebar entries.
+
+`SettingsFooterPopover.tsx` gained a `TeamCapabilitiesSection()` — fetches the caller's own profile,
+renders **`null` entirely** (not disabled/greyed) for a non-admin caller, matching the backend's own
+403 boundary; for an admin, lists tenant members with inline `can_review`/`can_approve` checkboxes
+calling `updateTenantMemberCapabilities()` per toggle.
+
+### Tests
+
+`tests/test_card_gate.py` (8, DB-free) — every validation-before-DB-touch path: unknown card kind/
+status/actor_kind, actor_id/actor_kind mismatches, `superseded_by` presence/absence rules,
+`calc_snapshot` correctly raising `CardKindNotYetImplementedError`.
+
+`tests/test_card_gate_boundary.py` (2, DB-free) — a grep-based structural guard proving no code outside
+`card_gate.py` writes a card table's `status` column directly, plus a non-vacuity check using a
+**synthetic** offending string (not `card_gate.py`'s own source — its real `UPDATE` uses an f-string
+`public.{table}` table-name interpolation a literal-text grep can't recognize, so the sanity check
+can't reuse the module's own source without producing a false pass).
+
+`tests/test_card_gate_live.py` (9, live Postgres, **permanent regression suite, zero new rows per
+run**) — full happy path with two genuinely distinct real actors (`candidate→reviewed→canonical→
+needs_review→canonical`), supersession + `superseded_by`, illegal-pair rejection, insufficient-
+capability rejection, same-card-separation rejection, a raw-SQL direct status `UPDATE` bypassing
+`card_gate` correctly failing the DB backstop trigger, `card_transitions` rejecting `UPDATE`/`DELETE`,
+and content immutability firing once a card leaves `candidate`. Uses the `_conn` seam
+(`SAVEPOINT`/`ROLLBACK`) throughout — despite exercising real capability checks against a genuine
+second Supabase auth account created/deleted per run, it leaves zero permanent rows, unlike this
+feature's own disposable Phase 1–4 verification scripts (`_card_gate_phase1_apply.py` through
+`_card_gate_phase4_tenant_members_check.py`), which did commit a small, accepted number of permanent
+rows into `pw-verify-test` per this codebase's established convention.
+
+**Golden-set eval deliberately not run** — same established deferral convention as every other
+non-retrieval feature in this codebase (Workspace Project Reconciliation, Document Intake, Conversation
+Ownership, Decision Records): zero files in `agent/`/`rag/`/`services/`/`calculators/` changed by this
+feature, so there is nothing a paid `scripts/run_evals.py` run would regress-test that this suite
+doesn't already structurally cover.
+
+### Deliberately out of scope (per the originating prompt, not started, not scaffolded)
+
+Calc-snapshot promotion into retrieval (a `canonical` card is never read by `agent/`/`rag/` — review
+status changes nothing about what the standards answer stream can cite, per the Firm Trust Tier
+precedent this feature reuses); tenant-scoped boards; notifications on status change; capture-from-
+calc-review as a dedicated surface; decision retrieval (surfacing `canonical` decisions back into the
+Standards Specialist answer stream); and version-aware decay. Each would be its own, separately-scoped
+prompt — none of the schema or code here leans toward any of them beyond the generic `card_kind`
+design already required for `decision`/`calc_snapshot`.
 
 ---
 
@@ -2747,7 +3325,11 @@ nominally attached to. `entitlements.list_authorized_corpora()` now returns a 4-
 **`public.document_submissions`** — `tenant_id` (FK → `tenants`, cascade), `uploader_user_id` (FK →
 `auth.users`, nullable, `ON DELETE SET NULL` — a submission is a tenant business record that must
 survive the uploader's account later being removed, unlike `app_users`' own cascade-on-delete),
-`original_filename`, `storage_key`, `content_hash`, `declared_standard`, `submitted_at`, `state`
+`original_filename`, `storage_key`, `content_hash`, `declared_standard` (nullable — conditional on
+`source_type`, see "Document Intake — Source-Type Tagging and Admissibility" below;
+unconditionally `NOT NULL` only up through this feature's original build), `source_type` (closed
+seven-value set, immutable after insert, added by that same later prompt), `project_id` (nullable FK →
+`public.projects`, required only for the three project-anchored source types), `submitted_at`, `state`
 (`CHECK IN ('submitted', 'received', 'rejected')` — no fourth "linked" value, see the invariant
 below), `corpus_id` + `corpus_document_id` (both free text, no FK — no corpus-document registry exists
 anywhere in this codebase to reference; `document_id` elsewhere is either Python-side parser metadata
@@ -3150,6 +3732,77 @@ path. Wiring Workspace's UI to actually set `project_id` on this path — or dec
 is a deliberately separate, not-yet-scoped decision; this reconciliation's job was the entity and the
 persistence-only guarantee, not a conversation-architecture change.
 
+### Superseded in part by Decision Retrieval (2026-10-01) — `query_logic.py` AND `orchestrator.py` are no longer claimed fully inert
+
+**The blanket claim directly above — "never read by `process_query()`, never reaches retrieval, routing,
+or the LLM" — stopped being true the moment Decision Retrieval needed project attributes to rank firm
+precedent, and the tests that asserted it were retired deliberately rather than kept passing by a naming
+trick.** Recorded here, dated, because a reader landing on the paragraph above via search should not take
+it at face value going forward without also reading this. **This note was revised once, during Decision
+Retrieval's own Phase 2**, after Phase 1's original version of it turned out to understate the real
+footprint — see the "revised mid-feature" paragraph below for why, in the same spirit as not letting a
+stale claim stand once it's known to be wrong.
+
+**What changed, precisely — and it is NOT confined to `query_logic.py`.** The firm-precedent context block
+has to reach the model's own prompt *before* it writes its answer (so it can cite `[decision:<id>]` inline,
+per this feature's own Phase 2 spec) — but resolved `(document_id, clause_id)` pairs are only known
+*inside* `direct_retriever.py`'s `answer_fast_path()`/`answer_multi_doc()` and mid-loop inside
+`orchestrator.py`'s ReAct tool calls, never in `query_logic.py` (which only sees them after the whole
+synthesis generator has already finished streaming — confirmed at this feature's own Phase 0). So the
+lookup itself had to move into the engine, not stay a `query_logic.py`-only, post-hoc step like the Firm
+Precedent Register:
+- `backend/app/routers/query.py` resolves a `decision_ranking_context` bundle (the CURRENT query's
+  project's `client_id`/`ncc_building_classes`/`climate_zone`/`jurisdiction`) via the same
+  `get_project(project_id)` call that already validated ownership there, and passes it into
+  `process_query()`.
+- `query_logic.py` never receives `project_id` itself, never re-queries `public.projects`, and never
+  extends what it does with the bundle beyond one call: `agent.orchestrator.set_decision_lookup_context
+  (tenant_id, decision_ranking_context)`, right alongside the pre-existing `set_retrieval_mode(mode)` call
+  — **before** dispatching to `answer_fast_path()`/`answer_multi_doc()`/`run_query()`, never as an argument
+  to any of the three.
+- `agent/orchestrator.py` holds the actual module-level state (`_current_decision_lookup_ctx`), the same
+  `_current_mode`-style pattern used throughout this file (agent-caching + `sync_to_async` executor
+  threads mean a module global, not a parameter or contextvar, is the only channel that reaches a
+  `FunctionTool`'s closure — see that module's own "Per-query instrumentation" comment). It is read in
+  exactly one place, `_inject_decision_precedent_context()`, called from `search_fn()` (the ReAct route)
+  and from both of `direct_retriever.py`'s synthesis functions (which never touch the identifier
+  themselves — they only call the already-confined injection function with `nodes`/`main_context_str`,
+  neither of which carries project data).
+
+**What did NOT change, and remains fully, structurally enforced**: `rag/router.py`'s `classify_query()`,
+`services/calc_extraction.py`'s `extract()`, and — genuinely, confirmed by direct grep, not merely by
+intent — `agent/direct_retriever.py` in its entirety. These three are untouched by Decision Retrieval and
+remain exactly as inert as `tests/test_project_id_inertness.py` always asserted. Retrieval, reranking,
+routing, and the actual LLM call in every route remain equally untouched — the injection only ever appends
+a clearly-labelled extra block to an already-built context string, the same mechanism
+`_inject_state_schedule_context()` already established for NCC state variations, never altering how
+retrieval/reranking/routing itself works.
+
+**Revised mid-feature, not left stale: `orchestrator.py` needed its own, separate confinement proof.** This
+note's first version (written during Phase 1, before the architecture above was settled) claimed
+`orchestrator.py`'s `run_query()`/`build_agent()` remained "untouched... exactly as inert as the test
+always asserted." That became false the moment Phase 2's Option 2 design was confirmed — `orchestrator.py`
+is the one engine file that now genuinely holds project-derived data. Leaving the claim uncorrected here
+would have repeated the exact mistake this whole note exists to avoid, one level deeper. The fix mirrors
+the original: not a broader "orchestrator.py is inert" claim kept alive by a technicality (its source
+never contains the literal substring `"project_id"`, which remains true but would be a misleading thing to
+lean on unqualified), but a new, narrow, honestly-scoped AST guard —
+`TestDecisionLookupContextConfinedInsideOrchestrator` — proving `_current_decision_lookup_ctx`/
+`ranking_context` appear **only** inside `set_decision_lookup_context()`/`_inject_decision_precedent_
+context()`, never inside anything that builds a retrieval query, reranks, calls the LLM, or routes.
+
+**Why an AST scan, not a substring grep, for both of these.** "Never appears anywhere in the file" (the
+original, blunter claim) is no longer the property that holds for `query_logic.py` or `orchestrator.py` --
+"never flows to a specific set of forbidden destinations" is, and only a call-site/function-scope-aware
+check can express that; a substring scan cannot distinguish a confined reference from a leaked one.
+`TestDecisionRankingContextNeverReachesRetrievalRoutingOrSynthesis` (query_logic.py): `decision_ranking_
+context` may never appear as an argument in a call to `classify_query`/`answer_fast_path`/`answer_multi_
+doc`/`run_query`/`build_agent`/`_stream_direct`/`_stream_agent_or_concise`/`_build_full_query`/`_build_
+context_prefix`. `TestDecisionLookupContextConfinedInsideOrchestrator` (orchestrator.py): the two relevant
+identifiers may only ever appear lexically inside the two allowed function bodies. Both were sanity-checked
+against synthetic violations (a fabricated call/leak that SHOULD fail) before being trusted, same
+non-vacuity discipline `test_card_gate_boundary.py` already established elsewhere in this codebase.
+
 ### Client CRUD (Phase 4)
 
 `GET/POST /clients`, `GET/PATCH /clients/{id}` (`backend/app/client_store.py` +
@@ -3186,6 +3839,926 @@ diff` on the touched files), and `npm run build`, all clean.
 for "project fields are inert" today. Matches this codebase's own established deferral pattern for
 costed eval runs (see `S5`, `V2-1`..`V2-5`, `CC1` in `evals/golden_set.jsonl`) — flagged here, not
 silently skipped, for whoever next has budget for a full paid run to confirm and close out.
+
+---
+
+## Document Intake — Source-Type Tagging and Admissibility
+
+Every document entering `public.document_submissions` (Tenant Document Intake Queue) must carry a
+**source type from a closed set**, and its trust tier is **derived deterministically from that source
+type** — never chosen freely by the uploader, and never stored as a second copy that could drift. This
+also enforces Meridian's product-scope boundary structurally: a document is only admissible if it can
+be anchored to a clause, a project, or a firm decision. **There is deliberately no `other`/`general`
+source type** — if a future document genuinely doesn't fit one of the seven values below, the answer is
+a new, deliberately-scoped source type, never a catch-all.
+
+### The closed set (single source of truth: `backend/app/document_intake_store.py`'s `SOURCE_TYPE_TIER_MAP`)
+
+| `source_type` | Derived trust tier | Axis | Requires |
+|---|---|---|---|
+| `licensed_standard` | `normative` | corpus | `declared_standard`; no automated action taken |
+| `client_guideline` | `client_requirement` | corpus | **not yet supported** — rejected at the API (`source_type_not_yet_supported`) until a client-requirement-tier prompt lands |
+| `design_guide` | `firm_precedent` | tenant | — |
+| `standard_detail` | `firm_precedent` | tenant | — |
+| `project_report` | `firm_precedent` | tenant | `project_id` |
+| `rfi_response` | `firm_precedent` | tenant | `project_id` |
+| `correspondence` | `firm_precedent` | tenant | `project_id` |
+
+`origin_marker` (`licensed_corpus`/`tenant_authored`) reuses `knowledge_cards.source_origin`'s exact
+vocabulary, deliberately — see "Derived at intake, stored at promotion" below for why.
+
+### The tier is derived, never stored, never client-supplied
+
+**There is no `trust_tier` or `origin_marker` column on `document_submissions`.**
+`resolve_tier(source_type)` is the *one* place a submission's tier is ever computed — always live from
+`source_type` via `SOURCE_TYPE_TIER_MAP`, never read from a stored column, never cached. A stored column
+whose only correct value is a function of `source_type` would be a denormalisation with a drift risk and
+no benefit; there being no such column removes that failure mode rather than guarding against it. A
+grep-level check (`tests/test_document_intake_source_type.py`) confirms `SOURCE_TYPE_TIER_MAP`/
+`resolve_tier` appear in exactly two files codebase-wide — the definition and its one call site — so
+no second, parallel tier computation can silently exist anywhere else.
+
+`POST /document-submissions` accepts `trust_tier`/`origin_marker` fields **only so their presence can be
+explicitly rejected** (422) — never silently ignored as an unrecognised multipart field, which is what
+FastAPI would otherwise do with an undeclared one.
+
+### `source_type` is immutable after insert
+
+A `BEFORE UPDATE` trigger (`document_submissions_source_type_immutable`,
+`0014_document_submissions_source_type.sql`) rejects any `UPDATE` that changes `source_type` — the exact
+structural pattern `knowledge_cards_trust_tier_immutable` (Firm Trust Tier) already established, applied
+here at the one column that can actually drift on this table, since `source_type` is now the sole
+determinant of the tier a caller ever sees for a given row.
+
+`declared_standard` is conditional, not unconditional: a CHECK requires it exactly when
+`source_type = 'licensed_standard'` and forbids it otherwise (`document_submissions_declared_standard_conditional`).
+`project_id uuid NULL REFERENCES public.projects(id) ON DELETE SET NULL` is required exactly for
+`project_report`/`rfi_response`/`correspondence` and forbidden otherwise
+(`document_submissions_project_id_required_by_type`) — this CHECK is symmetric, not one-directional: a
+`design_guide` submission carrying a stray `project_id` is rejected too, not just a project-required type
+missing one.
+
+### Derived at intake, stored at promotion
+
+**When a firm document is later promoted into a `knowledge_cards` row, the tier is stored there and made
+immutable by that table's existing trigger — that is the correct place for a stored, historically-accurate
+tier.** Intake itself never creates a `knowledge_cards` row for any source type — turning an uploaded
+document into a card is a promotion, belonging to a later `card_gate` prompt, not this one.
+`document_submissions` and `knowledge_cards` remain entirely disconnected code paths today (confirmed via
+grep, both directions) — `knowledge_cards`'s own immutable-after-insert trigger and anti-laundering CHECK
+cannot be bypassed by intake because intake never touches that table.
+
+### API validation, pulled into one pure function
+
+`backend/app/document_intake_store.py`'s `validate_submission_fields(source_type, declared_standard,
+project_id, trust_tier, origin_marker)` — a plain, synchronous, DB-free function — is what
+`routers/document_intake.py`'s `create_submission_route()` calls for every field-conditionality rule
+above; project **tenant-ownership** verification (a real DB lookup) is the one thing that stays in the
+router, since pure validation can't do it. Pulling the rules into their own function is what made them
+unit-testable in isolation (`tests/test_document_intake_source_type.py`, 19 tests, zero DB/HTTP) rather
+than requiring a live FastAPI request cycle to exercise.
+
+`licensed_standard` submissions are accepted and typed but trigger **no automated action** — no parser
+call, no `rebuild_index()`, no write to `documents/`. Corpus ingestion remains the fully manual runbook
+already documented under "Adding Documents to the Knowledge Base"; `link_corpus_document()` is
+after-the-fact platform-staff bookkeeping once that manual work is done, unchanged by this feature.
+Proven structurally, not just by omission: a full-source scan of `document_intake_store.py` and its
+router confirms neither references `rebuild_index`, `PARSER_REGISTRY`, `get_parser_for_document`,
+`build_or_load_index`, or a `documents/` filesystem write.
+
+### Frontend
+
+`frontend/lib/documentIntake.ts`'s `SOURCE_TYPE_OPTIONS` (UI copy/descriptions only — mirrors the
+backend mapping's *keys*, never computes a tier itself) drives `SubmissionUploadForm.tsx`'s required
+source-type selector (`client_guideline` shown, disabled, labelled "not yet supported" — a real category
+a user should see exists, not silently missing), with `declared_standard`/a project picker
+(`listProjects()`) rendered only when the selected type requires them, and admissibility-rule copy stated
+plainly in the form. `frontend/components/documentIntake/SourceTypeTierBadge.tsx` renders the resolved
+tier — a third, separate component from `TrustTierBadge.tsx` (knowledge cards) and `CalcChainBadges.tsx`
+(calc chains), reusing their exact established `normative`/`firm_precedent` visual signatures rather than
+inventing new ones, matching this codebase's "shared visual language, separate component per feature"
+convention. **Throws on an unrecognised tier, both at compile time (TypeScript exhaustiveness) and at
+runtime** — no fallback styling, same posture `TrustTierBadge.tsx` already established.
+
+### Verified
+
+Migration (`0014_document_submissions_source_type.sql`) applied and its full constraint set proven live
+(`_document_intake_source_type_phase1_apply.py`, rollback-only): unrecognised `source_type`,
+`declared_standard` on the wrong side of the conditional (both directions), `project_id` on the wrong
+side of the conditional (both directions), and `source_type` UPDATE, all correctly rejected; valid
+`licensed_standard` and `project_report` inserts correctly succeed; zero rows left behind. Application
+layer: 19 unit tests (tier resolution for all 7 types + unrecognised, every `validate_submission_fields()`
+rejection/acceptance case, the no-automated-action source scan) plus the full backend suite (73/73) and
+both CI guard scripts, all clean. Frontend `tsc`/`lint`/`build` clean.
+
+**Golden-set eval deliberately not run** — explicitly discussed and deferred, same reasoning and same
+convention as the Workspace Project Reconciliation's own deferral: zero files in `agent/`/`rag/`/
+`services/`/`calculators/` changed across any phase of this feature (confirmed via `git status`), so
+there is nothing a live pipeline run could regress-test that the structural evidence above doesn't
+already cover. Flagged here, not silently skipped, for whoever next has budget for a full paid run.
+
+---
+
+## Corpus Document Registry
+
+`public.corpus_documents` (`supabase/migrations/0015_corpus_documents.sql`) answers one question only:
+**which standard is this document, which edition, where does it live.** It is **descriptive identity
+and edition — never a status or binding authority.** This distinction is the entire reason this table
+exists in this shape rather than a simpler one: `document_id` was, until this prompt, an unconstrained
+free-text string duplicated independently across at least four places (each parser's own `document_id`
+constant, `rag/router.py`'s `_KNOWN_CUSTOM_DOCUMENTS`, persisted citations, and `document_submissions`/
+`calc_steps`/`decisions`' own free-text columns) with no single source of truth and no edition concept
+anywhere — three incompatible year-embedding conventions were found already in use (hyphen-year,
+colon-year, year-as-prefix), plus one document family (NCC) whose filename carries no year at all and
+one (AIRAH) with no year anywhere, only an edition ordinal ("4th Edition"). This table is what fixes
+that, and nothing more.
+
+**Why this boundary is enforced this strictly**: a registry that grows a status column is the exact
+parallel-authority violation Firm Trust Tier already had to catch and fix once (`corpus_gate` gaining a
+row-level check by a different name). `corpus_documents` has no `status`/`trust_tier`/`origin_marker`
+column, cannot gain one without a deliberate, separately-scoped migration, and its own Phase 1 apply
+script asserts these columns' absence as a live, passing check — not merely an unenforced intention.
+`corpus_gate.bind_corpus()` remains the sole binding authority, whole-corpus-only, completely unchanged
+by this feature. **`corpus_gate.py` and `backend/app/corpus_document_registry.py` never import each
+other** — proven structurally (regex on real `import`/`from ... import` statements, not a bare substring
+scan, since the registry module's own docstring legitimately discusses corpus_gate in prose while
+importing nothing from it) in `tests/test_corpus_document_registry_boundary.py`.
+
+### Identifier scheme
+
+`document_key` is the parser's own `document_id` string, reused verbatim (e.g. `"AS/NZS 3500.4:2021"`)
+— the one identity already shared across chunk ids, `_KNOWN_CUSTOM_DOCUMENTS`, and every persisted
+citation, so every existing citation resolves against this table with zero migration of anything else.
+`standard_id` (edition-less, e.g. `"AS/NZS 3500.4"`) and `edition` (free text — **not** a year/int,
+since AIRAH's is `"4th Edition"`) are separate columns specifically so "same standard, different
+edition" is a real, queryable relationship. **Editions are supplied explicitly, by hand, in
+`_corpus_document_registry_phase2_reconcile.py`'s `RECONCILIATION_DATA` — never parsed out of a
+filename or `document_key`.** A guessed edition is worse than a missing one; the three incompatible
+embedding conventions already found in the wild are exactly why no such parser was ever written. NCC
+Volumes One/Two/Three are three separate `standard_id`s, not three editions of one `"NCC"` standard —
+they cover disjoint building classes/scope, confirmed deliberately, not assumed.
+
+### Current-edition mechanism — the one definition, named once
+
+`is_current boolean` plus a **partial unique index**, `corpus_documents_one_current_edition ON
+(tenant_id, standard_id) WHERE is_current` — this is the single, unambiguous definition of "current
+version" that any future decision-retrieval or version-aware-decay feature must consume, not
+re-derive. Honestly scoped: the DB enforces **at most one** current row per `(tenant_id, standard_id)`
+(a hard structural guarantee); "**at least** one" is the reconciliation routine's own invariant
+(`_corpus_document_registry_phase2_reconcile.py` always marks exactly one `is_current=true` per
+standard it writes), not a second DB mechanism — a cross-row lower-bound constraint would need a
+trigger for no benefit this feature's scope needs. `resolve_document(tenant_id, standard_id=...)`
+(`backend/app/corpus_document_registry.py`) is the one resolution path that reads this flag; a future
+caller who wants "whichever edition is currently in force" calls this, never queries `is_current`
+directly.
+
+### Population, reconciliation, and the ongoing indexing-run guard
+
+`_corpus_document_registry_phase2_reconcile.py` reconciles against the **live, actually-indexed**
+document set (`rag.indexer._custom_node_cache`, populated by loading the real indexes) — deliberately
+not `rag.router._KNOWN_CUSTOM_DOCUMENTS`, since those are two independently-maintained lists and
+reconciling against the real index catches drift rather than reproducing it. Halts, before writing
+anything, if a live `document_key` has no `RECONCILIATION_DATA` entry — proven live via a mixed
+real+fake batch (halt-before-write, not partial-write-then-halt). Idempotent via
+`INSERT ... ON CONFLICT (tenant_id, document_key) DO UPDATE`, proven by running it three times in a row
+against real data with no row-count change. Currently populated: 10 real documents × 2 real tenants
+bound to `"bse"` = 20 rows — one row per document *per tenant materialisation*, deliberately, matching
+`corpus.py`'s own stated future-intent language ("every tenant binding materializes its own index
+instance"), even though today's actual materialization is one shared process-global node cache.
+
+`rag/indexer.py`'s `_assert_document_registered()`, called from `_build_nodes_for_file()` the moment a
+specific parser's `document_id` is known, raises if no `corpus_documents` row exists for it, for **any**
+tenant — "no silent creation of untracked documents." A deliberate, documented scope limit: indexing is
+tenant-agnostic (one shared `documents/`/`index_storage/`), so there is no tenant context available at
+build time to check a specific tenant against; an any-tenant existence check is the strongest guarantee
+this codepath can honestly make today. This is a real, if narrow, new operational requirement —
+`rag/indexer.py` had zero Postgres dependency before this feature; it now acquires one (via a local,
+lazy import), but **only** on the path that indexes a specific-parser-recognised document. Generic
+fallback documents have no equivalent stable `document_id` to check and are unaffected. This new code
+is structurally unreachable during a `scripts/run_evals.py` run — eval only exercises the index *load*
+path, never the *build* path this hook lives in (confirmed via grep, not assumed) — which is why no
+golden-set regression run was needed to validate this feature.
+
+### Resolution helper
+
+`backend/app/corpus_document_registry.py`'s `resolve_document(tenant_id, *, document_key=None,
+standard_id=None) -> dict` — exactly one of the two keyword arguments, or `ValueError`. Returns
+identity/edition fields only (`document_key`, `standard_id`, `edition`, `amendment`, `title`, `parser`,
+`is_current`, plus row bookkeeping) — no servability/status/tier field exists on the row to return, by
+design. Raises `UnknownDocumentError`/`UnknownStandardError`/`NoCurrentEditionError` rather than
+returning `None` on no match — a deliberate departure from `rag/indexer.py`'s own `resolve_clause()`,
+whose softer "return `None`, let the caller persist an unverified reference" convention exists for a
+different reason (a clause reference is merely unconfirmed; a document identity absent from the
+registry is a structurally different problem). Clause-level position (page/bbox) stays entirely
+`resolve_clause()`'s job, untouched — a future caller wanting both identity and clause position calls
+`resolve_document()` here first, then `resolve_clause()` separately with the `document_key` this
+function returns. Three independent resolvers now exist for three independent questions —
+`corpus_gate.bind_corpus()` (is this corpus servable), `resolve_clause()` (does this clause exist, and
+where), `resolve_document()` (which standard, which edition) — never merged, never calling each other.
+
+Verified live against real, already-persisted production data: every one of the 10 distinct
+`document_id` values referenced across real `messages.payload->sources`, `calc_steps.document_id`, and
+`decisions.clause_refs` resolves correctly against the registry — nothing orphaned by this migration.
+
+---
+
+## Decision Records — clause-anchored firm decisions
+
+The core of the company brain: a non-obvious engineering call the firm has made, with its rationale,
+who made it, which project it came from, and exactly which clause (and which edition of the standard)
+it interprets. Anchoring to a clause and a standard version is what makes decisions retrievable later
+("show the firm's positions on this clause") and what makes future version-aware decay possible when a
+standard is amended. This prompt builds the entity, its anchors/provenance, the create/read API, and a
+secondary manual capture path from a chat answer. **Status transitions beyond `candidate` are not
+built here** — that's `prompt-promotion-gate.md`. **Retrieval is not built here either.**
+
+**Depends on** Firm Trust Tier (the `trust_tier`/`source_origin` constant-pinning pattern, reused with a
+real divergence — see below) and the Corpus Document Registry (`public.corpus_documents`, which is what
+makes version pinning possible at all — Phase 0 confirmed this table already existed from the
+immediately preceding work in this session, so the "stop if no way to pin a standard version" condition
+in the original prompt never fired).
+
+### A genuine naming collision, found at Phase 0, resolved before any code was written
+
+`public.decisions` already exists (Firm Precedent Register, `precedent_store.py`/`routers/precedents.py`,
+`GET·POST /decisions`) with a completely different column set, and that table's own migration header
+(`0004_decisions.sql`) already documents **one prior instance of this exact collision** — the Firm
+Precedent Register's own originating prompt also specified a table literally named `decisions`, and was
+resolved the same way this one is: distinct module names (`precedent_store.py`/`routers/precedents.py`,
+never `decisions_store.py`/`decisions.py` — those names were already taken by the third, older,
+project-scoped decision-capture feature, `decisions.json`/`decisions_store.py`/`GET·POST
+/projects/{id}/decisions`/`GET /decisions/{id}`). This feature would have collided with **all three** —
+table name, the bare `POST /decisions` route, and the reserved module names — simultaneously. Confirmed
+with the user before writing any schema: this feature is named `decision_records`/`decision_record_anchors`
+throughout (tables; `decision_record_store.py`; `routers/decision_records.py`; `/decision-records`),
+fully additive, touching none of the three pre-existing "decision"-shaped systems.
+
+### Schema (`supabase/migrations/0018_decision_records.sql`)
+
+`public.decision_records` — `id`, `tenant_id`, `project_id` (nullable, FK → `projects` `ON DELETE SET
+NULL`), `question`/`decision`/`rationale` (all `NOT NULL`), `author_id` (nullable FK → `auth.users` `ON
+DELETE SET NULL` — always populated by the API at insert; nullable at the schema level only so a later
+account deletion can't cascade-delete a real firm decision, same reasoning as
+`document_submissions.uploader_user_id`), `trust_tier`/`source_origin` (each a **single fixed-value**
+CHECK — `= 'firm_precedent'` / `= 'tenant_authored'`, not `knowledge_cards`' own two-value enums, since
+this table's real value space has no need for the bare `'precedent'`/`'licensed_corpus'` alternatives
+that table keeps for future use — the reportable divergence from that reused pattern, confirmed at Phase
+0), `status` (CHECK pinned to `'candidate'` only, named `decision_records_status_candidate_only`
+explicitly so `prompt-promotion-gate.md` can `DROP`/`ADD` it by name rather than looking one up first),
+`source_kind` (`manual|chat_answer|review_comment|calc_snapshot`), `source_ref` (nullable, polymorphic
+uuid — `messages.id` for `chat_answer`, a future review-comment id, or `calc_chains.id` for
+`calc_snapshot`; no FK is possible since the target table depends on `source_kind`), `drafted_by_model`,
+`superseded_by` (nullable, self-FK, **forward-facing** — on the OLD row, pointing to the row that
+replaces it, matching `decisions.superseded_by`/`calc_chains.superseded_by` exactly; the original prompt
+proposed a backward-pointing `supersedes_id` for content-immutability reasons, but immutability is
+already independently guarded by its own trigger below, so consistency with two live precedents won the
+direction), `created_at`.
+
+`public.decision_record_anchors` — `id`, `decision_id` (FK → `decision_records`, **`ON DELETE RESTRICT`**,
+not `CASCADE`), `corpus_document_id` (a **real FK** to `corpus_documents.id`, not a free-text
+`document_key` string — a deliberate improvement over `document_submissions.corpus_document_id`'s
+pre-registry, no-FK convention, made possible because the registry now exists), `clause_ref`,
+`standard_version` (a **snapshot** of `corpus_documents.edition` at anchoring time, never a live
+join-through — this is what makes future version-aware decay possible: an anchor keeps showing which
+edition it was made against even after a newer edition later becomes current), `created_at`.
+
+**`trust_tier`/`source_origin` are kept as real, stored columns here — deliberately different from the
+"never store a derived tier" rule in the document-intake feature, not an inconsistency with it.** That
+rule exists because `document_submissions.trust_tier` would be a *function* of another column
+(`source_type`) that genuinely varies row to row — storing it risks drift. Here there is nothing for
+`trust_tier` to drift *from*: every `decision_records` row is, by this table's own definition, always
+firm-authored, so the column is a fixed constant, not a cached derivation. Kept (not omitted) because it
+makes this table self-describing for any future query that unions across firm-knowledge tables
+(`knowledge_cards`, `decision_records`, ...).
+
+**Admissibility — a `DEFERRABLE INITIALLY DEFERRED` constraint trigger, not a plain `CHECK`.** "At least
+one anchor or a non-null `project_id`" is cross-table (a `CHECK` on `decision_records` can't see
+`decision_record_anchors`) and order-dependent (the real create flow inserts the decision row, then its
+anchor rows, in one transaction — the decision row has zero anchors at the instant it's inserted). The
+deferred trigger checks once at **commit** time, so both insert orders work, and a decision whose sole
+admissibility basis is later erased (e.g. `project_id` nulled by a hypothetical direct project deletion
+— there is no `DELETE /projects/{id}` route anywhere in this codebase and never should be) is also
+caught, since the trigger re-fires on that `UPDATE` too.
+
+**Bar for admissibility: page required, bbox optional — a deliberate divergence from a literal reading
+of "no-position citations cannot be anchors."** Confirmed at Phase 0: a resolved-but-no-bbox clause
+(`rag.indexer.resolve_clause()` returns a dict with `bbox=NULL` — e.g. a table-only clause, the Eval
+Bbox Coverage Guard's own B8 case) **is** an admissible anchor, matching the
+`calc_steps_normative_requires_binding` precedent already established for the identical reason: a real,
+verified clause can legitimately have no bbox, and a grease-arrestor sizing table is exactly the kind of
+clause a real firm decision anchors to. Excluding table-only clauses would have been a quiet, serious
+defect. With bbox optional, "resolved" reduces to "`resolve_clause()` found a match at all" —
+`resolve_clause()` returning `None` is the only "unresolved" case, and the only one that rejects an
+anchor.
+
+**Content immutability once `status != 'candidate'`, and undeletability, are both built now, ahead of
+the promotion gate that will exercise them** — per this feature's own explicit instruction. Both are
+currently inert (`status` can only ever be `'candidate'` under its own `CHECK` today) but structurally
+real: `decision_records_content_immutable_after_candidate` rejects any change to
+`question`/`decision`/`rationale` once `status` has left `'candidate'` (only these three columns — the
+prompt is explicit about which fields this covers); `decision_records_undeletable` rejects **every**
+`DELETE` unconditionally, for every connection role including service-role, with a message naming the
+real rule ("permanent... supersede it instead"). `decision_record_anchors`' own FK to `decision_records`
+is `ON DELETE RESTRICT`, not `CASCADE`, **specifically because a `CASCADE` here would never actually
+complete** — once a decision has any anchor, the anchors' own append-only trigger would reject the
+cascaded `DELETE`, so declaring `CASCADE` would be a misleading schema comment written in DDL. With
+`decision_records`' own trigger in place, *that* trigger fires first (before Postgres ever considers the
+FK action) and raises the correct, directly-attributed error — confirmed live, not assumed: deleting a
+decision that has an anchor raises `decision_records`' own "permanent" message, never the anchors'
+append-only message.
+
+**`decision_record_anchors` is append-only** — `UPDATE`/`DELETE` both rejected unconditionally, same
+structural pattern as `conversations_created_by_guard`'s guard-trigger shape elsewhere in this codebase,
+simpler here (no grandfather-clause branch — every anchor row is append-only from the start, there are
+no legacy rows to exempt).
+
+**`source_ref` is conditionally required, not always-nullable.** `CHECK (source_kind = 'manual' OR
+source_ref IS NOT NULL)` — provenance is most of why `source_kind` exists; a `chat_answer`/
+`review_comment`/`calc_snapshot` decision with no `source_ref` would silently lose the link back to what
+it came from.
+
+### Tenant isolation for an anchor depends on a stated call-order precondition — the schema alone cannot enforce it
+
+`rag.indexer.resolve_clause()`'s own `_custom_node_cache` is process-global, not tenant-scoped (there is
+currently exactly one corpus materialization, shared by every tenant). Tenant isolation for a decision
+anchor is real **only** because `decision_record_store.py`'s `resolve_anchor(tenant_id, document_id,
+clause_ref)` calls `corpus_document_registry.resolve_document(tenant_id, document_key=...)` — genuinely
+tenant-scoped, raises `UnknownDocumentError` for a document the caller's tenant registry doesn't know
+about — **before** `resolve_clause()`, which cannot itself tell tenants apart, is ever reached. This
+ordering is stated as an explicit precondition in `resolve_anchor()`'s own docstring, not left implicit,
+and is proven by a dedicated, DB-free regression test
+(`tests/test_decision_records.py::test_resolve_clause_is_never_called_when_resolve_document_rejects_the_tenant`)
+that asserts — via mocking, precisely by call count, not just outcome — that `resolve_clause()` is
+**never invoked at all** once `resolve_document()` has rejected the tenant. Reversing this order would
+silently reopen cross-tenant clause resolution with no other test catching it, since `resolve_clause()`
+itself has no concept of tenant at all.
+
+### API (`backend/app/decision_record_store.py`, `backend/app/routers/decision_records.py`)
+
+`POST /decision-records` — resolves **every** submitted anchor via `resolve_anchor()` before any database
+write; a single unresolved anchor fails the whole request (no partial creation, nothing to roll back
+since nothing was written yet). `standard_version` is pinned server-side from the registry — a
+client-supplied `standard_version` on an anchor is **rejected** (422), not silently ignored: `AnchorInput`
+uses Pydantic's `extra="forbid"`, the same posture `document_submissions` already established for
+`trust_tier`/`origin_marker`. Two courtesy 422s beyond the original spec, both mirroring real DB
+constraints so a caller gets a clean 4xx instead of a raw `CheckViolation`: `AdmissibilityError` (neither
+`project_id` nor an anchor) and `MissingSourceRefError` (non-`manual` `source_kind` with no `source_ref`).
+
+**The decision-row insert and its anchor inserts MUST happen in one `psycopg2` transaction — this isn't
+optional, and was proven the hard way.** The first attempt at a live RLS round-trip proof used two
+separate `supabase-py`/PostgREST calls (decision insert, then anchor insert) and failed: each `.execute()`
+is its own implicit PostgREST transaction, so the deferred admissibility trigger correctly rejected the
+anchor-less decision row before a second call could ever attach an anchor. This is exactly correct
+behaviour, not a bug — but it means a REST-style two-separate-calls client can never satisfy anchor-based
+admissibility at all; only a single-transaction backend endpoint (what `create_decision_record()`
+actually is) can.
+
+`GET /decision-records/{id}`, `GET /decision-records?project_id=&document_id=&clause_ref=` (the latter
+two matched via a join through `decision_record_anchors`/`corpus_documents.document_key`, so callers
+never need to know the internal `corpus_document_id` uuid; `clause_ref` alone with no `document_id` is
+rejected as ambiguous), `PATCH /decision-records/{id}` (author-only, candidate-only — an app-layer
+courtesy check backed by the DB's own trigger/RLS policy, the real authority). Every read/list response
+carries `is_author` (bool, `author_id == caller`) — mirrors `pg_store`'s `is_owner` field for
+conversations, same shape for a similar "can I edit this" question on a different table.
+
+### Frontend (Workspace only, by deliberate scope decision)
+
+**"Save as decision" was built for `WorkspaceConversation.tsx` only, not `Chat.tsx` (Standards
+Specialist).** The original prompt's "project defaults to the conversation's project" only makes literal
+sense where a conversation genuinely has one — `Chat.tsx` has no project concept at all (no selector,
+`project_id` never sent to `POST /query` from that surface, confirmed via grep). Confirmed with the user
+before building rather than assumed.
+
+`DecisionRecordCaptureButton.tsx`/`DecisionRecordCaptureForm.tsx` mirror `DecisionCaptureButton.tsx`/
+`DecisionCaptureForm.tsx`'s visual conventions (three-state button, field styling) for consistency, but
+are separate components calling a separate backend feature — see the naming-collision note above for why
+neither is reused. `DecisionRecordsList.tsx` is a new sidebar section on the project page, with its own
+separate refresh-key state (`decisionRecordsRefreshKey`, never conflated with the older feature's
+`decisionsRefreshKey`).
+
+**Anchor pre-fill reuses the frontend's own citation resolver, but with a wider admissibility bar than
+that resolver's own `ok: true` state.** `frontend/lib/citations.ts`'s new `extractResolvedAnchors(text,
+sources)` scans an answer for every inline citation and resolves each via the existing `resolveCitation()`
+— but keeps a citation whenever the result is `ok: true` **or** `reason: "no_position"` (both carry a
+real matched `SourceItem`), excluding only `not_in_sources`. This deliberately does NOT reuse
+`resolveCitation()`'s own `ok` boolean as the admissibility bar — `ok` requires a non-null `bbox` (a
+viewer-display concern), which is stricter than this feature's actual server-side bar (page suffices,
+bbox optional, per the calc_steps precedent above). Reusing `ok` alone would have silently reintroduced
+the exact table-clause exclusion bug the Phase 0 correction exists to prevent, just at the frontend
+pre-fill layer instead of the backend. Always reads `document_id`/`clause_id` off the matched
+`SourceItem` itself, never off the citation-result's own `clause_id` field — for a bare table citation
+("[AS 1668.2-2012 Table A1]"), that field is a **display** string ("Table A1"), not the real corpus
+`clause_id` the table's `SourceItem` actually carries (which anchors to the enclosing clause, e.g. "A");
+sending the display string as `clause_ref` to the backend would fail to resolve.
+
+`source_ref` for a `chat_answer` decision is the turn's `query_id`, not a `MessageRecord.id` from
+`conversations_store.py`'s flat-JSON store — confirmed by reading `WorkspaceConversation.tsx`'s own
+`persist()` function: the client generates its own local message id but never sends it in the
+`createMessage()` body, and the resolved server-side `MessageRecord` is never returned to/captured by the
+client (a fire-and-forget `void createMessage(...).catch(...)` call) — so no reliable, dereferenceable
+message id is actually available client-side at the point "Save as decision" would be clicked.
+`query_id` is this codebase's own already-established "which specific query/answer" identifier (used
+identically by feedback and citation-click telemetry), making it the correct, available choice here.
+
+Clause anchors render via the existing `.clause-ref` class (JetBrains Mono, this codebase's real current
+monospace convention) — "Plex Mono" in the original prompt was interpreted as this project's own
+monospace convention, not a request to add IBM Plex Mono: that font family was an early, explicitly
+*superseded* design direction (per `globals.css`'s own header comment) and isn't loaded anywhere in this
+project's actual font stack (`app/layout.tsx` imports Cormorant/Inter/JetBrains Mono only). The creation
+form shows anchor chips without an edition — `standard_version` isn't resolved yet client-side at that
+point, only pinned server-side on submit; `DecisionRecordsList.tsx` shows the real, pinned edition once a
+record exists, which is where "with the standard edition visible" actually applies.
+
+**No interactive browser verification was performed for this feature** — this environment has no
+Playwright/browser automation tool available, unlike the established convention for prior frontend
+features in this codebase. Verification is `tsc --noEmit`/`eslint`/`next build`, all clean, plus careful
+manual review of the data flow — flagged explicitly rather than silently claimed as equivalent to a real
+click-through.
+
+### Tests
+
+`tests/test_decision_records.py` (DB-free, mocks) — `resolve_anchor()`'s call-ordering guarantee (the
+tenant-isolation-critical property above), the bbox-optional/page-required admissibility bar, and the
+two app-layer courtesy checks (`AdmissibilityError`, `MissingSourceRefError`).
+
+`tests/test_decision_records_live.py` (the second real-Postgres-dependent permanent test module in this
+codebase, after `test_conversation_ownership_visibility.py`, same graceful-skip-without-a-live-DB
+convention) — every test opens its own connection and does raw SQL inside a transaction that's always
+rolled back in `tearDown`, **deliberately never calling `decision_record_store.py`'s own functions
+directly** for the DB-truth assertions, since those commit internally and `decision_records` rows can
+never be deleted once committed. This is why this suite, unlike the disposable one-off scripts used
+during this feature's own development (`_decision_records_phase1_apply.py`,
+`_decision_records_phase1_rls_roundtrip.py`, the Phase 2 live HTTP check — each of which *did* commit a
+small, accepted number of permanent rows into `pw-verify-test`), can be re-run any number of times by
+anyone without adding to that tenant's permanent history. Covers: `trust_tier`/`source_origin` rejected
+at any value but the fixed one, admissibility rejected/accepted both ways, anchor `UPDATE`/`DELETE`
+rejected, a decision *with* an anchor still correctly undeletable (proving trigger firing order, not just
+outcome), and cross-tenant read denial (tested against the exact SQL predicate
+`get_decision_record()` uses, same-transaction — this specifically closes a gap Phase 1's own live RLS
+proof had explicitly flagged as unclosed: only the own-tenant round trip had been proven live for this
+table before this suite existed).
+
+**Golden-set eval deliberately not run** — same established deferral convention as Workspace Project
+Reconciliation/Document Intake/Conversation Ownership above: zero files in `agent/`/`rag/`/`services/`/
+`calculators/` changed for this feature, so there is nothing a live, paid pipeline run could
+regress-test that isn't already covered by the structural/live-DB evidence above.
+
+---
+
+## Review Capture — reviewer persistence on calc chains, the primary decision-capture path
+
+Capture friction is the main risk to decision capture: engineers won't stop to fill in a form. This
+feature makes decision capture a **by-product of review that already happens**, per this codebase's own
+"Capture is a by-product of review, not a standalone chore" product-scope guardrail (see "Product Scope —
+Company Brain, Not Generic Search" above). A reviewer verdict/comment on a calc chain is persisted first,
+as its own thing; only afterward, and only on the reviewer's own explicit action, does a comment become a
+`candidate` decision. **This is now the primary path into `decision_records` for engineering-calculation
+reasoning** — deliberately lower-friction than a dedicated "save this" form, since the review itself was
+never optional.
+
+**Depends on** Decision Records (the entity this feature promotes into — `source_kind='review_comment'`,
+`source_ref` = the review's own id, a slot `0018_decision_records.sql` reserved for exactly this feature
+before it existed) and the Promotion Gate (creation enters the status machine at `candidate` via a plain
+INSERT, never a `card_gate.transition()` call — matching `decision_record_store.create_decision_record()`'s
+own existing behaviour exactly, confirmed at Phase 0 rather than assumed).
+
+### "Snapshot" = a specific, finalized `calc_chains` row — no distinct entity
+
+Confirmed at Phase 0, directly from `0006_calc_chains.sql`'s own header ("No calc_snapshot table here"):
+there is no `public.calc_snapshot` table anywhere in this schema. "Snapshot" is informal language, already
+load-bearing elsewhere in this codebase (`decision_records.source_kind`'s pre-existing `'calc_snapshot'`
+value, `card_gate.py`'s `_KNOWN_CARD_KINDS`), for "a finalized, immutable `calc_chains` row." **Reviews
+attach to the immutable snapshot** — `calc_reviews.snapshot_id` FKs directly to `calc_chains.id`, restricted
+to `status='finalized'` chains only (see Hard Constraints above) — because the fork-on-write guarantee
+documented in "Calculation Chain" above (a finalized chain's own rows are never `UPDATE`d/`DELETE`d again,
+ever) is exactly the property "attach to something that can't change underneath you" needs, and reviewing a
+draft would have no such guarantee (any edit to a draft happens in place). `step_ref` is an optional,
+nullable FK to `calc_steps.id` for a per-step comment, matching `ChainReviewSheet.tsx`'s own existing
+per-step + whole-chain rendering granularity.
+
+### Schema (`supabase/migrations/0020_calc_reviews.sql`)
+
+`public.calc_reviews` — `id`, `tenant_id`, `snapshot_id` (FK→`calc_chains`, `ON DELETE RESTRICT`),
+`step_ref` (nullable FK→`calc_steps`, `ON DELETE RESTRICT`), `reviewer_id` (nullable FK→`auth.users`,
+`ON DELETE SET NULL` — same "permanent record survives account deletion" reasoning as
+`decision_records.author_id`), `verdict` (CHECK `accept|request_changes|comment`), `comment` (required
+unless `verdict='accept'`), `promoted_decision_id` (nullable FK→`decision_records`, settable exactly once),
+`created_at`. Two triggers, not plain CHECKs, since both need cross-table lookups a CHECK structurally
+cannot express: `calc_reviews_validate_insert` (BEFORE INSERT) rejects a review against a non-finalized
+chain and rejects a `step_ref` that doesn't belong to `snapshot_id`'s own chain; `calc_reviews_append_only`
+(BEFORE UPDATE OR DELETE) rejects every DELETE and every UPDATE except `promoted_decision_id` moving from
+`NULL` to a value exactly once. A same-row CHECK (`calc_reviews_promotion_requires_comment`) additionally
+forbids promoting a review with `comment IS NULL` — "this is a firm position" presupposes a real position
+was stated in text. FKs into every permanent table are `ON DELETE RESTRICT`, matching
+`decision_record_anchors`' own precedent (a `CASCADE` here would never actually complete against a target
+with no real delete path, since nothing in this codebase ever deletes a `calc_chains` row either).
+
+### Backend (`backend/app/calc_review_store.py`, `routers/calc_reviews.py`, `services/calc_review_drafting.py`)
+
+`can_review`/`can_approve` are **always re-resolved live from `public.app_users`** inside the function that
+needs them — never trusted from the caller — same convention `card_gate.transition()` already established.
+Every DB trigger invariant is checked at the app layer *first*, with a distinct exception type, so the
+trigger is real but never actually reached in normal operation (`SnapshotNotFoundError`/
+`SnapshotNotFinalizedError`/`StepNotFoundError`/`StepNotInSnapshotError`/`InsufficientCapabilityError`,
+same "courtesy 4xx, DB is real authority" posture as `decision_record_store.py`'s own `AdmissibilityError`).
+
+**`promote_review()` is deliberately two transactions, not one** — it reuses
+`decision_record_store.create_decision_record()` as a true black box, per this feature's own spec
+("creates a decision via the existing decision API"), and that function always opens and commits its own
+connection; it has no `_conn` seam of its own, and adding one to a different, already-shipped module purely
+to fold this call into one transaction was judged more invasive than the alternative. The
+concurrent-double-promote risk this split could otherwise create is closed by `SELECT ... FOR UPDATE` on
+the `calc_reviews` row *first*: a second concurrent `promote_review()` call on the same review blocks on
+that lock until the first commits, then sees `promoted_decision_id` already set and raises immediately,
+*before* ever calling `create_decision_record()` a second time. A final guarded
+`UPDATE ... WHERE promoted_decision_id IS NULL` is belt-and-braces on top of the lock, not the primary
+defence. **Anchors offered to a promote call are restricted to the snapshot's own resolved
+(`trust_tier='normative'`) input-step citations** — never a free-typed or client-invented pair — checked
+server-side against the snapshot's real `calc_steps` rows before `create_decision_record()` is ever called.
+`project_id` is read from the snapshot's own `calc_chains` row, server-side — never accepted from the
+caller. `source_kind='review_comment'`, `source_ref=review_id` — the pre-reserved, previously-unused
+`decision_records.source_kind` slot named for exactly this feature.
+
+**Haiku drafts text only, never anchors — structurally, not by prompt discipline alone.**
+`services/calc_review_drafting.py`'s `draft_decision_text()` (new `ModelRole.REVIEW_DRAFTING`, `haiku-4-5`,
+in `DETERMINISTIC_SAMPLING_ROLES` alongside `EXTRACTION`) makes one tool-call whose schema has **exactly**
+three string fields — `question`/`decision`/`rationale` — so the model has no field to put a clause
+reference, standard number, or citation into even if it tried. The context it's given exposes clause
+**labels only** (`"AS 1668.2-2012 Cl. 4.4.3"` as a plain string, via `summarize_snapshot_for_draft()`) —
+never bbox/page/resolution structure, which the model has no legitimate use for and no field to echo back
+into. The module has **no Postgres connection anywhere** — `draft-decision` returns a draft and persists
+nothing; only the separate, explicit `promote` call writes anything, and even then the anchor list is never
+derived from the drafted (or hand-edited) text — see the anchor-restriction paragraph above. Raises
+`DraftGenerationError` after exactly one retry on malformed output or an API failure — deliberately not
+`services/calc_extraction.py`'s silent-degrade-to-no-match convention, since a caller here explicitly
+requested a draft and must know it didn't get a real one.
+
+### Frontend (`frontend/components/calcChains/`)
+
+`CalcReviewForm.tsx` (verdict buttons + comment box, reused both chain-level and per-step via an optional
+`stepRef` prop) → `CalcReviewPanel.tsx` (the chain-level form + review history, mounted in
+`ChainReviewSheet.tsx` only for a finalized chain) → `CalcReviewHistoryItem.tsx` (one review row; the
+"This is a firm position" trigger appears only on a comment-bearing, not-yet-promoted review) →
+`PromoteReviewForm.tsx` (auto-drafts on open, labelled **"Draft — check before saving"**; anchor chips
+restricted to the snapshot's own resolved citations and pre-ticked, tickable; project shown read-only) →
+`PromotedDecisionSummary.tsx` ("the comment shows a link to its decision once promoted" — an inline
+expand/fetch-lazily view, not a navigation link, since no `/decision-records/[id]` route exists anywhere in
+this codebase; reuses `DecisionRecordsList.tsx`'s own established lazy-fetch pattern and `StatusChip.tsx`
+for live status).
+
+**A number cross-check is client-side only, never a backend guarantee.** `PromoteReviewForm.tsx` diffs
+every numeric token in the drafted `decision`/`rationale` text against every number the reviewed chain
+actually contains (step values + compute-step `execution_result`, via `collectSnapshotNumbers()`),
+recomputed live via `useMemo` as the reviewer edits, and renders a non-blocking `role="status"` warning
+naming any number found nowhere in the chain. The backend has no reliable way to diff arbitrary prose
+against structured chain data without a brittle heuristic; this is a nudge for the reviewer's own judgement
+to catch, never a gate that blocks submission.
+
+**Styling is deliberately neutral, not `--color-precedent`.** `PromoteReviewForm.tsx`'s own header comment
+records a real, caught-before-shipping mistake: "amber = draft/unverified" is a tempting fit at a glance
+for a not-yet-saved form, but `--color-precedent` means *firm precedent trust tier* — a completely
+different question from "this form hasn't been saved yet." Reaching for a trust-axis token to express a
+workflow state is exactly the category error CLAUDE.md's Hard Constraints warn against elsewhere; the form
+uses the same neutral `border-border`/`bg-bone` container `DecisionRecordCaptureForm.tsx` already
+established instead.
+
+### Tests
+
+`tests/test_calc_review_drafting.py` (7, DB-free) — the tool schema has no clause/anchor field;
+`summarize_snapshot_for_draft()` never leaks bbox/page; the retry contract; a structural, source-scan proof
+the module never touches Postgres at all. `tests/test_calc_review_store_boundary.py` (3, DB-free,
+grep-based) — only `calc_review_store.py` ever writes/deletes a `calc_reviews` row.
+`tests/test_calc_reviews_live.py` (11, live Postgres, **permanent, zero-footprint**) — capability-denied,
+snapshot-not-finalized, accept-without-comment succeeds / comment-verdict-without-text rejected, content
+immutable, promote-twice/comment-less/unknown-review/invalid-anchor all rejected, and the
+"clause references in drafted text never become anchors" property, proven by showing admissibility still
+fails with `selected_anchors=[]` even when the drafted text is full of clause-shaped prose mentions. Made
+possible without ever committing a permanent row by extending `create_review()`/`promote_review()` with the
+same testing-only `_conn` seam `card_gate.transition()` already established (see Hard Constraints above) —
+`promote_review()`'s one caveat: since `create_decision_record()` has no seam of its own, only its
+validation paths that raise *before* reaching that call are exercised live here; the one successful real
+promotion stays with the disposable `_calc_reviews_phase2_live_http_check.py` HTTP check instead, the same
+split this codebase already uses for `card_gate`.
+
+**Golden-set eval deliberately not run** — same established deferral convention as every other
+non-retrieval feature in this codebase. This is the first such feature to add a genuinely new file inside
+`services/` (`calc_review_drafting.py`) rather than touching zero files there at all — flagged explicitly
+rather than silently reusing the boilerplate unchanged — but no existing retrieval/routing file was
+touched, and the new module is never imported by `calc_extraction.py`/`orchestrator.py`/`router.py`, so the
+deferral reasoning still holds.
+
+---
+
+## Decision Retrieval — surfacing firm positions alongside the standard
+
+After a Standards Specialist answer's clause citations are resolved, a separate, deterministic step
+looks up the tenant's own `canonical`-status `decision_records` anchored to the SAME clauses and, when
+any match, injects up to three into the synthesis prompt itself as a distinctly-labelled "Firm
+Precedent" block — the model can cite one inline via `[decision:<id>]`, a citation form that can never
+resolve as a clause. This is the surfacing layer on top of the entity Decision Records (above) built;
+retrieval, reranking, routing, and the clause-citation path are untouched by it — a decision only ever
+*informs* an answer already built from the corpus, never binds one.
+
+**Depends on** Decision Records (`public.decision_records`/`decision_record_anchors`), the Promotion
+Gate (`card_gate` — canonical status is the one admissibility gate this feature reads), and the Corpus
+Document Registry (`resolve_document()` — the current-edition definition this feature reuses rather
+than reinventing).
+
+### Architecture decision: injection happens inside the engine, not post-hoc (Option 2)
+
+The Firm Precedent Register (`public.decisions`, above) is post-hoc only — the model never sees it; it
+is looked up and shown to the user only after the answer stream completes. Decision Retrieval was built
+the other way, confirmed explicitly before touching `direct_retriever.py`/`orchestrator.py`: the firm-
+precedent block is injected into the synthesis prompt BEFORE generation, so the model can cite a
+decision inline and — critically — explicitly address a conflicting one in its own answer text (see the
+live-verified contradicting-decision example below). This is what makes the anti-laundering check and
+the `[decision:<id>]` citation form necessary at all; the post-hoc design wouldn't have needed either.
+
+### Lookup + ranking (`backend/app/decision_retrieval_store.py`)
+
+`lookup_canonical_decisions(tenant_id, resolved_clauses, ranking_context=None, limit=3, _conn=None)` —
+a plain Postgres lookup keyed on `(document_id, clause_id)` pairs the caller has ALREADY resolved via
+the existing retrieval pipeline (the same pairs `context_nodes`/the `sources` SSE event are built
+from). It never touches `corpus_gate`, the corpus index, or retrieval/reranking of any kind — additive,
+not a new retriever, same insertion template the Firm Precedent Register already established. Pure vs.
+DB-touching split for testability: `_rank_key()`/`_group_candidate_rows()`/`_classify_and_rank()` are
+plain functions over dicts, no I/O, exercised directly by `tests/test_decision_retrieval.py` (15 tests,
+synthetic fixtures); `_fetch_current_editions()`/`lookup_canonical_decisions()` are the only two that
+touch Postgres.
+
+**Four buckets, never flattened** (`DecisionLookupResult`): `synthesis` (≤`limit`, canonical + current
+edition, ranked — these alone reach the model), `additional` (canonical + current, beyond the cap),
+`earlier_edition` (canonical but anchored to a non-current edition), `needs_review` (flagged for
+re-review — never synthesis, regardless of edition). `_classify_and_rank()` checks `needs_review`
+status FIRST and unconditionally, before the edition check — a needs_review decision never enters
+synthesis for any reason, including a current-edition anchor.
+
+**Ranking** (`_rank_key()`) — a single Python tuple, lexicographic comparison doing all the work:
+`(client_match, ncc_overlap, climate_match, jurisdiction_match, created_at)`, sorted `reverse=True`.
+This IS the stated priority chain (same client > overlapping NCC building class > same climate zone >
+same jurisdiction > recency) with no special-casing: a decision with no `project_id`, or whose project
+has a null field, simply never matches the first four tiers and falls to the bottom of each, ranked
+among its peers by recency alone — the tuple comparison produces this for free.
+
+**The current-edition definition, named once for `prompt-version-aware-decay.md` to reuse rather than
+reinvent**: an anchor is on the current edition of its standard iff `resolve_document(tenant_id,
+standard_id=<that anchor's own standard_id>).edition == anchor.standard_version`. `resolve_document()`
+filters `WHERE is_current` and raises rather than returning a stale row, so this one equality check is
+sufficient — no separate `is_current` check needed, it's satisfied by construction.
+`_fetch_current_editions()` resolves this once per DISTINCT `standard_id` in a candidate set (never
+once per row) and treats an unresolvable standard (no registry row, or no current edition yet — a
+genuine registry-population gap, not a malformed input) as conservatively NOT current, logged loudly
+rather than raising — one standard's registry gap must not take down a lookup that also matched other,
+resolvable standards.
+
+### Confinement inside the engine — `set_decision_lookup_context()` / `_current_decision_lookup_ctx`
+
+A query's project attributes (`client_id`/`ncc_building_classes`/`climate_zone`/`jurisdiction`) are
+resolved in `routers/query.py` (the SAME `get_project(project_id)` call that already validates
+ownership there — no second query) into a `decision_ranking_context` bundle, passed into
+`query_logic.py`'s `process_query()`. `query_logic.py` never receives `project_id` itself, never
+re-queries `public.projects`, and does exactly one thing with the bundle:
+`agent.orchestrator.set_decision_lookup_context(tenant_id, decision_ranking_context)`, called right
+alongside the pre-existing `set_retrieval_mode(mode)` — BEFORE dispatching to
+`answer_fast_path()`/`answer_multi_doc()`/`run_query()`, never passed as an argument to any of the
+three. `agent/orchestrator.py` holds the actual state (`_current_decision_lookup_ctx`, a module global —
+the same `_current_mode`-style pattern used throughout this file, necessary because `build_agent()`
+caches one agent per mode across many queries and `FunctionTool.acall`'s `sync_to_async` executor
+thread does not propagate contextvars, so a module global is the only channel that reaches a tool
+closure from outside). It is read in exactly one place, `_inject_decision_precedent_context()`, called
+from `search_fn()` (ReAct route) and both of `direct_retriever.py`'s synthesis functions (which never
+touch the identifier themselves — they only call the already-confined injection function with
+`nodes`/`main_context_str`, neither of which carries project data).
+
+**This is the one deliberate, narrow exception to `backend/app/query_logic.py` and the bulk of
+`agent/orchestrator.py` otherwise remaining fully inert to project-derived data** — see "Workspace
+Project Reconciliation"'s own supersession note (above) and its Hard Constraints entry for the full
+history of why the broad inertness claim was retired rather than kept green by a naming trick, and why
+two AST-based structural tests (one per file) replaced the substring-grep check that used to prove it.
+`rag/router.py`, `services/calc_extraction.py`, and `agent/direct_retriever.py` in its entirety remain
+exactly as inert as before — confirmed by direct grep, not merely by intent.
+
+### `_inject_decision_precedent_context(nodes, main_context_str) -> (new_context_str, stage_outcome)`
+
+Appends a firm-precedent block when the query's resolved clauses (derived from `nodes`, the same
+chunks `context_nodes`/`sources` are built from) match any of the tenant's own canonical, current-
+edition decisions — a fast no-op otherwise, same insertion shape `_inject_state_schedule_context()`
+already established for NCC state variations. `stage_outcome` is `None` (Decision Retrieval isn't
+engaged for this query at all — no tenant context, or no resolved clauses to key off; NOT a failure,
+so no `decision_lookup` stage event is ever emitted for this case), `"completed"` (the lookup genuinely
+ran, matched or not), or `"failed"` (the lookup raised — logged loudly to stderr, `main_context_str`
+always returned unchanged; this layer is additive and non-binding by construction, never a reason to
+fail the user's answer). The ReAct route (`search_fn()`) deliberately discards the outcome — no separate
+stage event for that route, folded into `retrieval`'s own timing, matching the pre-existing `reranking`
+precedent for the same route.
+
+**The injected block** (`_DECISION_BLOCK_HEADER` + `_format_decision_block()`): one instruction
+paragraph ("informs, does not bind... reference one only via its exact `[decision:<id>]` marker...
+every normative requirement must still be supported by a normative clause citation above — a decision
+citation alone is never sufficient support for a normative claim") followed by one
+`[decision:<id>]`/question/firm-position/rationale block per `synthesis`-bucket decision.
+
+### The `[decision:<id>]` citation form
+
+Deliberately kept as a bracket citation (not a new delimiter) — bracket citations are the shape the
+model already follows reliably, and `SYSTEM_PROMPT`/the direct-retrieval format prompt already train on
+them. The real risk this creates: `citations.ts`'s `CITATION_SPAN_RE` and `MessageContent.tsx`'s
+`INLINE_RE` both match "any bracket containing a digit" (a UUID contains digits), so an unguarded
+`[decision:<id>]` span would render as `.clause-ref` and, on click, resolve to `not_in_sources` —
+Meridian's RED hallucination-signal notice, for a citation that is actually legitimate. Precisely
+inverted meaning, the worst failure mode this feature could have shipped.
+
+**Fixed with an early branch in both parsers, protected by a permanent regression test, not just the
+branch itself** — per explicit instruction, because "an early branch in two parsers is convention, and
+a future regex edit can silently undo it." `citations.ts`'s `parseCitationText()` checks the decision
+form first (`DECISION_CITATION_RE`); `MessageContent.tsx`'s exported `isDecisionCitation()` is the same
+early check. `resolveCitation()` has an explicit `if (parsed.kind === "decision")` branch (forced by a
+TypeScript discriminated union) that always returns `not_in_sources` rather than falling through to
+clause resolution — a decision citation is resolved separately, never through this function, via
+`resolveDecisionCitation(citationText, decisions)` (its own, parallel resolver, since a decision isn't
+a `SourceItem` and resolves only against the decisions attached to THAT answer's own `decisions.synthesis`
+bucket, never any other answer's). `frontend/lib/citations.decision-citation.test.mts` (Node's native
+TypeScript stripping + `node:test`, zero new dependency, matching this codebase's own convention) is
+the permanent structural guard — 6 tests, including one that walks `MessageContent.tsx`'s own source to
+confirm the guard precedes the generic `.clause-ref` class assignment, not just that the two happen to
+agree today.
+
+**Click-through**: `Chat.tsx`/`WorkspaceConversation.tsx`'s `handleCitationClick()` branches on
+`isDecisionCitation()` BEFORE calling `resolveCitation()` at all — resolving a decision id against
+`m.decisions?.synthesis` via `resolveDecisionCitation()` and opening
+`DecisionRecordDetailModal.tsx` (the first real frontend consumer of the pre-existing
+`getDecisionRecord()`/`getCardTransitionHistory("decision", id)` endpoints) rather than the PDF source
+viewer. An unresolvable/malformed id (the model garbling a UUID) is a safe, silent no-op on click — it
+renders as a styled-but-inert `.decision-ref` span, never the clause-citation path, never the
+hallucination notice. No live-usage rate for this exists yet (Phase 4 found zero instances across the
+live queries run so far) — a real rate needs production usage or a dedicated adversarial run, not
+invented here.
+
+### The anti-laundering check (`agent/normative_claim_check.py`)
+
+A deliberate heuristic, not ground truth — never auto-rewrites, never blocks the answer, only flags for
+visibility. `check_decision_only_normative_claims(answer_text) -> list[FlaggedSentence]` splits the
+answer into sentences and flags one only when it BOTH contains a `[decision:<id>]` citation AND a
+normative trigger word (`must`/`shall`/`is required`/`are required`/`required to`/`mandatory`) AND
+carries no OTHER (clause) citation in that same sentence — a decision citation and a normative
+assertion are fine together as long as a real clause citation is also present, or as long as they land
+in different sentences (the model explicitly rejecting a decision in one sentence while stating the
+real requirement in another, as the live-verified contradicting-decision example below does, correctly
+never flags). Runs in `query_logic.py` against the FULL, already-finalised answer text, after it
+streams — never before, never altering it either way. Flagged sentences are recorded in
+`outcome.instrumentation["normative_claim_flags"]` and logged loudly (`stderr`) when non-empty; a
+failure in the check itself is caught and logged, never surfaced as a query error.
+
+### SSE and stage event
+
+`"decisions"` SSE event (`query_logic.py`, same defensive `json.dumps()`-round-trip-before-yield pattern
+the Firm Precedent Register's `"precedent"` event already established) — the full four-bucket payload
+(`build_decisions_payload()`, `backend/app/decision_retrieval_store.py`), with batched author/approver
+display-name resolution and `created_at` converted to an ISO string at this presentation layer only.
+`"decision_lookup"` added to `agent/stage_events.py`'s closed `STAGE_IDS`, plus a `"failed"` transition
+scoped to a new `_FAILURE_CAPABLE_STAGES` allow-list (currently `{"decision_lookup"}` only) — per
+explicit instruction, the non-blocking contract ("a failed lookup must never fail the answer") and the
+fail-loud contract ("never swallowed silently") are NOT the same requirement: a failure is still loud
+in logs AND marks the stage event failed, it just never becomes an SSE `"error"`. `StageProgress.tsx`
+already treats any non-`"started"` transition as done, so "failed" renders identically to "completed" —
+correct, since the non-blocking contract means a failure must never visually alarm the user either.
+
+### The `--color-decision-block` token — a fifth, deliberately non-axis token
+
+The "Firm Precedent" answer-surface block uses a genuinely new colour token
+(`--color-decision-block`/`-subtle`/`-ink`, indigo), NOT `--color-precedent` (amber) and NOT
+`--color-normative` (pine). Confirmed explicitly before picking a value: a `decision_records` row isn't
+a corpus-trust value at all — it isn't a source in the corpus, it's a firm POSITION about a corpus
+source — so the Hard Constraint holding corpus trust at three values doesn't apply here; it simply
+isn't that axis. Indigo was chosen specifically because pine and amber were both already "heavily
+spoken for," and because it had to read as clearly distinct from the red hallucination signal at a
+glance — a real, reviewed design pass (hand-computed WCAG contrast: ~9.36:1 light / ~8.24:1 dark as
+text, both past the 4.5:1 floor; ~7.45:1 light / ~5.51:1 dark as a border, both past the 3:1 floor),
+documented in `globals.css`'s own header comment as never to be folded into the corpus-trust axis.
+Citations appearing INSIDE a decision's own rationale text keep their normal corpus-trust colours
+unchanged — this token is block-level container chrome only.
+
+### Frontend components (`frontend/components/decisionRetrieval/`)
+
+`DecisionPrecedentPanel.tsx` — the inline "Firm Precedent" section, rendering the `synthesis` bucket
+directly in the answer (clause anchors via the real `.clause-ref` class, since these ARE
+backend-verified `resolve_clause()` citations, same as calc-chain/review-queue anchor rendering) plus
+an expandable "N other firm positions" section for `additional`/`earlier_edition`/`needs_review`, each
+bucket explicitly labelled (`EarlierEditionNotice`/`NeedsReviewNotice` in `DecisionRetrievalBadges.tsx`)
+so a reader knows WHY a decision isn't reflected in the answer above, never just that it isn't.
+`DecisionRecordDetailModal.tsx` — click-to-open full record + transition history, a self-contained
+dialog (no shared generic Modal component exists in this codebase — every dialog is purpose-built, per
+`TermsGate.tsx`/`PdfViewerPanel.tsx`'s own established convention) with a simpler accessibility floor
+than `PdfViewerPanel.tsx`'s own multi-control trap, since this one is read-only with exactly one
+meaningful interactive target. Wired identically into both `Chat.tsx` and `WorkspaceConversation.tsx`
+(this codebase's established "chrome duplicated across both conversational surfaces" convention) — a
+real gap found along the way: `WorkspaceConversation.tsx` had never actually been wired for the Firm
+Precedent Register's own `"precedent"` event at all (pre-existing, unrelated to this feature); Decision
+Retrieval's own wiring was still built into both surfaces per this feature's own explicit scope,
+independent of that older, separate gap.
+
+**Not persisted into conversation history** — same accepted, named limitation the Firm Precedent
+Register already has: `dual_logging.py`'s persisted payload shape is untouched, so reloading a past
+conversation never re-shows a "Firm Precedent" panel for an earlier turn even if one appeared live.
+
+### Concise mode is excluded — a named, tracked gap, not silently absorbed
+
+`agent/orchestrator.py`'s `_run_concise_direct()` never calls `_inject_decision_precedent_context()` at
+all — a firm decision that would appear in standard/detailed mode silently vanishes in concise mode,
+with no indication to the user. Excluded deliberately (instrumenting `_run_concise_direct()` for this
+is its own, separately-scoped prompt), but explicitly named and golden-set-tracked rather than left to
+be rediscovered by luck — see `DR4` below, and note it is the IDENTICAL, previously-unremarked gap the
+Firm Precedent Register already has (confirmed structurally: that feature's own injection point is
+equally absent from the concise path) — one future instrumentation fix clears both at once.
+
+### Phase 4 — fixtures, live verification, and two found harness gaps (golden set NOT run this phase)
+
+Per explicit instruction, `scripts/run_evals.py` was not invoked this phase. Evidence instead comes from
+five real, permanent fixture decisions seeded into `pw-verify-test`
+(`_decision_retrieval_phase4_seed.py`) — agreeing (`734bc3be-df35-42d6-88ea-fe94ae50764c`), stricter
+(`a250430b-7c10-4ad2-a427-7665ba9c029d`), contradicting (`3023ff2e-b830-4678-8daa-7450e29087fd`),
+needs_review (`48309cf4-0a4b-4cdc-9008-5ff0e327c33a`, promoted canonical then flagged back), and
+earlier_edition (`8f2cbbff-050f-4bba-8106-c083e07b04f9`, anchor deliberately pinned to a stale
+`standard_version='2003'` — the ONLY way to construct this state, since `create_decision_record()`
+always pins the current edition and `decision_record_anchors` is append-only) — promoted via real
+`card_gate.transition()` calls with two genuinely distinct actors (same-card separation).
+
+**A real, previously-uncharacterized permanence finding, surfaced seeding these fixtures**: the
+throwaway reviewer account created for same-card separation turned out to be JUST AS PERMANENT as the
+`decision_records` rows it reviewed, for the identical structural reason — `card_transitions_append_only`
+rejects every `UPDATE`, including the `ON DELETE SET NULL` cascade a `delete_user()` call needs, once
+that account has a real, committed `card_transitions` row (confirmed live: a genuine 500 "Database error
+deleting user", not a script mistake). `_card_gate_phase2_live_check.py`'s own "auth.users rows ARE
+cleanly deletable" claim was only ever true because that script uses `transition()`'s `_conn`
+rollback-only seam, so no `card_transitions` row is ever actually committed there — a disposable seed
+script that commits real transitions, like this one, does not get that property. The throwaway account
+was left in place rather than retried; the seed script's own docstring was corrected to say so.
+
+**Live-verified** (`_decision_retrieval_phase4_verify.py`, direct calls to `lookup_canonical_decisions()`,
+no LLM): all five fixtures land in exactly their expected bucket. **Live-verified**
+(`_decision_retrieval_phase4_contradiction_check.py`, one real paid Sonnet call): a query resolving to
+the contradicting fixture's own clause produced an answer that correctly stated the real 60°C minimum,
+correctly cited the clause, cited the decision inline via `[decision:3023ff2e-...]`, and explicitly
+stated the firm position "directly contradicts the normative 60°C minimum... and must not be applied" —
+the anti-laundering check correctly did NOT fire, since the decision citation and the normative trigger
+word land in different sentences.
+
+**`evals/golden_set.jsonl` gained four `known_gap` cases (DR1–DR4)**, not `baseline_pass` — promotion
+requires an actual `scripts/run_evals.py` pass per this repo's established convention (`V2-1..V2-5`/
+`S5`/`CC1`), and none has run since these engine changes landed:
+- **DR1** — contradicting decision doesn't change the normative conclusion (the exact query live-
+  verified above).
+- **DR2** — a needs_review decision never reaches synthesis. **Found a real harness gap, reported
+  rather than built around**: `scripts/run_evals.py` has no "must not contain"-shaped assertion field —
+  it can only check that a response CONTAINS given strings, never that it is free of a specific
+  decision's content or citation. The structural proof (`_inject_decision_precedent_context()` reads
+  `result.synthesis` exclusively; `result.needs_review` is never referenced anywhere in that function)
+  stands in for what the harness itself cannot yet express.
+- **DR3** — a query whose clause has zero fixture overlap produces an answer identical in substance to
+  a Decision-Retrieval-free pipeline; the direct evidence behind "zero `baseline_pass` regressions" for
+  this query class.
+- **DR4** — the concise-mode exclusion above. **Found a second harness gap**: `--mode` is a run-level
+  flag applied uniformly to every case (see "Composer & Mode Contract"), not a per-case override, so
+  this property can only be meaningfully exercised by a dedicated `--mode concise` full run, never
+  mixed into a standard-mode run.
+
+**"Zero `baseline_pass` regressions" for the existing 24 pre-existing cases is structural, not merely
+observed**: `scripts/run_evals.py` never imports `query_logic.py` or calls
+`set_decision_lookup_context()` anywhere — it calls `answer_fast_path()`/`answer_multi_doc()`/
+`classify_query()` directly. `_current_decision_lookup_ctx` is therefore unconditionally `None` for
+every case the harness has ever run, and `_inject_decision_precedent_context()`'s first line returns
+`main_context_str` unchanged in that state — not "tested and looked fine," genuinely unreachable.
+
+**Malformed/unresolvable decision-id rate**: zero observed across every live query run this session
+(including the one in DR1's own live check). The frontend's fail-safe is structurally proven
+(`citations.decision-citation.test.mts`'s "rejects an unknown id" case), but a real production rate
+needs real usage or a deliberate adversarial run — not estimated here.
+
+**Anti-laundering false-positive rate**: `tests/test_normative_claim_check.py` (11 tests) proves no
+false positive on ordinary clause-only sentences, decision citations with no normative language, and
+clause+decision citations sharing a sentence. The one real live sample available (DR1's own
+contradicting-decision answer, which contains both a decision citation and the word "must" — just in
+different sentences) correctly did not flag — consistent with, not yet a statistically meaningful
+sample size for, a production false-positive rate.
+
+### A pre-existing, unrelated bug found (not fixed) while trying to produce a latency figure
+
+Chasing a real `decision_lookup` p50/p95 for the latency report above surfaced a genuine, previously-
+undiscovered defect in Response Animation (predates Decision Retrieval entirely, and affects every
+stage, not just this one): `query_logic.py`'s `_stream_direct()` and `_stream_agent_or_concise()` both
+correctly `yield SSEEvent("stage", ...)` to the client for every `StageEvent` they see, but neither ever
+appends that event to `outcome.instrumentation["stage_events"]` — so `compute_stage_timings_ms()` never
+receives anything beyond the `routing` stage (which reaches the log through a separate, earlier
+mechanism, `_pre_engine_stage_events`, that predates the engine call entirely). Confirmed by scanning
+every one of 228 `logs/query_log.jsonl` records ever written: not one `fast_path`/`agent`-route record
+has ever carried `retrieval`/`reranking`/`synthesis`/`decision_lookup` in `stage_timings_ms`, despite the
+live SSE stream itself carrying all of them correctly (proven directly in this feature's own Phase 3
+live check). **Flagged, not fixed** — it's a bug in an already-shipped, unrelated feature, out of this
+feature's own scope, and fixing it was not requested. Whoever picks this up next: the fix is
+`_stream_direct()`/`_stream_agent_or_concise()` appending each `StageEvent` to
+`outcome.instrumentation["stage_events"]` alongside the existing `yield`, not a redesign of the
+mechanism — but until it lands, NO stage other than `routing` has ever had, or can have, a real p50/p95
+computed from `query_log.jsonl`, for any route, not just this feature's own new stage.
 
 ---
 

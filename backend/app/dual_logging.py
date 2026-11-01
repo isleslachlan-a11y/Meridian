@@ -54,6 +54,13 @@ def log_completed_query(
     signature still works when called without a context (e.g. Streamlit pages,
     which never call log_completed_query directly, but for defensiveness).
 
+    user_id is relayed to pg_store.persist_query() as created_by (Conversation
+    ownership and visibility) -- CREATE-path only, same posture as project_id.
+    A genuinely new conversation is rejected by Postgres
+    (conversations_created_by_guard, 0016_conversations_ownership.sql) if
+    user_id is ever empty/None here -- this function does not itself guard
+    against that, the DB trigger is the actual enforcement.
+
     project_id (Workspace project reconciliation Phase 4) is relayed
     straight through to pg_store.persist_query() -- CREATE-path only, same
     as that function's own contract -- and nowhere else in this function.
@@ -96,6 +103,7 @@ def log_completed_query(
             "input": None, "output": None, "cache_read": None, "cache_write": None,
         },
         stage_timings_ms=compute_stage_timings_ms(inst.get("stage_events") or []),
+        decision_ids_surfaced=list((inst.get("decisions_surfaced") or {}).keys()),
         error=outcome.error,
     )
     log_query(record)
@@ -155,6 +163,7 @@ def log_completed_query(
             assistant_content=outcome.display_response,
             payload=payload,
             project_id=project_id,
+            created_by=user_id,
         )
     except Exception as exc:
         record_persistence_failure(

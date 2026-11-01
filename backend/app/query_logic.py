@@ -27,6 +27,7 @@ from agent.orchestrator import (
     get_query_instrumentation,
     reset_query_instrumentation,
     run_query,
+    set_decision_lookup_context,
     set_retrieval_mode,
 )
 from agent.stage_events import StageEvent
@@ -462,6 +463,7 @@ def process_query(
     binding: object | None = None,
     tenant_id: str | None = None,
     corpus_watermark: bool = False,
+    decision_ranking_context: dict | None = None,
 ) -> Generator[SSEEvent, None, None]:
     """Drives one query end-to-end and yields SSEEvents for the SSE router to
     forward. The caller creates ``outcome = QueryOutcome(query_id=...)`` and
@@ -487,6 +489,25 @@ def process_query(
     a live stream -- see CLAUDE.md's "Answer Surface Chrome" section, Signal
     A, for the gap this closes and why it must never be hover-gated or
     dismissible once rendered.
+
+    decision_ranking_context (Decision Retrieval): the CURRENT query's own
+    project attributes (client_id/ncc_building_classes/climate_zone/
+    jurisdiction), already resolved by routers/query.py via get_project() --
+    this function never re-queries or extends what it does with it. Passed
+    straight through to agent.orchestrator.set_decision_lookup_context()
+    (alongside tenant_id) BEFORE dispatching to answer_fast_path()/
+    answer_multi_doc()/run_query() -- never as an argument to any of those
+    three, the same module-global-context-then-call pattern set_retrieval_
+    mode()/_current_mode already use, for the identical reason (those
+    functions are entry points into a route whose actual synthesis-context-
+    building happens several calls deeper, inside code that cannot receive
+    a new parameter without changing every intermediate signature). See
+    tests/test_project_id_inertness.py's TestDecisionRankingContextNever
+    ReachesRetrievalRoutingOrSynthesis and CLAUDE.md's "Decision Retrieval"
+    section for the full boundary this maintains: project data may reach
+    ONLY the decision-lookup injection point inside direct_retriever.py/
+    orchestrator.py, never retrieval, reranking, routing, or the synthesis
+    of normative content itself.
     """
     start_time = time.perf_counter()
 
@@ -495,6 +516,7 @@ def process_query(
     outcome.detected_standards = context["detected_standards"]
 
     set_retrieval_mode(mode)
+    set_decision_lookup_context(tenant_id, decision_ranking_context)
 
     # Response animation: "routing" (classify_query()'s real Haiku call) is
     # the one stage that happens before any engine call resets the shared
@@ -691,6 +713,66 @@ def process_query(
     sources_payload = build_sources_payload(outcome.instrumentation)
     yield SSEEvent("sources", {"sources": sources_payload})
     yield SSEEvent("calculation", {"calculations": outcome.instrumentation.get("calculations", [])})
+
+    # Decision Retrieval -- "decisions" event, carrying the four-bucket
+    # payload (synthesis/additional/earlier_edition/needs_review) built
+    # from decisions_surfaced instrumentation (populated by agent/
+    # orchestrator.py's _inject_decision_precedent_context() during
+    # synthesis, Phase 2). Emitted only when something was actually
+    # surfaced -- never an empty-shell event for the common case where no
+    # decisions matched. Own try/except with an inline json.dumps() round-
+    # trip BEFORE yielding, same defensive shape the Firm Precedent
+    # Register block below already established (a non-JSON-safe field here
+    # must never escape this block and take "done" down with it -- that
+    # exact failure mode was hit and fixed once already for precedent
+    # rows' created_at, see that block's own comment).
+    if outcome.instrumentation.get("decisions_surfaced"):
+        try:
+            import json as _json  # noqa: PLC0415
+
+            from backend.app.decision_retrieval_store import build_decisions_payload  # noqa: PLC0415
+
+            decisions_payload = build_decisions_payload(outcome.instrumentation["decisions_surfaced"])
+            event_data = {"decisions": decisions_payload}
+            _json.dumps(event_data)
+            yield SSEEvent("decisions", event_data)
+        except Exception as exc:
+            print(
+                f"[decision_retrieval] building the 'decisions' SSE payload failed for "
+                f"query_id={outcome.query_id!r}: {exc}. Answer proceeds unaffected -- no "
+                f"'decisions' event emitted this turn.",
+                file=sys.stderr,
+            )
+
+    # Decision Retrieval -- anti-laundering structural check. Runs against
+    # the FULL, already-finalised answer text (same timing as
+    # build_sources_payload() above) -- never before the answer is complete,
+    # never altering it either way. A heuristic, not ground truth (see
+    # agent/normative_claim_check.py's own docstring) -- flagged sentences
+    # are recorded for Phase 4's golden-set false-positive-rate reporting
+    # and logged loudly when non-empty, never auto-rewritten, never
+    # withheld from the client, never a reason to fail the query.
+    if outcome.instrumentation.get("decisions_surfaced"):
+        try:
+            from agent.normative_claim_check import check_decision_only_normative_claims  # noqa: PLC0415
+
+            flagged = check_decision_only_normative_claims(outcome.display_response or "")
+            outcome.instrumentation["normative_claim_flags"] = [
+                {"sentence": f.sentence, "decision_ids": f.decision_ids} for f in flagged
+            ]
+            if flagged:
+                print(
+                    f"[decision_retrieval] normative-claim check flagged {len(flagged)} "
+                    f"sentence(s) for query_id={outcome.query_id!r} supported only by a "
+                    f"decision citation: {[f.sentence for f in flagged]}",
+                    file=sys.stderr,
+                )
+        except Exception as exc:
+            print(
+                f"[decision_retrieval] normative-claim check itself failed for "
+                f"query_id={outcome.query_id!r}: {exc}. Answer proceeds unaffected.",
+                file=sys.stderr,
+            )
 
     # Firm Precedent Register (demo-tier) -- additive, non-blocking. Emitted
     # as its own event, after the answer stream and "sources"/"calculation"

@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { getProfile, listTenantMembers, updateTenantMemberCapabilities } from "@/lib/api";
+import type { TenantMember, TenantMemberCapabilityUpdate } from "@/lib/types";
 import ThemeToggle from "./ThemeToggle";
 import FooterPopoverButton from "./FooterPopoverButton";
 
@@ -20,28 +23,125 @@ import FooterPopoverButton from "./FooterPopoverButton";
 // relocating the existing, already-functional control to its one
 // remaining home.
 //
-// Deliberately just one section: no Usage/Billing stubs are added (none
-// were asked for), but the section is its own self-contained block so a
-// future section can be added as a sibling without reworking this
-// component. The mode selector (concise/standard/detailed) does not live
-// here -- see the Mode Control fix's own Phase 6.
+// Promotion gate (card_gate.py), Phase 4: "Team capabilities" is the second
+// sibling section this component was explicitly built to accept (see the
+// comment above) -- confirming that design intent, not reworking it.
+// Admin-only, gated the same way document-intake/page.tsx and
+// AccountFooterPopover.tsx's own "Corpus Access" section already gate
+// admin-only content: fetch getProfile() once, compare role === "admin",
+// fail closed (hidden) on any fetch error, plain {isAdmin && (...)} guard.
+// A "minimal settings panel," per this feature's own explicit spec, not a
+// full admin portal -- inline checkboxes, no separate page, no bulk actions.
 export default function SettingsFooterPopover({ expanded }: { expanded: boolean }) {
   return (
     <FooterPopoverButton
       expanded={expanded}
       label="Settings"
       panelAriaLabel="Settings"
-      panelWidthClassName="w-56"
+      panelWidthClassName="w-72"
       icon={<SettingsIcon />}
       renderPanel={() => (
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-muted mb-2">
-            Appearance
-          </p>
-          <ThemeToggle />
+        <div className="flex flex-col gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-text-muted mb-2">
+              Appearance
+            </p>
+            <ThemeToggle />
+          </div>
+          <TeamCapabilitiesSection />
         </div>
       )}
     />
+  );
+}
+
+function TeamCapabilitiesSection() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [members, setMembers] = useState<TenantMember[] | null>(null);
+  const [error, setError] = useState("");
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    getProfile()
+      .then((p) => setIsAdmin(p.role === "admin"))
+      .catch(() => setIsAdmin(false))
+      .finally(() => setChecked(true));
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    listTenantMembers()
+      .then(setMembers)
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+  }, [isAdmin]);
+
+  // Nothing renders at all for a non-admin -- not a disabled/greyed section,
+  // since a non-admin has no legitimate reason to know this control exists.
+  if (!checked || !isAdmin) return null;
+
+  async function toggle(member: TenantMember, field: "can_review" | "can_approve") {
+    setSavingUserId(member.user_id);
+    setError("");
+    try {
+      const body: TenantMemberCapabilityUpdate =
+        field === "can_review"
+          ? { can_review: !member.can_review }
+          : { can_approve: !member.can_approve };
+      const updated = await updateTenantMemberCapabilities(member.user_id, body);
+      setMembers((prev) => (prev ?? []).map((m) => (m.user_id === updated.user_id ? updated : m)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingUserId(null);
+    }
+  }
+
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-widest text-text-muted mb-1.5">
+        Team capabilities
+      </p>
+      {error && <p className="text-xs text-error mb-1.5">{error}</p>}
+      {members === null && !error && <p className="text-xs text-text-muted">Loading…</p>}
+      {members !== null && members.length === 0 && (
+        <p className="text-xs text-text-muted">No other members yet.</p>
+      )}
+      {members !== null && members.length > 0 && (
+        <div className="border border-rule rounded divide-y divide-rule">
+          {members.map((m) => (
+            <div key={m.user_id} className="px-2 py-1.5 flex items-center justify-between gap-2">
+              <span
+                className="text-xs text-text-primary truncate"
+                title={m.display_name ?? "Unattributed"}
+              >
+                {m.display_name ?? m.initials ?? "Unattributed"}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="flex items-center gap-1 text-xs text-text-muted">
+                  <input
+                    type="checkbox"
+                    checked={m.can_review}
+                    disabled={savingUserId === m.user_id}
+                    onChange={() => void toggle(m, "can_review")}
+                  />
+                  Review
+                </label>
+                <label className="flex items-center gap-1 text-xs text-text-muted">
+                  <input
+                    type="checkbox"
+                    checked={m.can_approve}
+                    disabled={savingUserId === m.user_id}
+                    onChange={() => void toggle(m, "can_approve")}
+                  />
+                  Approve
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

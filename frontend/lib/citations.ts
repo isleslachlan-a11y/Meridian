@@ -120,7 +120,18 @@ function resolveDocumentId(name: string, knownIds: string[]): string | null {
 
 export type ParsedCitation =
   | { kind: "clause"; standard: string; clause_id: string }
-  | { kind: "table"; standard: string; table_ref: string };
+  | { kind: "table"; standard: string; table_ref: string }
+  | { kind: "decision"; id: string };
+
+// Decision Retrieval -- "[decision:<uuid>]". A bracket containing a UUID
+// ALSO matches CITATION_SPAN_RE/MessageContent.tsx's own INLINE_RE (both
+// are "any bracket with a digit in it" -- a UUID contains digits), so this
+// form MUST be recognised and routed away from clause/table parsing before
+// either of those generic matchers gets a chance to treat it as one -- see
+// parseCitationText()'s own ordering below, and
+// citations.decision-citation.test.mts for the permanent regression proof
+// that this never regresses into the hallucination-notice failure mode.
+const DECISION_CITATION_RE = /^decision:([A-Za-z0-9-]+)$/;
 
 /**
  * Parse "[Standard Name [Table N[,]] Cl. X.Y.Z]" into
@@ -138,12 +149,22 @@ export type ParsedCitation =
  * SourceItem.text_snippet in resolveCitation, not clause_id -- see this
  * module's header comment for why.
  *
- * Returns null only when neither shape parses (e.g. no "Cl." and no
- * "Table" token at all -- not a citation this resolver understands).
+ * Checked FIRST, before either of the above: { kind: "decision", id } for
+ * the closed "[decision:<id>]" form (Decision Retrieval) -- see
+ * DECISION_CITATION_RE's own comment for why this ordering is load-bearing,
+ * not incidental.
+ *
+ * Returns null only when none of the three shapes parse (not a citation
+ * this resolver understands).
  */
 export function parseCitationText(text: string): ParsedCitation | null {
   // Strip surrounding brackets if present
   const inner = text.replace(/^\[|\]$/g, "").trim();
+
+  const decisionMatch = inner.match(DECISION_CITATION_RE);
+  if (decisionMatch) {
+    return { kind: "decision", id: decisionMatch[1] };
+  }
 
   const clIndex = inner.indexOf(" Cl. ");
   if (clIndex !== -1) {
@@ -205,6 +226,17 @@ export function resolveCitation(
     return resolveTableCitation(parsed.standard, parsed.table_ref, sources, knownIds);
   }
 
+  if (parsed.kind === "decision") {
+    // A decision citation can NEVER resolve as a clause citation -- this
+    // branch exists so that guarantee holds by construction (TypeScript's
+    // discriminated union forces every ParsedCitation.kind to be handled
+    // here), not merely because callers are expected to route kind==
+    // "decision" to resolveDecisionCitation() before reaching this
+    // function. See this module's header comment and
+    // citations.decision-citation.test.mts.
+    return { ok: false, reason: "not_in_sources", standard: `decision:${parsed.id}`, clause_id: "" };
+  }
+
   const { standard, clause_id } = parsed;
   const document_id = resolveDocumentId(standard, knownIds);
 
@@ -243,6 +275,49 @@ export function resolveCitation(
   };
 }
 
+// ── Decision citations -- a genuinely separate resolution path ─────────────
+//
+// Deliberately NOT folded into resolveCitation()/CitationResolveResult
+// above: a decision is not a SourceItem (no page/bbox/is_table -- none of
+// the positional machinery clause/table citations need applies), and "a
+// decision citation resolves only against the decisions supplied in THAT
+// REQUEST'S OWN block" (the originating prompt's own explicit rule) means
+// the candidate set is never `sources`, it's whatever decisions list the
+// answer's own "decisions" SSE event carried (Phase 3 wires the live data;
+// this function is the pure resolution logic, callable and testable today
+// with any decisions array).
+
+export interface DecisionCitationItem {
+  id: string;
+  question: string;
+  decision: string;
+}
+
+export type DecisionCitationResolveResult =
+  | { ok: true; decision: DecisionCitationItem }
+  | { ok: false; id: string };
+
+/**
+ * Resolve a "[decision:<id>]" citation against the decisions attached to
+ * THIS answer only -- an id not present in `decisions` is unresolved,
+ * rendered as such, never treated as a clause citation and never silently
+ * matched against some other answer's decisions.
+ */
+export function resolveDecisionCitation(
+  citationText: string,
+  decisions: DecisionCitationItem[],
+): DecisionCitationResolveResult {
+  const parsed = parseCitationText(citationText);
+  if (!parsed || parsed.kind !== "decision") {
+    return { ok: false, id: citationText };
+  }
+  const decision = decisions.find((d) => d.id === parsed.id);
+  if (!decision) {
+    return { ok: false, id: parsed.id };
+  }
+  return { ok: true, decision };
+}
+
 /**
  * Resolve a bare "Table <ref>" citation (no clause number -- see
  * parseCitationText). Matches table_ref against the candidate source's own
@@ -252,6 +327,62 @@ export function resolveCitation(
  * returned result is a display string ("Table A1"), not a real corpus
  * clause_id -- PdfViewerPanel only ever uses it for display text.
  */
+// ── Decision records: extract every RESOLVED citation from an answer ───────
+//
+// Same bracket-with-a-digit detection MessageContent.tsx uses to find
+// citation spans for rendering (duplicated here rather than importing from
+// that component, since it's a rendering component and this is a citation
+// concern independent of rendering -- keeps MessageContent.tsx's own diff at
+// zero for this feature).
+const CITATION_SPAN_RE = /\[[^\]]*\d[^\]]*\]/g;
+
+/**
+ * Scan an answer's raw text for every inline citation, resolve each against
+ * `sources`, and return one {document_id, clause_ref} per citation that
+ * resolved to a real SourceItem -- "resolved" here means `ok: true` OR
+ * `reason: "no_position"` (both carry a matched SourceItem), deliberately
+ * EXCLUDING only `not_in_sources`. This is NOT the same bar as `ok: true`
+ * alone: a table-only clause (bbox null) is `no_position`, not `ok`, but is
+ * still a legitimate, admissible decision anchor -- see
+ * decision_record_store.py's resolve_anchor() and 0018_decision_records.sql's
+ * own header for why bbox is deliberately optional for anchor admissibility
+ * (the calc_steps_normative_requires_binding precedent: a resolved-but-no-
+ * bbox clause, e.g. a grease-arrestor sizing table, is exactly the kind of
+ * clause a real firm decision anchors to).
+ *
+ * Always reads `document_id`/`clause_ref` off the matched SourceItem itself
+ * (`result.source`), never off `result.highlight.clause_id`/`result.clause_id`
+ * -- for a bare table citation ("[AS 1668.2-2012 Table A1]"), those are a
+ * DISPLAY string ("Table A1"), not the real corpus clause_id the table's
+ * SourceItem actually carries (which anchors to the enclosing clause, e.g.
+ * "A") -- see resolveTableCitation()'s own comment below. Sending the
+ * display string as clause_ref to the backend would fail to resolve.
+ *
+ * Deduplicated by (document_id, clause_ref) -- the same clause cited twice
+ * in one answer produces one anchor, not two.
+ */
+export function extractResolvedAnchors(
+  text: string,
+  sources: SourceItem[],
+): Array<{ document_id: string; clause_ref: string }> {
+  const seen = new Set<string>();
+  const anchors: Array<{ document_id: string; clause_ref: string }> = [];
+
+  for (const match of text.matchAll(CITATION_SPAN_RE)) {
+    const result = resolveCitation(match[0], sources);
+    if (result.ok || result.reason === "no_position") {
+      const { document_id, clause_id } = result.source;
+      const key = `${document_id}::${clause_id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        anchors.push({ document_id, clause_ref: clause_id });
+      }
+    }
+  }
+
+  return anchors;
+}
+
 function resolveTableCitation(
   standard: string,
   table_ref: string,

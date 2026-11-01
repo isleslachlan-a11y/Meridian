@@ -7,6 +7,7 @@ import type { ProjectRecord } from "@/lib/types";
 import ProjectContextForm from "@/components/workspace/ProjectContextForm";
 import WorkspaceConversation from "@/components/workspace/WorkspaceConversation";
 import DecisionsList from "@/components/workspace/DecisionsList";
+import DecisionRecordsList from "@/components/workspace/DecisionRecordsList";
 import ProjectHistoryPanel from "@/components/workspace/ProjectHistoryPanel";
 
 // Per-project view. Project context editing landed in Phase 1; the
@@ -16,11 +17,17 @@ import ProjectHistoryPanel from "@/components/workspace/ProjectHistoryPanel";
 // decision-capture affordance saves one, so the sidebar DecisionsList
 // (a separate component subtree) refetches without prop-drilling decision
 // state both ways.
+//
+// decisionRecordsRefreshKey is the SAME pattern, deliberately kept as its
+// own separate piece of state -- for DecisionRecordsList (clause-anchored
+// decision_records, a distinct feature from decisions.json-backed
+// DecisionsList above; see lib/types.ts's DecisionRecord* header comment).
 export default function WorkspaceProjectPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [error, setError] = useState("");
   const [decisionsRefreshKey, setDecisionsRefreshKey] = useState(0);
+  const [decisionRecordsRefreshKey, setDecisionRecordsRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,12 +83,14 @@ export default function WorkspaceProjectPage() {
           <ProjectContextForm project={project} />
         </div>
         <DecisionsList projectId={project.id} refreshKey={decisionsRefreshKey} />
+        <DecisionRecordsList projectId={project.id} refreshKey={decisionRecordsRefreshKey} />
         <ProjectHistoryPanel projectId={project.id} />
       </div>
       <WorkspaceConversation
         key={project.id}
         project={project}
         onDecisionSaved={() => setDecisionsRefreshKey((k) => k + 1)}
+        onDecisionRecordSaved={() => setDecisionRecordsRefreshKey((k) => k + 1)}
       />
     </div>
   );

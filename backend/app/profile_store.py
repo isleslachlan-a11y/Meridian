@@ -184,3 +184,70 @@ def record_terms_acceptance(user_id: str) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def compute_initials(display_name: str | None) -> str | None:
+    """Server-side initials derivation -- moved here from
+    backend/app/routers/me.py (Account & Settings Chrome Rework, where it
+    was originally added for the caller's own avatar) so it can be shared
+    with Conversation ownership and visibility's author-attribution
+    display, which needs to derive initials for OTHER users, not just the
+    request's own caller. Single source of truth for both call sites now.
+
+    Two characters maximum. None if there is no display name to derive
+    from -- never a fabricated fallback (e.g. derived from email or
+    organisation name instead).
+
+    First letter of the first word + first letter of the last word when
+    there's more than one word; the first (up to) two letters of the word
+    itself when there's exactly one. Always uppercased.
+    """
+    if not display_name:
+        return None
+    words = display_name.split()
+    if not words:
+        return None
+    if len(words) == 1:
+        return words[0][:2].upper()
+    return (words[0][0] + words[-1][0]).upper()
+
+
+def get_display_names(user_ids: list[str]) -> dict[str, str | None]:
+    """Best-effort display name for each of the given user ids, read from
+    auth.users.raw_user_meta_data -- the same underlying column a JWT's
+    user_metadata claim is generated from (see
+    routers/me.py's _extract_display_name(), which reads it from the
+    CALLER's own JWT; this function reads it directly from Postgres for
+    ARBITRARY other users, since there is no JWT for anyone but the current
+    caller to decode).
+
+    Checks both "full_name" and "name", same as _extract_display_name() --
+    neither Supabase nor this project's invite process enforces a single
+    convention. Returns None (never a fabricated fallback) for a user_id
+    with no matching key, no auth.users row at all, or an empty list of
+    user_ids. Conversation ownership and visibility's own "threads with no
+    recorded author display as unattributed rather than inventing one" rule
+    depends on this never guessing.
+    """
+    if not user_ids:
+        return {}
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id::text, raw_user_meta_data FROM auth.users WHERE id = ANY(%s::uuid[])",
+                (user_ids,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    result: dict[str, str | None] = {uid: None for uid in user_ids}
+    for row in rows:
+        meta = row["raw_user_meta_data"] or {}
+        for key in ("full_name", "name"):
+            value = meta.get(key)
+            if isinstance(value, str) and value.strip():
+                result[row["id"]] = value.strip()
+                break
+    return result

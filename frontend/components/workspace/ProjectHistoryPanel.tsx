@@ -68,11 +68,26 @@ export default function ProjectHistoryPanel({ projectId }: { projectId: string }
           <ul className="flex flex-col gap-1">
             {conversations!.map((c) => (
               <li key={c.id}>
+                {/* Every project-attached conversation is visibility='tenant'
+                    by construction (persist_query()'s create-path rule), so
+                    every conversation here is already readable by the whole
+                    tenant -- this only ever needs an author badge, never a
+                    lock icon (there is no private state to represent on this
+                    list). Unowned rows show initials, never a fabricated
+                    name, matching HistorySection.tsx's own convention. */}
                 <Link
                   href={`/chat/${c.id}`}
-                  className="block rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-cream transition-colors truncate"
+                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-cream transition-colors"
                 >
-                  {c.title || "Untitled query"}
+                  <span className="truncate">{c.title || "Untitled query"}</span>
+                  {!c.is_owner && (
+                    <span
+                      className="shrink-0 text-xs text-muted"
+                      title={c.author_display_name ?? "Unattributed"}
+                    >
+                      {c.author_initials ?? "—"}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

@@ -34,7 +34,7 @@ Anthropic's model deprecation page before assuming any ID here is permanent.
   `(mode, role)` pair, all three modes, both roles -- startup validation
   enforces completeness.
 - `FIXED_ROLE_MODELS` -- mode-INVARIANT roles (`QUERY_CLASSIFIER`,
-  `EXTRACTION`, `KNOWLEDGE_CARD_EXTRACTION`, `HYDE`). `resolve_model()` still
+  `EXTRACTION`, `KNOWLEDGE_CARD_EXTRACTION`, `HYDE`, `REVIEW_DRAFTING`). `resolve_model()` still
   validates `mode` for these (an unknown mode always raises, regardless of
   role), but the mode value plays no part in resolution.
 
@@ -85,6 +85,7 @@ class ModelRole(Enum):
     EXTRACTION = "extraction"
     KNOWLEDGE_CARD_EXTRACTION = "knowledge_card_extraction"
     HYDE = "hyde"
+    REVIEW_DRAFTING = "review_drafting"
 
 
 MODES: tuple[str, ...] = ("concise", "standard", "detailed")
@@ -120,9 +121,16 @@ ACCEPTS_SAMPLING_PARAMS: dict[str, bool] = {
 # (rag/router.py's routing classification, services/calc_extraction.py's
 # structured tool-call extraction) -- see CLAUDE.md's "Model Registry"
 # section for why removing temperature=0 there was explicitly rejected
-# rather than attempted in this pass.
+# rather than attempted in this pass. REVIEW_DRAFTING (services/
+# calc_review_drafting.py, Review Capture) joined this set for the same
+# reason EXTRACTION did: it is a structured tool-call output (question/
+# decision/rationale via a fixed schema), not free prose, and its own
+# call site raises on a second consecutive malformed response rather than
+# retrying indefinitely -- deterministic tool-shape output makes that
+# retry meaningful (a genuinely malformed call is more likely to be a real
+# problem, not sampling noise), same reasoning as EXTRACTION.
 DETERMINISTIC_SAMPLING_ROLES: frozenset[ModelRole] = frozenset(
-    {ModelRole.QUERY_CLASSIFIER, ModelRole.EXTRACTION}
+    {ModelRole.QUERY_CLASSIFIER, ModelRole.EXTRACTION, ModelRole.REVIEW_DRAFTING}
 )
 
 # ── Mode-dependent synthesis roles ──────────────────────────────────────────
@@ -165,6 +173,16 @@ FIXED_ROLE_MODELS: dict[ModelRole, str] = {
     # (Phase 5) targeting HYDE therefore only takes effect on the next
     # process restart, never mid-session -- documented, not a bug.
     ModelRole.HYDE: "sonnet-4-6",
+    # services/calc_review_drafting.py -- Review Capture's "draft a decision
+    # from this review comment" call. Deliberately NOT merged with EXTRACTION
+    # despite both being Haiku structured-tool-call roles: EXTRACTION parses
+    # existing NL into calculator params (a narrow, closed value space);
+    # REVIEW_DRAFTING generates new prose (question/decision/rationale text)
+    # from a comment plus chain context -- an unrelated job that happens to
+    # share "the model reads text and returns structured output" as a shape,
+    # same "two roles, one shared word, kept separate" reasoning
+    # KNOWLEDGE_CARD_EXTRACTION's own comment above already gives.
+    ModelRole.REVIEW_DRAFTING: "haiku-4-5",
 }
 
 
@@ -348,8 +366,8 @@ _validate_registry()
 #     MERIDIAN_MODEL__{MODE}__{ROLE}, e.g.
 #     MERIDIAN_MODEL__DETAILED__REACT_SYNTHESIS=opus-5
 #   Fixed role (QUERY_CLASSIFIER, EXTRACTION, KNOWLEDGE_CARD_EXTRACTION,
-#   HYDE) -- no mode segment, since mode plays no part in resolving a fixed
-#   role and requiring one would be misleading:
+#   HYDE, REVIEW_DRAFTING) -- no mode segment, since mode plays no part in
+#   resolving a fixed role and requiring one would be misleading:
 #     MERIDIAN_MODEL__{ROLE}, e.g. MERIDIAN_MODEL__QUERY_CLASSIFIER=sonnet-4-6
 #
 # HYDE is resolved at rag/indexer.py's IMPORT TIME (see FIXED_ROLE_MODELS'

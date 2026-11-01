@@ -104,6 +104,7 @@ export type SSEEventName =
   | "calc_extraction"
   | "calc_offer"
   | "precedent"
+  | "decisions"
   | "done"
   | "error";
 
@@ -114,10 +115,12 @@ export type SSEEventName =
 // unrecognised value cannot reach the client (query_logic.py raises at
 // StageEvent construction time), so this stays a plain `string` rather
 // than a literal union that would need to be kept in lockstep with a
-// Python frozenset by hand.
+// Python frozenset by hand. "failed" (Decision Retrieval) is likewise
+// real on the Python side only for stage="decision_lookup" -- not
+// re-validated here for the identical reason.
 export interface StageEventData {
   stage: string;
-  transition: "started" | "completed";
+  transition: "started" | "completed" | "failed";
   ts_ms: number;
 }
 
@@ -275,6 +278,146 @@ export interface DecisionCreateBody {
   citations?: string[];
 }
 
+// Decision records -- clause-anchored firm decisions (backend/app/
+// decision_record_store.py, routers/decision_records.py, /decision-records).
+// Deliberately named DecisionRecord* throughout, never reusing "Decision"/
+// "DecisionRecord" bare (both already taken above by the older, unrelated
+// project-scoped decision-capture feature) -- see 0018_decision_records.sql's
+// own migration header for the full naming-collision history with that
+// feature AND with the separate Firm Precedent Register (PrecedentRecord
+// below, public.decisions).
+export type DecisionRecordSourceKind =
+  | "manual"
+  | "chat_answer"
+  | "review_comment"
+  | "calc_snapshot";
+
+export interface DecisionRecordAnchorInput {
+  document_id: string;
+  clause_ref: string;
+}
+
+export interface DecisionRecordAnchor {
+  id: string;
+  decision_id: string;
+  corpus_document_id: string;
+  document_id: string;
+  clause_ref: string;
+  standard_version: string;
+  created_at: string;
+}
+
+export interface DecisionRecordCreateBody {
+  project_id?: string | null;
+  question: string;
+  decision: string;
+  rationale: string;
+  source_kind?: DecisionRecordSourceKind;
+  source_ref?: string | null;
+  drafted_by_model?: boolean;
+  anchors?: DecisionRecordAnchorInput[];
+}
+
+export interface DecisionRecordUpdateBody {
+  question?: string;
+  decision?: string;
+  rationale?: string;
+}
+
+// Promotion gate (card_gate.py) -- the closed 6-value status machine. Kept
+// here, not re-derived, since DecisionRecordSummary.status is typed against
+// it directly.
+export type CardStatus =
+  | "candidate"
+  | "reviewed"
+  | "canonical"
+  | "needs_review"
+  | "superseded"
+  | "rejected";
+
+export interface DecisionRecordSummary {
+  id: string;
+  tenant_id: string;
+  project_id: string | null;
+  question: string;
+  decision: string;
+  rationale: string;
+  author_id: string | null;
+  trust_tier: string;
+  source_origin: string;
+  status: CardStatus;
+  source_kind: DecisionRecordSourceKind;
+  source_ref: string | null;
+  drafted_by_model: boolean;
+  superseded_by: string | null;
+  created_at: string;
+  // Whether the CURRENT caller authored this record -- drives "can I edit"
+  // in the frontend, same shape as pg_store's is_owner for conversations.
+  is_author: boolean;
+}
+
+export interface DecisionRecordDetail extends DecisionRecordSummary {
+  anchors: DecisionRecordAnchor[];
+}
+
+// Promotion gate -- card_gate.py / routers/cards.py / routers/tenant_members.py
+// (Phase 4). Named CardTransition*/TenantMember* throughout -- no collision
+// risk with the DecisionRecord*/Decision* names above, different concern
+// entirely (status transitions and capabilities, not the card content itself).
+
+export type CardKind = "decision" | "calc_snapshot";
+export type ActorKind = "user" | "system";
+
+export interface CardTransitionRequest {
+  to_status: CardStatus;
+  note?: string | null;
+  // Required for, and only for, to_status === "superseded".
+  successor_card_id?: string | null;
+}
+
+export interface CardTransitionResult {
+  card: DecisionRecordDetail;
+  transition_id: string;
+  from_status: CardStatus;
+  to_status: CardStatus;
+}
+
+export interface TransitionHistoryItem {
+  id: string;
+  tenant_id: string;
+  card_kind: CardKind;
+  card_id: string;
+  from_status: CardStatus;
+  to_status: CardStatus;
+  actor_kind: ActorKind;
+  actor_id: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+// GET /review-queue's shape -- DecisionRecordDetail (anchors included) plus
+// batch-resolved author display info, so the review queue UI never needs a
+// per-card follow-up fetch.
+export interface ReviewQueueItem extends DecisionRecordDetail {
+  author_display_name: string | null;
+  author_initials: string | null;
+}
+
+export interface TenantMember {
+  user_id: string;
+  tenant_id: string;
+  role: string;
+  can_review: boolean;
+  can_approve: boolean;
+  display_name: string | null;
+  initials: string | null;
+}
+
+export interface TenantMemberCapabilityUpdate {
+  can_review?: boolean;
+  can_approve?: boolean;
+}
+
 // Mirrors backend/app/conversations_store.py's record shape (Prompt 29
 // Phase 4 -- project-scoped conversation history).
 export interface MessageRecord {
@@ -356,6 +499,9 @@ export interface DrawingSearchParams {
 // client-driven store (conversations_store.py) -- the two persistence
 // layers are intentionally separate (see CLAUDE.md's "Conversation
 // Persistence" section), not two views onto the same data.
+// Conversation ownership and visibility (Phase 4).
+export type ConversationVisibility = "private" | "tenant";
+
 export interface ConversationSummary {
   id: string;
   title: string;
@@ -367,6 +513,21 @@ export interface ConversationSummary {
   // every existing conversation -- nothing writes a real value yet (that's
   // Phase 4). Render conditionally; never fabricate a value when absent.
   project_id: string | null;
+  // Conversation ownership and visibility (Phase 4). created_by is null for
+  // a grandfathered, pre-attribution conversation -- see
+  // author_display_name below, never inferred from this field alone.
+  created_by: string | null;
+  visibility: ConversationVisibility;
+  // Whether the CURRENT caller may write to / change the visibility of
+  // this thread -- mirrors backend/app/pg_store.py's
+  // assert_conversation_owner() permission rule exactly (true for the real
+  // owner, and for a grandfathered created_by-null row any tenant member
+  // may act on). Drives read-only rendering: no composer when false.
+  is_owner: boolean;
+  // Both null for a thread with no recorded author -- never fabricate a
+  // name/initials when absent; render as "unattributed" instead.
+  author_display_name: string | null;
+  author_initials: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -449,6 +610,49 @@ export interface PrecedentCreateBody {
 // Mirrors the "precedent" SSE event's data shape (backend/app/query_logic.py).
 export interface PrecedentEventData {
   precedents: PrecedentRecord[];
+}
+
+// Decision Retrieval -- mirrors the "decisions" SSE event's data shape
+// (backend/app/decision_retrieval_store.py's build_decisions_payload()).
+// A DIFFERENT feature from PrecedentRecord/PrecedentEventData above
+// (public.decisions, the Firm Precedent Register) -- this is
+// public.decision_records, the clause-anchored, card_gate-reviewed
+// entity. Four buckets, never flattened into one list: only `synthesis`
+// is what the model could actually cite inline (a subset the answer
+// itself already carries as [decision:<id>] markers); the other three are
+// side-panel-only and were NEVER shown to the model at all.
+export interface DecisionRetrievalAnchor {
+  document_id: string;
+  clause_ref: string;
+  standard_version: string;
+}
+
+export interface DecisionRetrievalItem {
+  id: string;
+  project_id: string | null;
+  question: string;
+  decision: string;
+  rationale: string;
+  status: CardStatus;
+  created_at: string;
+  author_display_name: string | null;
+  author_initials: string | null;
+  // Null for a card that has never been through a reviewed->canonical
+  // transition with a real user actor (should not happen for a genuinely
+  // 'canonical' row, but IS expected for a 'needs_review' row shown in
+  // the side panel that hasn't cycled back yet).
+  approver_display_name: string | null;
+  approver_initials: string | null;
+  anchors: DecisionRetrievalAnchor[];
+}
+
+export interface DecisionsEventData {
+  decisions: {
+    synthesis: DecisionRetrievalItem[];
+    additional: DecisionRetrievalItem[];
+    earlier_edition: DecisionRetrievalItem[];
+    needs_review: DecisionRetrievalItem[];
+  };
 }
 
 // Knowledge Hub (Next.js read path). Mirrors
@@ -565,6 +769,71 @@ export interface CalcStepCreateBody {
   narrative?: string | null;
 }
 
+// Review Capture -- reviewer persistence on calc chains (backend/app/
+// calc_review_store.py, routers/calc_reviews.py). "Snapshot" = a specific,
+// finalized CalcChain.id -- no distinct backend entity, see CLAUDE.md's
+// "Review Capture" section. Deliberately separate names from CardTransition*
+// above -- a calc review's verdict/promotion is not a card_gate status
+// transition; card_gate governs the PROMOTED decision_records row once it
+// exists (status='candidate' at creation, unchanged by this feature), never
+// the review itself.
+export type CalcReviewVerdict = "accept" | "request_changes" | "comment";
+
+export interface CalcReview {
+  id: string;
+  tenant_id: string;
+  snapshot_id: string;
+  step_ref: string | null;
+  reviewer_id: string | null;
+  verdict: CalcReviewVerdict;
+  comment: string | null;
+  // Set once a comment has been promoted into a decision_records row --
+  // never re-set, never cleared (see 0020_calc_reviews.sql's own append-only
+  // trigger). Null until then.
+  promoted_decision_id: string | null;
+  created_at: string;
+  reviewer_display_name: string | null;
+  reviewer_initials: string | null;
+}
+
+export interface CalcReviewCreateBody {
+  verdict: CalcReviewVerdict;
+  comment?: string | null;
+  step_ref?: string | null;
+}
+
+// POST /calc-reviews/{id}/draft-decision's response -- a DRAFT only, nothing
+// is persisted by this call. Always render with a "Draft — check before
+// saving" label; never treat as saved until the reviewer explicitly promotes
+// it (POST /calc-reviews/{id}/promote).
+export interface CalcReviewDraftDecision {
+  question: string;
+  decision: string;
+  rationale: string;
+}
+
+// document_id/clause_id, NOT document_id/clause_ref -- deliberately matching
+// CalcStep's own field naming (clause_id), since these anchors are always
+// drawn from a snapshot's own resolved input steps, not free-typed text.
+// The backend converts to DecisionRecordAnchorInput's clause_ref naming
+// internally; the frontend never needs to know that.
+export interface CalcReviewPromoteAnchor {
+  document_id: string;
+  clause_id: string;
+}
+
+export interface CalcReviewPromoteBody {
+  question: string;
+  decision: string;
+  rationale: string;
+  anchors: CalcReviewPromoteAnchor[];
+  drafted_by_model?: boolean;
+}
+
+export interface CalcReviewPromoteResult extends CalcReview {
+  decision: DecisionRecordDetail;
+}
+
 // GET /chains/calculator-specs -- schema only, no extraction/LLM involved.
 // has_default/default_value come from plain Python introspection of the
 // calculator function's own signature (see backend/app/routers/
@@ -601,6 +870,26 @@ export interface CalculatorSpecMeta {
 // no-parallel-status-authority invariant this shape implements.
 export type PreCorpusState = "submitted" | "received" | "rejected";
 
+// Document intake source-type tagging -- the closed seven-value set from
+// backend/app/document_intake_store.py's SOURCE_TYPE_TIER_MAP (the single
+// source of truth; this type mirrors its keys, never redefines the mapping
+// itself -- see frontend/lib/documentIntake.ts for the UI-facing copy).
+export type SourceType =
+  | "licensed_standard"
+  | "client_guideline"
+  | "design_guide"
+  | "standard_detail"
+  | "project_report"
+  | "rfi_response"
+  | "correspondence";
+
+// The tier values a REAL submission row can ever carry. 'client_requirement'
+// (client_guideline's mapped tier) is deliberately excluded -- the API
+// rejects that source_type before a row is ever created, so no real
+// resolved_trust_tier value can be it. See SourceTypeTierBadge.tsx, which
+// throws (both at compile time via this type and at runtime) if it ever is.
+export type DocumentIntakeTrustTier = "normative" | "firm_precedent";
+
 export interface DocumentSubmission {
   id: string;
   tenant_id: string;
@@ -608,7 +897,11 @@ export interface DocumentSubmission {
   original_filename: string;
   storage_key: string;
   content_hash: string;
-  declared_standard: string;
+  // Required for licensed_standard only, null for every other source_type
+  // -- see 0014_document_submissions_source_type.sql's conditional CHECK.
+  declared_standard: string | null;
+  source_type: SourceType;
+  project_id: string | null;
   submitted_at: string;
   // Stored pre-corpus state -- do not render this directly, see above.
   state: PreCorpusState;
@@ -622,4 +915,9 @@ export interface DocumentSubmission {
   // corpus's status (corpus_gate has no per-document granularity, see
   // CLAUDE.md's "Tenant Document Intake Queue" section).
   corpus_status: string | null;
+  // Always derived live from source_type server-side (resolve_tier()) --
+  // there is no stored tier column anywhere. Render via SourceTypeTierBadge.
+  resolved_trust_tier: DocumentIntakeTrustTier;
+  resolved_origin_marker: "licensed_corpus" | "tenant_authored";
+  resolved_axis: "corpus" | "tenant";
 }

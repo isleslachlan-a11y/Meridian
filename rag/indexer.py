@@ -196,6 +196,57 @@ def _build_nodes_generic(filepath: Path) -> list:
     return parser.get_nodes_from_documents(docs)
 
 
+def _assert_document_registered(document_id: str) -> None:
+    """Corpus document registry (Phase 2) -- raises if `document_id` has
+    never been reconciled into public.corpus_documents for ANY tenant. "No
+    silent creation of untracked documents" (this prompt's own Phase 2
+    requirement), enforced at the one point a specific parser's document_id
+    becomes known during indexing.
+
+    Deliberately an ANY-tenant check, not per-tenant: indexing is tenant-
+    agnostic (one shared documents/ + index_storage/, one process-global
+    _custom_node_cache -- corpus.py's own "not true per-tenant
+    materialization yet" note) -- there is no tenant context available at
+    build time to check against. This still catches the real failure mode
+    ("a genuinely new document appeared in the index that nobody ever
+    reconciled, for any tenant") without pretending to a per-tenant
+    guarantee this codepath cannot make today. If/when true per-tenant
+    materialization is built, this is one of the places that will need
+    revisiting (same caveat resolve_clause() already carries for the same
+    underlying reason).
+
+    A local, lazy import of db.get_connection() -- rag/indexer.py has never
+    had a Postgres dependency before this, and every other caller (a bare
+    rebuild, diagnose.py, verify.py, the eval harness) must keep working
+    with zero DB requirement UNLESS they index a document a specific parser
+    recognises, in which case proving registry completeness is exactly the
+    point. If Postgres itself is unreachable, that failure surfaces here
+    too -- correct, not a bug: an indexing run that can't prove registry
+    completeness must not proceed silently either.
+    """
+    from db import get_connection
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT EXISTS(SELECT 1 FROM public.corpus_documents WHERE document_key = %s)",
+                (document_id,),
+            )
+            exists = cur.fetchone()[0]
+    finally:
+        conn.close()
+
+    if not exists:
+        raise ValueError(
+            f"Indexing halted: document_id {document_id!r} has no public.corpus_documents "
+            f"row for any tenant. Add an explicit standard_id/edition/title/parser entry to "
+            f"_corpus_document_registry_phase2_reconcile.py's RECONCILIATION_DATA and run it "
+            f"before indexing this document -- no document may be silently indexed without "
+            f"an explicit registry entry."
+        )
+
+
 def _build_nodes_for_file(filepath: Path) -> list:
     """Return LlamaIndex nodes for a single PDF.
 
@@ -210,6 +261,7 @@ def _build_nodes_for_file(filepath: Path) -> list:
 
     if specific_parser is not None:
         print(f"    [specific] {type(specific_parser).__name__} -> {filepath.name}")
+        _assert_document_registered(specific_parser.document_id)
         chunks = specific_parser.parse(filepath)
 
         nodes = []
@@ -614,6 +666,37 @@ def get_custom_retriever(document_id: str, top_k: int = 12):
         return None
 
 
+def _find_clause_node(document_id: str, clause_id: str):
+    """Shared scan behind resolve_clause()/resolve_clause_text() -- exact-
+    match clause lookup, preferring a non-table node when a clause_id
+    matches more than one (see resolve_clause()'s own docstring for the
+    AS/NZS 3500.2:2021::6.6.1 example this exists for). Returns the matching
+    llama-index node object itself (not a reshaped dict) or None -- extracted
+    so the two public functions below return different shapes of the SAME
+    match rather than duplicating this scan twice (version-aware decay, which
+    needs clause TEXT rather than position, is what motivated this split --
+    resolve_clause() itself is unchanged in signature/return shape)."""
+    nodes = _custom_node_cache.get(document_id)
+    if not nodes:
+        return None
+
+    fallback = None
+    for node in nodes:
+        metadata = getattr(node, "metadata", None)
+        if metadata is None and hasattr(node, "node"):
+            metadata = getattr(node.node, "metadata", None)
+        if not metadata:
+            continue
+        if metadata.get("clause_id") != clause_id:
+            continue
+        if not metadata.get("is_table"):
+            return node
+        if fallback is None:
+            fallback = node
+
+    return fallback
+
+
 def resolve_clause(document_id: str, clause_id: str) -> dict | None:
     """Exact-match clause resolution for calc-chain input steps (Calculation
     Chain Phase 2). NOT a search -- scans _custom_node_cache[document_id] for
@@ -652,28 +735,33 @@ def resolve_clause(document_id: str, clause_id: str) -> dict | None:
     match (which may be a table) only if no non-table match exists for that
     clause_id.
     """
-    nodes = _custom_node_cache.get(document_id)
-    if not nodes:
+    node = _find_clause_node(document_id, clause_id)
+    if node is None:
         return None
+    metadata = getattr(node, "metadata", None)
+    if metadata is None and hasattr(node, "node"):
+        metadata = getattr(node.node, "metadata", None)
+    return {"page": (metadata or {}).get("page_number"), "bbox": (metadata or {}).get("bbox")}
 
-    fallback: dict | None = None
-    for node in nodes:
-        metadata = getattr(node, "metadata", None)
-        if metadata is None and hasattr(node, "node"):
-            metadata = getattr(node.node, "metadata", None)
-        if not metadata:
-            continue
-        if metadata.get("clause_id") != clause_id:
-            continue
-        result = {"page": metadata.get("page_number"), "bbox": metadata.get("bbox")}
-        if not metadata.get("is_table"):
-            return result
-        if fallback is None:
-            fallback = result
 
-    return fallback
-
-    return None
+def resolve_clause_text(document_id: str, clause_id: str) -> str | None:
+    """Sibling of resolve_clause(), added for version-aware decay (Phase 2) --
+    that feature compares a clause's own TEXT across two editions, which
+    resolve_clause() has never returned (only page/bbox; confirmed by reading
+    its implementation directly before assuming otherwise). Same exact-match
+    scan via _find_clause_node(), same non-table-preferred resolution, so the
+    page resolve_clause() would report and the text this function returns are
+    always about the identical node. Returns the raw node text (no
+    normalisation -- that is the caller's own, separately-testable concern,
+    see backend/app/version_decay_store.py's _normalize_text()), or None on
+    no match, same "None means unresolved" contract as resolve_clause()."""
+    node = _find_clause_node(document_id, clause_id)
+    if node is None:
+        return None
+    text = getattr(node, "text", None)
+    if text is None and hasattr(node, "node"):
+        text = getattr(node.node, "text", None)
+    return text or ""
 
 
 # ── Rebuild helpers ────────────────────────────────────────────────────────────

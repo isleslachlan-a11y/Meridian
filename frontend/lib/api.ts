@@ -1,13 +1,26 @@
 import type {
   CalcChain,
   CalcChainWithSteps,
+  CalcReview,
+  CalcReviewCreateBody,
+  CalcReviewDraftDecision,
+  CalcReviewPromoteBody,
+  CalcReviewPromoteResult,
   CalcStepCreateBody,
   CalculatorSpecMeta,
+  CardKind,
+  CardTransitionRequest,
+  CardTransitionResult,
   ClientRecord,
   ConversationDetail,
   ConversationSummary,
+  ConversationVisibility,
   DecisionCreateBody,
   DecisionRecord,
+  DecisionRecordCreateBody,
+  DecisionRecordDetail,
+  DecisionRecordSummary,
+  DecisionRecordUpdateBody,
   DocumentSubmission,
   DrawingRecord,
   DrawingSearchParams,
@@ -24,6 +37,11 @@ import type {
   ProjectRecord,
   ProjectUpdateBody,
   QueryRequestBody,
+  ReviewQueueItem,
+  SourceType,
+  TenantMember,
+  TenantMemberCapabilityUpdate,
+  TransitionHistoryItem,
 } from "./types";
 import { createClient } from "./supabase/browser";
 import { streamSSE } from "./sse";
@@ -228,6 +246,88 @@ export function createDecision(projectId: string, body: DecisionCreateBody): Pro
   });
 }
 
+// Decision records -- clause-anchored firm decisions. Distinct endpoint
+// space from listDecisions()/createDecision() above (the older, unrelated
+// project-scoped decision-capture feature) -- see DecisionRecord* types'
+// own header comment in lib/types.ts for the naming-collision history.
+export function createDecisionRecord(body: DecisionRecordCreateBody): Promise<DecisionRecordDetail> {
+  return jsonFetch<DecisionRecordDetail>("/decision-records", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function getDecisionRecord(id: string): Promise<DecisionRecordDetail> {
+  return jsonFetch<DecisionRecordDetail>(`/decision-records/${id}`);
+}
+
+export function listDecisionRecords(params: {
+  project_id?: string;
+  document_id?: string;
+  clause_ref?: string;
+} = {}): Promise<DecisionRecordSummary[]> {
+  const qs = new URLSearchParams();
+  if (params.project_id) qs.set("project_id", params.project_id);
+  if (params.document_id) qs.set("document_id", params.document_id);
+  if (params.clause_ref) qs.set("clause_ref", params.clause_ref);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<DecisionRecordSummary[]>(`/decision-records${suffix}`);
+}
+
+export function updateDecisionRecordContent(
+  id: string,
+  body: DecisionRecordUpdateBody,
+): Promise<DecisionRecordDetail> {
+  return jsonFetch<DecisionRecordDetail>(`/decision-records/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+// Promotion gate (card_gate.py) -- status transitions, transition history,
+// the review queue, and tenant-admin capability management. actor_kind is
+// NEVER sent from the client -- the backend hardcodes it to 'user' and
+// CardTransitionRequest has no field for it at all; see routers/cards.py's
+// own comment for why (a client-supplied actor_kind could otherwise claim
+// to be the 'system' actor and skip capability checks).
+export function transitionCard(
+  kind: CardKind,
+  cardId: string,
+  body: CardTransitionRequest,
+): Promise<CardTransitionResult> {
+  return jsonFetch<CardTransitionResult>(`/cards/${kind}/${cardId}/transition`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function getCardTransitionHistory(
+  kind: CardKind,
+  cardId: string,
+): Promise<TransitionHistoryItem[]> {
+  return jsonFetch<TransitionHistoryItem[]>(`/cards/${kind}/${cardId}/transitions`);
+}
+
+export function getReviewQueue(): Promise<ReviewQueueItem[]> {
+  return jsonFetch<ReviewQueueItem[]>("/review-queue");
+}
+
+// Tenant-admin only (backend enforces ctx.role === 'admin', 403 otherwise) --
+// the first tenant-scoped member-management surface in this codebase.
+export function listTenantMembers(): Promise<TenantMember[]> {
+  return jsonFetch<TenantMember[]>("/me/tenant-members");
+}
+
+export function updateTenantMemberCapabilities(
+  userId: string,
+  body: TenantMemberCapabilityUpdate,
+): Promise<TenantMember> {
+  return jsonFetch<TenantMember>(`/me/tenant-members/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
 // Workspace project reconciliation (Phase 3) -- distinct from listMessages()/
 // listDecisions() above (the pre-existing project-scoped flat-JSON stores).
 // These read the Postgres-backed conversations/calc_chains tables' project_id
@@ -337,6 +437,20 @@ export function listConversations(): Promise<ConversationSummary[]> {
 
 export function getConversation(id: string): Promise<ConversationDetail> {
   return jsonFetch<ConversationDetail>(`/conversations/${id}`);
+}
+
+// Conversation ownership and visibility (Phase 4) -- owner-only. Backend
+// rejects (403) if the caller isn't the owner (or the conversation isn't a
+// grandfathered created_by-null row); this function does not pre-check
+// is_owner itself -- callers should already be gating the control on it.
+export function setConversationVisibility(
+  id: string,
+  visibility: ConversationVisibility,
+): Promise<ConversationSummary> {
+  return jsonFetch<ConversationSummary>(`/conversations/${id}/visibility`, {
+    method: "PATCH",
+    body: JSON.stringify({ visibility }),
+  });
 }
 
 // Firm Precedent Register (demo-tier) -- bare /decisions, NOT
@@ -520,6 +634,31 @@ export function finalizeChain(chainId: string): Promise<CalcChainWithSteps> {
   return jsonFetch<CalcChainWithSteps>(`/chains/${chainId}/finalize`, { method: "POST" });
 }
 
+// Review Capture. "Snapshot" = a specific, finalized chain id -- see
+// lib/types.ts's own CalcReview* header comment.
+export function createCalcReview(snapshotId: string, body: CalcReviewCreateBody): Promise<CalcReview> {
+  return jsonFetch<CalcReview>(`/calc-snapshots/${snapshotId}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function listCalcReviews(snapshotId: string): Promise<CalcReview[]> {
+  return jsonFetch<CalcReview[]>(`/calc-snapshots/${snapshotId}/reviews`);
+}
+
+// Returns a DRAFT only -- nothing is persisted by this call.
+export function draftCalcReviewDecision(reviewId: string): Promise<CalcReviewDraftDecision> {
+  return jsonFetch<CalcReviewDraftDecision>(`/calc-reviews/${reviewId}/draft-decision`, { method: "POST" });
+}
+
+export function promoteCalcReview(reviewId: string, body: CalcReviewPromoteBody): Promise<CalcReviewPromoteResult> {
+  return jsonFetch<CalcReviewPromoteResult>(`/calc-reviews/${reviewId}/promote`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 // Tenant Document Intake Queue. list/create are the only tenant-facing
 // (firm-admin) surface built here -- the platform-staff transition/reject/
 // link endpoints have no frontend caller by design (out of Phase 3 scope,
@@ -530,18 +669,27 @@ export function listDocumentSubmissions(): Promise<DocumentSubmission[]> {
 }
 
 /** POST /document-submissions -- multipart, NOT jsonFetch(): the body is a
- *  file plus a form field, not JSON. Deliberately does not set
- *  Content-Type itself -- the browser sets the multipart boundary
- *  automatically from the FormData body; setting it manually would omit
- *  that boundary and break parsing server-side. */
+ *  file plus form fields, not JSON. Deliberately does not set Content-Type
+ *  itself -- the browser sets the multipart boundary automatically from the
+ *  FormData body; setting it manually would omit that boundary and break
+ *  parsing server-side.
+ *
+ *  declaredStandard/projectId are optional and conditional on sourceType
+ *  (see backend/app/routers/document_intake.py's own validation) -- passing
+ *  one that the type doesn't want is a 422 from the server, not silently
+ *  dropped here; this function sends exactly what the caller gives it. */
 export async function createDocumentSubmission(
   file: File,
-  declaredStandard: string,
+  sourceType: SourceType,
+  declaredStandard?: string,
+  projectId?: string,
 ): Promise<DocumentSubmission> {
   const ah = await authHeaders();
   const form = new FormData();
   form.append("file", file);
-  form.append("declared_standard", declaredStandard);
+  form.append("source_type", sourceType);
+  if (declaredStandard) form.append("declared_standard", declaredStandard);
+  if (projectId) form.append("project_id", projectId);
   const resp = await fetch(`${API_BASE}/document-submissions`, {
     method: "POST",
     headers: ah,

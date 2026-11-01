@@ -40,6 +40,12 @@ export const STAGE_LABELS: Record<string, string> = {
   reranking: "Reranking",
   calculation: "Running calculation",
   synthesis: "Drafting your answer",
+  // Decision Retrieval -- may end with a "failed" transition (the one
+  // stage in _FAILURE_CAPABLE_STAGES), which deriveStatuses() above
+  // already treats identically to "completed" (both map to "done") --
+  // correct here: the lookup is non-blocking by design, so its failure
+  // must never visually alarm the user, only be loud in server logs.
+  decision_lookup: "Checking firm precedent",
 };
 
 interface StageStatus {

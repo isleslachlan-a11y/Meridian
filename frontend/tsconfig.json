@@ -6,6 +6,14 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    // Required so lib/*.test.mts (Decision Retrieval's node:test-based
+    // regression suite, run directly via `node` -- zero new test-runner
+    // dependency) can use explicit .ts extensions in its import specifiers,
+    // which Node's own ESM resolution requires but bare `tsc` rejects by
+    // default. Safe only because noEmit is already true above -- this
+    // option has no effect on what Next.js's own bundler does with the
+    // real app code, which never imports with an explicit .ts extension.
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",

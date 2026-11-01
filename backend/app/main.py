@@ -28,11 +28,14 @@ from backend.app.pg_store import check_persistence_path
 from backend.app.routers import (
     calc_chains,
     calc_extraction,
+    calc_reviews,
     calculators,
+    cards,
     citation_events,
     clients,
     conversations,
     conversations_pg,
+    decision_records,
     decisions,
     demo_request,
     document_intake,
@@ -45,6 +48,7 @@ from backend.app.routers import (
     precedents,
     projects,
     query,
+    tenant_members,
 )
 from corpus_gate import CorpusBindingError
 
@@ -132,10 +136,14 @@ app.include_router(citation_events.router)
 app.include_router(calculators.router)
 app.include_router(calc_extraction.router)
 app.include_router(calc_chains.router)
+app.include_router(calc_reviews.router)
 app.include_router(demo_request.router)
 app.include_router(projects.router)
 app.include_router(clients.router)
 app.include_router(decisions.router)
+app.include_router(decision_records.router)
+app.include_router(cards.router)
+app.include_router(tenant_members.router)
 # precedents.router registers bare GET/POST /decisions (Firm Precedent
 # Register, demo-tier) -- distinct path shape from decisions.router's
 # GET /decisions/{decision_id} above (an unrelated, pre-existing feature), so
